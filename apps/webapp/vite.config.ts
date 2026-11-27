@@ -1,4 +1,4 @@
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import path from 'path';
 import { defineConfig, loadEnv } from 'vite';
 
@@ -12,7 +12,7 @@ import tailwindcss from '@tailwindcss/vite';
 import simpleHtmlPlugin from 'vite-plugin-simple-html';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
 import { preloadRouteChunks } from './vite.preloadRouteChunks';
-import { forkIris } from './vite.forkIris';
+import { forkIris, type ForkIrisRpcs } from './vite.forkIris';
 import { tenderlyForkRpcUrl } from './src/data/wagmi/config/tenderlyForkRpc';
 import { FORK_L2_NETWORKS } from './src/utils/chainId';
 
@@ -20,6 +20,24 @@ enum modeEnum {
   development = 'development',
   production = 'production'
 }
+
+/** The mock wallet burns on the vnets in tenderlyTestnetData.json. Iris has to read those. */
+const mockWalletForkRpcs = (): ForkIrisRpcs | undefined => {
+  if (process.env.VITE_USE_MOCK_WALLET !== 'true') return undefined;
+  const file = path.resolve(__dirname, '../../tenderlyTestnetData.json');
+  if (!existsSync(file)) return undefined;
+  const data = JSON.parse(readFileSync(file, 'utf8')) as { NETWORK: string; TENDERLY_RPC_URL: string }[];
+  const url = (network: string) => data.find(item => item.NETWORK === network)?.TENDERLY_RPC_URL;
+  const l1 = url('mainnet');
+  const l2 = {
+    base: url('base'),
+    optimism: url('optimism'),
+    unichain: url('unichain'),
+    arbitrum: url('arbitrum')
+  };
+  if (!l1 || Object.values(l2).some(rpc => !rpc)) return undefined;
+  return { l1, l2: l2 as ForkIrisRpcs['l2'] };
+};
 
 // https://vitejs.dev/config/
 export default ({ mode }: { mode: modeEnum }) => {
@@ -45,9 +63,16 @@ export default ({ mode }: { mode: modeEnum }) => {
     ? FORK_L2_NETWORKS.map(network => tenderlyForkRpcUrl(TENDERLY_RPC_NAME, network)).join(' ')
     : '';
   const PROXY_ORIGIN = process.env.VITE_PROXY_ORIGIN || '';
-  const CCTP_FORK_IRIS_ORIGIN = process.env.VITE_CCTP_FORK_IRIS_URL
-    ? new URL(process.env.VITE_CCTP_FORK_IRIS_URL).origin
-    : '';
+  // A path (`/__fork-iris`) is same-origin, already covered by 'self'. An absolute URL adds its origin.
+  const CCTP_FORK_IRIS_ORIGIN = (() => {
+    const value = process.env.VITE_CCTP_FORK_IRIS_URL;
+    if (!value) return '';
+    try {
+      return new URL(value).origin;
+    } catch {
+      return '';
+    }
+  })();
 
   // TODO: Update the githubusercontent.com url when the terms document is ready in the right location
   // connect-src includes `data:` so the MetaMask SDK can fetch its embedded fox-logo SVG, which is
@@ -230,7 +255,11 @@ export default ({ mode }: { mode: modeEnum }) => {
       react(),
       tailwindcss(),
       preloadRouteChunks(),
-      forkIris({ l1Rpc: RPC_PROVIDER_TENDERLY, rpcName: TENDERLY_RPC_NAME }),
+      forkIris({
+        l1Rpc: RPC_PROVIDER_TENDERLY,
+        rpcName: TENDERLY_RPC_NAME,
+        rpcs: mockWalletForkRpcs()
+      }),
       lingui({ macroTransform: true }),
       sentryVitePlugin({
         applicationKey: 'sky-webapp',

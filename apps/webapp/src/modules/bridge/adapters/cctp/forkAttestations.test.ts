@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeAbiParameters, encodeEventTopics, getAddress, slice, type Hex, type Log } from 'viem';
 import { createPendingBridge } from '../../model/pendingTransitions';
 import { resolveBridgeRoute } from '../../model/resolveRoute';
-import { getBridgeAdapter } from '../registry';
+import { cctpAttestationReader, getBridgeAdapter } from '../registry';
 import type { AdapterContext, ChainReader } from '../types';
 import { cctpProgress } from './cctpProgress';
 import { BASE_BURN_AMOUNT, BASE_BURN_ATTESTED, BASE_BURN_LOGS, BASE_BURN_TX } from './cctp.fixtures';
@@ -264,5 +264,16 @@ describe('CCTP adapter on the Tenderly multichain fork', () => {
     await getBridgeAdapter('cctp').checkProgress(seed(), 1_800_000_000_000, context);
     expect(iris).toHaveBeenCalled();
     expect(l1.getLogs).not.toHaveBeenCalled();
+  });
+
+  it('reads an explicit fork Iris when the wallet is not on the multichain fork', async () => {
+    const iris = vi.fn(async () => new Response('{}', { status: 404 }));
+    vi.stubGlobal('fetch', iris);
+    const read = cctpAttestationReader({ getClient: () => undefined }, FORK_IRIS_PATH);
+    await expect(read(6, BASE_BURN_TX.hash)).resolves.toEqual([]);
+    expect(iris).toHaveBeenCalledWith(
+      `${FORK_IRIS_PATH}/v2/messages/6?transactionHash=${BASE_BURN_TX.hash}`,
+      expect.anything()
+    );
   });
 });

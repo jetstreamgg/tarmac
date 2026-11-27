@@ -26,6 +26,7 @@
     "e2e:parallel:optimism": "FUND_NETWORKS=optimism playwright test --config playwright-parallel.config.ts",
     "e2e:parallel:skip": "SKIP_FUNDING=true playwright test --config playwright-parallel.config.ts",
     "e2e:parallel:dev": "SKIP_FUNDING=true FUND_NETWORKS=mainnet playwright test --config playwright-parallel.config.ts",
+    "test:appium": "wdio run src/test/appium/wdio.conf.ts",
     "e2e:fund": "npx tsx src/test/e2e/fund-accounts.ts",
     "e2e:fund:check": "SKIP_FUNDING=true npx tsx src/test/e2e/fund-accounts.ts",
     "e2e:validate-vnets": "npx tsx src/test/e2e/validate-vnets.ts",
@@ -92,9 +93,16 @@
     "@tanstack/router-plugin": "catalog:",
     "@testing-library/dom": "catalog:",
     "@testing-library/react": "catalog:",
+    "@types/mocha": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "@wagmi/cli": "catalog:",
+    "@wdio/cli": "catalog:",
+    "@wdio/globals": "catalog:",
+    "@wdio/local-runner": "catalog:",
+    "@wdio/mocha-framework": "catalog:",
+    "@wdio/spec-reporter": "catalog:",
+    "appium": "catalog:",
     "happy-dom": "catalog:",
     "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",
@@ -102,6 +110,7 @@
     "typescript": "catalog:",
     "vite-plugin-node-polyfills": "catalog:",
     "vite-plugin-simple-html": "catalog:",
+    "webdriverio": "catalog:",
     "vitest": "catalog:"
   }
 }
