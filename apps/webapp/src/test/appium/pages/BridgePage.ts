@@ -17,6 +17,18 @@ export type CctpSource = {
 };
 
 /** Clicks by test id inside the page, so a control at the screen edge is still reached. */
+/** The chip testid is the wrapper. The control that opens the drawer is the button inside it. */
+const clickButtonInside = async (testId: string) => {
+  const clicked = await browser.execute((id: string) => {
+    const root = document.querySelector(`[data-testid="${id}"]`);
+    const button = root?.querySelector('button');
+    if (!(button instanceof HTMLElement)) return false;
+    button.click();
+    return true;
+  }, testId);
+  if (!clicked) throw new Error(`No button inside [data-testid="${testId}"]`);
+};
+
 const clickInPage = async (testId: string) => {
   const clicked = await browser.execute((id: string) => {
     const el = document.querySelector(`[data-testid="${id}"]`);
@@ -25,6 +37,23 @@ const clickInPage = async (testId: string) => {
     return true;
   }, testId);
   if (!clicked) throw new Error(`No element [data-testid="${testId}"] to click`);
+};
+
+/**
+ * A scripted click fires `click` only. Radix selects a tab on `mousedown`, so the
+ * Activity trigger needs the press a real click sends.
+ */
+const pressInPage = async (testId: string) => {
+  const pressed = await browser.execute((id: string) => {
+    const el = document.querySelector(`[data-testid="${id}"]`);
+    if (!(el instanceof HTMLElement)) return false;
+    el.dispatchEvent(
+      new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, buttons: 1, view: window })
+    );
+    el.click();
+    return true;
+  }, testId);
+  if (!pressed) throw new Error(`No element [data-testid="${testId}"] to press`);
 };
 
 const clickVisibleButton = async (label: string) => {
@@ -41,10 +70,25 @@ const clickVisibleButton = async (label: string) => {
 /** Chrome on a phone, for /convert?tab=bridge. Selectors stay here. */
 export class BridgePage {
   async open() {
-    await browser.url('/convert?tab=bridge');
-    // Module init already cleared storage. Set the flag before the migration toast can cover Review.
-    await browser.execute(() => localStorage.setItem('governance-migration-notice-shown', 'true'));
-    await $('[data-testid="bridge-panel"]').waitForDisplayed({ timeout: 30_000 });
+    const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
+    await browser.url(new URL('/convert?tab=bridge', base).href);
+    // The first Safari load of this route is slow, and a dropped query leaves the panel mounted but hidden.
+    await browser.waitUntil(
+      async () => {
+        try {
+          await browser.execute(() => localStorage.setItem('governance-migration-notice-shown', 'true'));
+          if (await $('[data-testid="bridge-panel"]').isDisplayed()) return true;
+          const onBridge = (await browser.getUrl()).includes('tab=bridge');
+          if (!onBridge && (await $('[data-testid="convert-tab-bridge"]').isExisting())) {
+            await clickInPage('convert-tab-bridge');
+          }
+          return false;
+        } catch {
+          return false;
+        }
+      },
+      { timeout: 90_000, interval: 1_000, timeoutMsg: 'Bridge panel did not appear' }
+    );
   }
 
   async connect(options?: { batch?: boolean }) {
@@ -225,13 +269,24 @@ export class BridgePage {
     });
   }
 
+  async openWalletDrawer() {
+    await clickButtonInside('wallet-chip');
+    await $('[data-testid="wallet-drawer"]').waitForDisplayed({ timeout: 15_000 });
+  }
+
   async openActivity() {
-    await $('[data-testid="wallet-chip"]').click();
-    await this.clickTestId('wallet-drawer-tab-activity');
+    await this.openWalletDrawer();
+    const tab = $('[data-testid="wallet-drawer-tab-activity"]');
+    await tab.waitForDisplayed();
+    await pressInPage('wallet-drawer-tab-activity');
+    await browser.waitUntil(async () => (await tab.getAttribute('data-state')) === 'active', {
+      timeout: 10_000,
+      timeoutMsg: 'Activity tab did not become selected'
+    });
   }
 
   async disconnect() {
-    await $('[data-testid="wallet-chip"]').click();
+    await this.openWalletDrawer();
     await this.clickTestId('wallet-drawer-disconnect');
     await browser.waitUntil(async () => !/0x/.test(await this.chipText()), {
       timeout: 15_000,
@@ -303,18 +358,29 @@ export class BridgePage {
   }
 
   async confirm() {
-    await clickVisibleButton('Confirm');
+    // The button stays disabled while the quote loads. A coordinate tap also misses it under the Safari toolbar.
+    await browser.waitUntil(
+      async () =>
+        browser.execute(() => {
+          const button = [...document.querySelectorAll('button')].find(el => {
+            if (!(el instanceof HTMLButtonElement) || el.disabled) return false;
+            return el.textContent?.trim() === 'Confirm' && el.getClientRects().length > 0;
+          });
+          button?.click();
+          return Boolean(button);
+        }),
+      { timeout: 60_000, interval: 500, timeoutMsg: 'Confirm stayed disabled' }
+    );
   }
 
   async expectSuccess(title: string, timeout = 90_000) {
     await browser.waitUntil(
-      async () => {
-        const toasts = await $$('[data-testid="transaction-success-toast"]');
-        for (const toast of toasts) {
-          if ((await toast.getText()).includes(title)) return true;
-        }
-        return false;
-      },
+      async () =>
+        browser.execute((wanted: string) => {
+          return [...document.querySelectorAll('[data-testid="transaction-success-toast"]')].some(el =>
+            (el.textContent ?? '').includes(wanted)
+          );
+        }, title),
       { timeout, interval: 1_000, timeoutMsg: `No success toast "${title}"` }
     );
     await this.dismissToasts();
@@ -349,9 +415,9 @@ export class BridgePage {
     await card.$('[data-testid="pending-bridge-action"]').click();
   }
 
-  async expectEthereumCardGone() {
+  async expectEthereumCardGone(timeout = 60_000) {
     await browser.waitUntil(async () => (await this.ethereumCard()) === undefined, {
-      timeout: 60_000,
+      timeout,
       interval: 1_000,
       timeoutMsg: 'Ethereum card stayed open after the claim'
     });

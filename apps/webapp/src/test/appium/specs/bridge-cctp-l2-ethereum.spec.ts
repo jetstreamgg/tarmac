@@ -51,7 +51,7 @@ describe('Bridge: L2 to Ethereum through CCTP', () => {
       30_000,
       'Ethereum USDS did not increase by 5'
     );
-    await bridge.expectEthereumCardGone();
+    await bridge.expectEthereumCardGone(120_000);
   });
 
   it('Base: past the 6 decimals of USDC, only the first 6 are bridged and the rest stays in the wallet', async () => {

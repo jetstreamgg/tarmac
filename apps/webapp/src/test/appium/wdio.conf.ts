@@ -4,6 +4,7 @@ import { browser } from '@wdio/globals';
 import type {} from '@wdio/types';
 
 const baseUrl = process.env.APPIUM_BASE_URL ?? 'http://127.0.0.1:3000';
+const platform = (process.env.APPIUM_PLATFORM ?? 'android').toLowerCase();
 
 const androidSerial = () => {
   const chosen = process.env.ANDROID_UDID?.trim();
@@ -30,35 +31,72 @@ const androidSerial = () => {
   );
 };
 
-const udid = androidSerial();
+const bootedIosSimulator = () => {
+  const chosen = process.env.IOS_UDID?.trim();
+  if (chosen) return chosen;
+  let out: string;
+  try {
+    out = execFileSync('xcrun', ['simctl', 'list', 'devices', 'booted'], { encoding: 'utf8' });
+  } catch {
+    throw new Error('xcrun simctl is not available. Install Xcode, then re-run.');
+  }
+  const udids = [...out.matchAll(/\(([0-9A-F-]{36})\) \(Booted\)/g)].map(match => match[1]);
+  if (udids.length === 1) return udids[0];
+  if (udids.length === 0) {
+    throw new Error('No iOS simulator is booted. Boot one in Simulator, then re-run.');
+  }
+  throw new Error(
+    `More than one iOS simulator is booted (${udids.join(', ')}). Set IOS_UDID to the one to drive.`
+  );
+};
 
 // UiAutomator2 downloads a chromedriver that matches the device's Chrome.
-const androidChrome = {
-  platformName: 'Android' as const,
-  'appium:automationName': 'UiAutomator2',
-  'appium:udid': udid,
-  browserName: 'Chrome' as const,
-  'appium:chromedriverAutodownload': true,
-  'wdio:enforceWebDriverClassic': true,
-  'appium:autoGrantPermissions': true,
-  'appium:noReset': true,
-  'appium:chromeOptions': {
-    w3c: true,
-    args: ['--disable-fre', '--no-first-run', '--disable-notifications']
-  }
+const androidChrome = () => {
+  const udid = androidSerial();
+  return {
+    platformName: 'Android' as const,
+    'appium:automationName': 'UiAutomator2',
+    'appium:udid': udid,
+    browserName: 'Chrome' as const,
+    'appium:chromedriverAutodownload': true,
+    'wdio:enforceWebDriverClassic': true,
+    'appium:autoGrantPermissions': true,
+    'appium:noReset': true,
+    'appium:chromeOptions': {
+      w3c: true,
+      args: ['--disable-fre', '--no-first-run', '--disable-notifications']
+    }
+  };
 };
+
+// The simulator shares the host network, so Safari loads 127.0.0.1:3000 directly.
+const iosSafari = () => ({
+  platformName: 'iOS' as const,
+  'appium:automationName': 'XCUITest',
+  'appium:udid': bootedIosSimulator(),
+  browserName: 'Safari' as const,
+  'appium:noReset': true,
+  'appium:autoAcceptAlerts': true,
+  'appium:safariInitialUrl': baseUrl,
+  'appium:webviewConnectTimeout': 60_000,
+  'appium:wdaLaunchTimeout': 180_000,
+  'appium:wdaConnectionTimeout': 180_000,
+  'wdio:enforceWebDriverClassic': true
+});
+
+const capabilities = platform === 'ios' ? iosSafari() : androidChrome();
 
 export const config: WebdriverIO.Config = {
   runner: 'local',
   specs: [fileURLToPath(new URL('./specs/**/*.spec.ts', import.meta.url))],
   maxInstances: 1,
   execArgv: ['--import', new URL('./register-alias.mjs', import.meta.url).href],
-  capabilities: [androidChrome],
+  capabilities: [capabilities],
   logLevel: 'info',
   bail: 0,
   baseUrl,
   waitforTimeout: 10_000,
-  connectionRetryTimeout: 120_000,
+  connectionRetryTimeout: platform === 'ios' ? 300_000 : 120_000,
   connectionRetryCount: 1,
   hostname: '127.0.0.1',
   port: 4723,
@@ -72,8 +110,8 @@ export const config: WebdriverIO.Config = {
     timeout: 600_000
   },
   onPrepare: async () => {
-    if (new URL(baseUrl).hostname === '127.0.0.1') {
-      execFileSync('adb', ['-s', udid, 'reverse', 'tcp:3000', 'tcp:3000'], { stdio: 'inherit' });
+    if (platform !== 'ios' && new URL(baseUrl).hostname === '127.0.0.1') {
+      execFileSync('adb', ['-s', androidSerial(), 'reverse', 'tcp:3000', 'tcp:3000'], { stdio: 'inherit' });
     }
     // Playwright's global setup: 900 USDS on Ethereum, 10000 USDS on each L2, for every pool address.
     execFileSync(
@@ -89,10 +127,35 @@ export const config: WebdriverIO.Config = {
     );
   },
   before: async () => {
+    if (platform === 'ios') {
+      await browser.waitUntil(
+        async () => {
+          const contexts = await browser.getContexts();
+          const names = contexts.map(context => (typeof context === 'string' ? context : context.id));
+          const webview = names.find(name => name.includes('WEBVIEW'));
+          if (!webview) return false;
+          if ((await browser.getContext()) !== webview) {
+            try {
+              await browser.switchContext(webview);
+            } catch {
+              return false;
+            }
+          }
+          return true;
+        },
+        { timeout: 60_000, interval: 1_000, timeoutMsg: 'Safari web view did not attach' }
+      );
+    }
     const { installRpcInitScript } = await import('./pageRpc');
     const { installTestAccountScript } = await import('./testAccount');
-    await installRpcInitScript();
-    await installTestAccountScript();
+    try {
+      await installRpcInitScript();
+      await installTestAccountScript();
+    } catch (error) {
+      // Safari has no Chrome DevTools init-script hook. The mock wallet reads the account from sessionStorage.
+      if (platform !== 'ios') throw error;
+      console.warn(`iOS session has no init script: ${error instanceof Error ? error.message : error}`);
+    }
     // Land on the app origin before any spec writes sessionStorage. A blank tab denies it.
     await browser.url(baseUrl);
   },

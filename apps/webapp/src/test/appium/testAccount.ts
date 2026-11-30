@@ -1,8 +1,9 @@
 import { browser } from '@wdio/globals';
 import { accountPool } from '../e2e/utils/accountPoolManager';
+import { APPIUM_TEST_ACCOUNT_KEY } from '../e2e/utils/testWallets';
 import { addInitScript } from './pendingStore';
 
-const STORAGE_KEY = '__APPIUM_TEST_ACCOUNT__';
+const STORAGE_KEY = APPIUM_TEST_ACCOUNT_KEY;
 
 let installed = false;
 
