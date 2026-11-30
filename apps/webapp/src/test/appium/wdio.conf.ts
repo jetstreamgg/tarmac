@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { browser } from '@wdio/globals';
 import type {} from '@wdio/types';
 
 const baseUrl = process.env.APPIUM_BASE_URL ?? 'http://127.0.0.1:3000';
@@ -67,10 +68,36 @@ export const config: WebdriverIO.Config = {
   mochaOpts: {
     ui: 'bdd',
     // One case burns on the L2 and claims on Ethereum. Each of those waits is up to 90s.
-    timeout: 360_000
+    // A native deposit confirms, relays, and waits on the card. A withdrawal also proves.
+    timeout: 600_000
   },
-  onPrepare: () => {
-    if (new URL(baseUrl).hostname !== '127.0.0.1') return;
-    execFileSync('adb', ['-s', udid, 'reverse', 'tcp:3000', 'tcp:3000'], { stdio: 'inherit' });
+  onPrepare: async () => {
+    if (new URL(baseUrl).hostname === '127.0.0.1') {
+      execFileSync('adb', ['-s', udid, 'reverse', 'tcp:3000', 'tcp:3000'], { stdio: 'inherit' });
+    }
+    // Playwright's global setup: 900 USDS on Ethereum, 10000 USDS on each L2, for every pool address.
+    execFileSync(
+      'pnpm',
+      [
+        'exec',
+        'tsx',
+        '--import',
+        './src/test/appium/register-alias.mjs',
+        './src/test/appium/prepareAccounts.ts'
+      ],
+      { stdio: 'inherit' }
+    );
+  },
+  before: async () => {
+    const { installRpcInitScript } = await import('./pageRpc');
+    const { installTestAccountScript } = await import('./testAccount');
+    await installRpcInitScript();
+    await installTestAccountScript();
+    // Land on the app origin before any spec writes sessionStorage. A blank tab denies it.
+    await browser.url(baseUrl);
+  },
+  beforeTest: async test => {
+    const { useClaimedTestAccount } = await import('./testAccount');
+    await useClaimedTestAccount(test.title, baseUrl);
   }
 };

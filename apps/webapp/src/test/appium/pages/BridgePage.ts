@@ -1,8 +1,6 @@
 import { browser, $, $$ } from '@wdio/globals';
 import { isAddress, type Address } from 'viem';
-import { usdsL2Address } from '@/hooks/generated';
 import { NetworkName } from '../../e2e/utils/constants';
-import { setErc20Balance } from '../../e2e/utils/setBalance';
 
 const USDS_CHAIN_ID = {
   [NetworkName.base]: 8453,
@@ -16,6 +14,17 @@ export type CctpSource = {
   /** Visible network name on the From control. Base is "Base"; Optimism is "OP Mainnet". */
   sourceLabel: string;
   network: keyof typeof USDS_CHAIN_ID;
+};
+
+/** Clicks by test id inside the page, so a control at the screen edge is still reached. */
+const clickInPage = async (testId: string) => {
+  const clicked = await browser.execute((id: string) => {
+    const el = document.querySelector(`[data-testid="${id}"]`);
+    if (!(el instanceof HTMLElement)) return false;
+    el.click();
+    return true;
+  }, testId);
+  if (!clicked) throw new Error(`No element [data-testid="${testId}"] to click`);
 };
 
 const clickVisibleButton = async (label: string) => {
@@ -38,12 +47,13 @@ export class BridgePage {
     await $('[data-testid="bridge-panel"]').waitForDisplayed({ timeout: 30_000 });
   }
 
-  async connect() {
+  async connect(options?: { batch?: boolean }) {
+    const label = options?.batch ? 'Connect Batch Mock Wallet' : 'Connect Mock Wallet';
     await browser.waitUntil(
       async () => {
         if (/0x/.test(await this.chipText())) return true;
         try {
-          await clickVisibleButton('Connect Mock Wallet');
+          await clickVisibleButton(label);
         } catch {
           return false;
         }
@@ -58,7 +68,191 @@ export class BridgePage {
     );
   }
 
-  async switchChain(chainName: CctpSource['chainName']) {
+  /** Stays on Tenderly Mainnet, where a native deposit starts. The claimed pool account is already funded. */
+  async gotoConnected(options?: { batch?: boolean }) {
+    await this.open();
+    await this.connect(options);
+    if (!(await this.waitForBalance(30_000))) {
+      throw new Error('USDS balance did not load for the connected account');
+    }
+  }
+
+  async selectDestination(network: 'ethereum' | 'base' | 'optimism' | 'unichain' | 'arbitrum') {
+    await this.chooseNetwork('bridge-to-network', network);
+  }
+
+  async selectSource(network: 'ethereum' | 'base' | 'optimism' | 'unichain' | 'arbitrum') {
+    await this.chooseNetwork('bridge-from-network', network);
+  }
+
+  async fillAmount(amount: string) {
+    const input = $('[data-testid="bridge-from-amount"]');
+    await input.waitForDisplayed();
+    // Typing reaches React. The field is transparent, so a refused clear must not fail the test.
+    try {
+      await input.setValue(amount);
+    } catch {
+      // element.clear is not interactable on this input. The script below still sets it.
+    }
+    await browser.execute((value: string) => {
+      const field = document.querySelector('[data-testid="bridge-from-amount"]');
+      if (!(field instanceof HTMLInputElement)) return;
+      if (field.value.replace(/,/g, '') === value) {
+        field.blur();
+        return;
+      }
+      const tracker = (field as HTMLInputElement & { _valueTracker?: { setValue: (next: string) => void } })
+        ._valueTracker;
+      tracker?.setValue('__');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, value);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.blur();
+    }, amount);
+  }
+
+  async amountValue() {
+    return $('[data-testid="bridge-from-amount"]').getValue();
+  }
+
+  async reviewEnabled() {
+    return $('[data-testid="bridge-review-cta"]').isEnabled();
+  }
+
+  async clickReview() {
+    const review = $('[data-testid="bridge-review-cta"]');
+    await review.waitForEnabled({ timeout: 30_000 });
+    await review.click();
+    await $('[data-testid="bridge-modal-review"]').waitForDisplayed();
+  }
+
+  async pickSkyLink(footnote: string) {
+    await $('[data-testid="bridge-modal-route-toggle"]').click();
+    await $('[data-testid="bridge-route-picker"]').waitForDisplayed();
+    const option = $('[data-testid="bridge-route-option-native"]');
+    await option.waitForEnabled({ timeout: 30_000 });
+    await option.click();
+    const row = await this.modalRow('Bridge type');
+    if (!row.includes('SkyLink')) throw new Error(`Bridge type row was "${row}"`);
+    const note = await $('[data-testid="bridge-modal-footnote"]').getText();
+    if (!note.includes(footnote)) throw new Error(`Footnote was "${note}"`);
+  }
+
+  async setRecipient(address: string) {
+    const input = $('[data-testid="bridge-recipient-input"]');
+    if (!(await input.isExisting()) || !(await input.isDisplayed())) {
+      await $('[data-testid="bridge-recipient-button"]').click();
+      await input.waitForDisplayed();
+    }
+    await input.setValue(address);
+  }
+
+  async modalRow(label: string) {
+    return $('[data-testid="bridge-modal-row-' + label + '"]').getText();
+  }
+
+  async text(testId: string) {
+    const el = $(`[data-testid="${testId}"]`);
+    if (!(await el.isExisting())) return '';
+    return (await el.getText()).trim();
+  }
+
+  async count(testId: string) {
+    return (await $$(`[data-testid="${testId}"]`)).length;
+  }
+
+  async enabled(testId: string) {
+    return $(`[data-testid="${testId}"]`).isEnabled();
+  }
+
+  async attribute(testId: string, name: string) {
+    return $(`[data-testid="${testId}"]`).getAttribute(name);
+  }
+
+  async clickTestId(testId: string) {
+    const el = $(`[data-testid="${testId}"]`);
+    await el.waitForDisplayed();
+    await clickInPage(testId);
+  }
+
+  async dialogText() {
+    const dialog = $('[role="dialog"]');
+    if (!(await dialog.isExisting())) return '';
+    return dialog.getText();
+  }
+
+  async clickButton(label: string) {
+    await clickVisibleButton(label);
+  }
+
+  async card(label: string) {
+    const cards = await $$('[data-testid="pending-bridge-card"]');
+    for (const card of cards) {
+      if ((await card.getText()).includes(label)) return card;
+    }
+    return undefined;
+  }
+
+  async cardCount() {
+    return (await $$('[data-testid="pending-bridge-card"]')).length;
+  }
+
+  async cardStatus(label: string) {
+    const card = await this.card(label);
+    if (!card) return '';
+    try {
+      return (await card.$('[data-testid="pending-bridge-status"]').getText()).trim();
+    } catch {
+      return '';
+    }
+  }
+
+  async cardText(label: string) {
+    const card = await this.card(label);
+    return card ? card.getText() : '';
+  }
+
+  async clickCardAction(label: string) {
+    const card = await this.card(label);
+    if (!card) throw new Error(`No card for ${label}`);
+    await card.$('[data-testid="pending-bridge-action"]').click();
+  }
+
+  async expectCardStatus(label: string, status: string, timeout: number) {
+    await browser.waitUntil(async () => (await this.cardStatus(label)) === status, {
+      timeout,
+      interval: 1_000,
+      timeoutMsg: `${label} card did not become "${status}"`
+    });
+  }
+
+  async openActivity() {
+    await $('[data-testid="wallet-chip"]').click();
+    await this.clickTestId('wallet-drawer-tab-activity');
+  }
+
+  async disconnect() {
+    await $('[data-testid="wallet-chip"]').click();
+    await this.clickTestId('wallet-drawer-disconnect');
+    await browser.waitUntil(async () => !/0x/.test(await this.chipText()), {
+      timeout: 15_000,
+      timeoutMsg: 'Wallet chip still shows an address after disconnect'
+    });
+  }
+
+  async expectSheet() {
+    const sheet = $('[data-slot="sheet-content"]');
+    await sheet.waitForDisplayed({ timeout: 15_000 });
+    await browser.waitUntil(
+      async () => {
+        const bottom = (await sheet.getLocation('y')) + (await sheet.getSize('height'));
+        const viewport = await browser.execute(() => window.innerHeight);
+        return Math.abs(bottom - viewport) < 48;
+      },
+      { timeout: 10_000, timeoutMsg: 'The open panel is not a bottom sheet' }
+    );
+  }
+
+  async switchChain(chainName: string) {
     await browser.execute(async (name: string) => {
       const trigger = window.__MOCK_SWITCH_CHAIN__;
       if (!trigger) throw new Error('Mock wallet switch hook is missing. Is VITE_USE_MOCK_WALLET on?');
@@ -83,32 +277,14 @@ export class BridgePage {
 
   async prepare(source: CctpSource) {
     await this.openConnected(source);
-    const funded = await this.waitForBalance(30_000);
-    if (funded) return;
-    await this.fundSource(source.network);
-    await this.openConnected(source);
     if (!(await this.waitForBalance(30_000))) {
-      throw new Error('USDS balance is still zero after funding the connected address on the source fork');
+      throw new Error('USDS balance did not load for the connected account on the source fork');
     }
   }
 
   async openReview(amount: string) {
     await this.dismissToasts();
-    const input = $('[data-testid="bridge-from-amount"]');
-    await input.waitForDisplayed();
-    await input.setValue(amount);
-    await browser.execute(
-      (el: HTMLElement, value: string) => {
-        if (!(el instanceof HTMLInputElement)) return;
-        if (el.value !== value) {
-          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, value);
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        el.blur();
-      },
-      input,
-      amount
-    );
+    await this.fillAmount(amount);
     const review = $('[data-testid="bridge-review-cta"]');
     await review.waitForEnabled({ timeout: 30_000 });
     if ((await review.getText()).trim() !== 'Review') {
@@ -181,6 +357,15 @@ export class BridgePage {
     });
   }
 
+  private async chooseNetwork(testId: string, network: string) {
+    await $(`[data-testid="${testId}"]`).waitForDisplayed();
+    // The control sits under the browser chrome on a phone. A coordinate click misses it and can drop the session.
+    await clickInPage(testId);
+    const option = $(`[data-testid="${testId}-${network}"]`);
+    await option.waitForDisplayed({ timeout: 10_000 });
+    await clickInPage(`${testId}-${network}`);
+  }
+
   private async openConnected(source: CctpSource) {
     await this.open();
     await this.connect();
@@ -225,11 +410,6 @@ export class BridgePage {
     } catch {
       return '';
     }
-  }
-
-  private async fundSource(network: CctpSource['network']) {
-    const chainId = USDS_CHAIN_ID[network];
-    await setErc20Balance(usdsL2Address[chainId], '100', 18, network, await this.connectedAddress());
   }
 
   private async ethereumCard() {
