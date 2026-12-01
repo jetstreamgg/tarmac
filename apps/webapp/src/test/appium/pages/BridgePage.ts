@@ -56,15 +56,24 @@ const pressInPage = async (testId: string) => {
   if (!pressed) throw new Error(`No element [data-testid="${testId}"] to press`);
 };
 
-const clickVisibleButton = async (label: string) => {
-  const buttons = await $$('button');
-  for (const button of buttons) {
-    if ((await button.getText()).trim() !== label) continue;
-    if (!(await button.isDisplayed())) continue;
-    await button.click();
-    return;
-  }
-  throw new Error(`No visible button "${label}"`);
+const clickVisibleButton = async (label: string, options?: { enabled?: boolean }) => {
+  const clicked = await browser.execute(
+    (name: string, requireEnabled: boolean) => {
+      const matches = [...document.querySelectorAll('button')].filter(el => {
+        if (!(el instanceof HTMLButtonElement)) return false;
+        if (requireEnabled && el.disabled) return false;
+        return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === name;
+      });
+      // A fading sheet can leave the button without a box. Prefer one that has one.
+      const button = matches.find(el => el.getClientRects().length > 0) ?? matches[0];
+      if (!(button instanceof HTMLElement)) return false;
+      button.click();
+      return true;
+    },
+    label,
+    options?.enabled ?? false
+  );
+  if (!clicked) throw new Error(`No visible button "${label}"`);
 };
 
 /** Chrome on a phone, for /convert?tab=bridge. Selectors stay here. */
@@ -141,7 +150,10 @@ export class BridgePage {
     await browser.execute((value: string) => {
       const field = document.querySelector('[data-testid="bridge-from-amount"]');
       if (!(field instanceof HTMLInputElement)) return;
-      if (field.value.replace(/,/g, '') === value) {
+      const current = field.value.replace(/,/g, '');
+      // WebDriver's clear can blank the DOM without an input event. React then
+      // keeps the old amount, and on a phone the percent chips stay hidden.
+      if (value !== '' && current === value) {
         field.blur();
         return;
       }
@@ -170,34 +182,84 @@ export class BridgePage {
   }
 
   async pickSkyLink(footnote: string) {
-    await $('[data-testid="bridge-modal-route-toggle"]').click();
+    await $('[data-testid="bridge-modal-route-toggle"]').waitForDisplayed();
+    // A coordinate tap misses the toggle under the phone browser chrome.
+    await clickInPage('bridge-modal-route-toggle');
     await $('[data-testid="bridge-route-picker"]').waitForDisplayed();
-    const option = $('[data-testid="bridge-route-option-native"]');
-    await option.waitForEnabled({ timeout: 30_000 });
-    await option.click();
-    const row = await this.modalRow('Bridge type');
-    if (!row.includes('SkyLink')) throw new Error(`Bridge type row was "${row}"`);
-    const note = await $('[data-testid="bridge-modal-footnote"]').getText();
-    if (!note.includes(footnote)) throw new Error(`Footnote was "${note}"`);
+    await $('[data-testid="bridge-route-option-native"]').waitForEnabled({ timeout: 30_000 });
+    await clickInPage('bridge-route-option-native');
+    // The review slides back in. WebDriver's getText is empty while it is still transparent.
+    let row = '';
+    await browser
+      .waitUntil(
+        async () => {
+          row = await browser.execute(() => {
+            const el = document.querySelector('[data-testid="bridge-modal-row-Bridge type"]');
+            return (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+          });
+          return row.includes('SkyLink');
+        },
+        { timeout: 15_000, interval: 200 }
+      )
+      .catch(() => {
+        throw new Error(`Bridge type row was "${row}"`);
+      });
+    let note = '';
+    await browser
+      .waitUntil(
+        async () => {
+          note = await browser.execute(() => {
+            const el = document.querySelector('[data-testid="bridge-modal-footnote"]');
+            return (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+          });
+          return note.includes(footnote);
+        },
+        { timeout: 15_000, interval: 200 }
+      )
+      .catch(() => {
+        throw new Error(`Footnote was "${note}"`);
+      });
   }
 
   async setRecipient(address: string) {
-    const input = $('[data-testid="bridge-recipient-input"]');
-    if (!(await input.isExisting()) || !(await input.isDisplayed())) {
-      await $('[data-testid="bridge-recipient-button"]').click();
-      await input.waitForDisplayed();
+    const open = await browser.execute(
+      () => document.querySelector('[data-testid="bridge-recipient-input"]') instanceof HTMLInputElement
+    );
+    if (!open) {
+      // A coordinate tap misses this 28px control under the phone browser chrome.
+      await clickInPage('bridge-recipient-button');
+      await browser.waitUntil(
+        async () =>
+          browser.execute(
+            () => document.querySelector('[data-testid="bridge-recipient-input"]') instanceof HTMLInputElement
+          ),
+        { timeout: 15_000, timeoutMsg: 'The recipient field did not open' }
+      );
     }
-    await input.setValue(address);
+    await browser.execute((value: string) => {
+      const field = document.querySelector('[data-testid="bridge-recipient-input"]');
+      if (!(field instanceof HTMLInputElement)) return;
+      const tracker = (field as HTMLInputElement & { _valueTracker?: { setValue: (next: string) => void } })
+        ._valueTracker;
+      tracker?.setValue('__');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, value);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }, address);
   }
 
   async modalRow(label: string) {
-    return $('[data-testid="bridge-modal-row-' + label + '"]').getText();
+    // textContent: WebDriver getText is empty while the review is still fading in.
+    return browser.execute((name: string) => {
+      const el = document.querySelector(`[data-testid="bridge-modal-row-${name}"]`);
+      return (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    }, label);
   }
 
   async text(testId: string) {
-    const el = $(`[data-testid="${testId}"]`);
-    if (!(await el.isExisting())) return '';
-    return (await el.getText()).trim();
+    return browser.execute((id: string) => {
+      const el = document.querySelector(`[data-testid="${id}"]`);
+      return (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    }, testId);
   }
 
   async count(testId: string) {
@@ -219,9 +281,19 @@ export class BridgePage {
   }
 
   async dialogText() {
-    const dialog = $('[role="dialog"]');
-    if (!(await dialog.isExisting())) return '';
-    return dialog.getText();
+    // textContent of the open dialog. getText is empty while it is fading in.
+    return browser.execute(() => {
+      const dialogs = [...document.querySelectorAll('[role="dialog"]')].filter(el => {
+        if (!(el instanceof HTMLElement)) return false;
+        if (el.getAttribute('data-state') === 'closed') return false;
+        const style = getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+      });
+      return dialogs
+        .map(el => (el.textContent ?? '').replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+        .join('\n');
+    });
   }
 
   async clickButton(label: string) {
@@ -240,19 +312,36 @@ export class BridgePage {
     return (await $$('[data-testid="pending-bridge-card"]')).length;
   }
 
+  /** The card's text in the page. WebDriver's getText is empty once the card is below the review. */
+  private async cardContent(label: string, testId?: string) {
+    return browser.execute(
+      (wanted: string, id?: string) => {
+        const cards = [...document.querySelectorAll('[data-testid="pending-bridge-card"]')];
+        const card = cards.find(el => (el.textContent ?? '').includes(wanted));
+        const node = id ? card?.querySelector(`[data-testid="${id}"]`) : card;
+        return (node?.textContent ?? '').replace(/\s+/g, ' ').trim();
+      },
+      label,
+      testId
+    );
+  }
+
   async cardStatus(label: string) {
-    const card = await this.card(label);
-    if (!card) return '';
-    try {
-      return (await card.$('[data-testid="pending-bridge-status"]').getText()).trim();
-    } catch {
-      return '';
-    }
+    return this.cardContent(label, 'pending-bridge-status');
   }
 
   async cardText(label: string) {
-    const card = await this.card(label);
-    return card ? card.getText() : '';
+    return this.cardContent(label);
+  }
+
+  /** Whether this card offers its action. Null when the card is not in the page. */
+  async cardOffersAction(label: string) {
+    return browser.execute((wanted: string) => {
+      const cards = [...document.querySelectorAll('[data-testid="pending-bridge-card"]')];
+      const card = cards.find(el => (el.textContent ?? '').includes(wanted));
+      if (!card) return null;
+      return !!card.querySelector('[data-testid="pending-bridge-action"]');
+    }, label);
   }
 
   async clickCardAction(label: string) {
@@ -262,11 +351,18 @@ export class BridgePage {
   }
 
   async expectCardStatus(label: string, status: string, timeout: number) {
-    await browser.waitUntil(async () => (await this.cardStatus(label)) === status, {
-      timeout,
-      interval: 1_000,
-      timeoutMsg: `${label} card did not become "${status}"`
-    });
+    let seen = '';
+    await browser
+      .waitUntil(
+        async () => {
+          seen = await this.cardStatus(label);
+          return seen === status;
+        },
+        { timeout, interval: 1_000 }
+      )
+      .catch(() => {
+        throw new Error(`${label} card did not become "${status}". Status was "${seen}"`);
+      });
   }
 
   async openWalletDrawer() {
@@ -295,15 +391,27 @@ export class BridgePage {
   }
 
   async expectSheet() {
-    const sheet = $('[data-slot="sheet-content"]');
-    await sheet.waitForDisplayed({ timeout: 15_000 });
+    // Measured in the page. WebDriver's rect includes the scroll offset, so a
+    // sheet opened from a card below the fold no longer lands on the viewport bottom.
     await browser.waitUntil(
-      async () => {
-        const bottom = (await sheet.getLocation('y')) + (await sheet.getSize('height'));
-        const viewport = await browser.execute(() => window.innerHeight);
-        return Math.abs(bottom - viewport) < 48;
-      },
-      { timeout: 10_000, timeoutMsg: 'The open panel is not a bottom sheet' }
+      async () =>
+        browser.execute(() => {
+          const sheets = [...document.querySelectorAll('[data-slot="sheet-content"]')].filter(el => {
+            if (!(el instanceof HTMLElement)) return false;
+            const box = el.getBoundingClientRect();
+            if (box.width < 1 || box.height < 1) return false;
+            const style = getComputedStyle(el);
+            return style.visibility !== 'hidden' && style.display !== 'none';
+          });
+          const sheet = sheets.at(-1);
+          if (!sheet) return false;
+          const bottom = sheet.getBoundingClientRect().bottom;
+          const edges = [window.innerHeight];
+          if (window.visualViewport)
+            edges.push(window.visualViewport.offsetTop + window.visualViewport.height);
+          return edges.some(edge => Math.abs(bottom - edge) < 48);
+        }),
+      { timeout: 15_000, interval: 200, timeoutMsg: 'The open panel is not a bottom sheet' }
     );
   }
 
@@ -357,20 +465,24 @@ export class BridgePage {
     if (!dialog.includes(title)) throw new Error(`Dialog was missing "${title}"`);
   }
 
-  async confirm() {
-    // The button stays disabled while the quote loads. A coordinate tap also misses it under the Safari toolbar.
+  /** Confirm stays disabled while the deposit is still being prepared. */
+  async waitForConfirm() {
     await browser.waitUntil(
-      async () =>
-        browser.execute(() => {
-          const button = [...document.querySelectorAll('button')].find(el => {
+      () =>
+        browser.execute(() =>
+          [...document.querySelectorAll('button')].some(el => {
             if (!(el instanceof HTMLButtonElement) || el.disabled) return false;
-            return el.textContent?.trim() === 'Confirm' && el.getClientRects().length > 0;
-          });
-          button?.click();
-          return Boolean(button);
-        }),
+            return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Confirm';
+          })
+        ),
       { timeout: 60_000, interval: 500, timeoutMsg: 'Confirm stayed disabled' }
     );
+  }
+
+  async confirm() {
+    // A coordinate tap misses the button under the Safari toolbar.
+    await this.waitForConfirm();
+    await clickVisibleButton('Confirm', { enabled: true });
   }
 
   async expectSuccess(title: string, timeout = 90_000) {

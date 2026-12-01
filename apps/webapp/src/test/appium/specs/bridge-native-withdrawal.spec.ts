@@ -56,7 +56,15 @@ describe('Bridge: L2 to Ethereum through SkyLink', () => {
       const account = getAddress(await bridge.connectedAddress());
       const txHash = await withdrawThroughSkyLink(bridge, source, account);
       if (!/^0x[0-9a-f]{64}$/.test(txHash)) throw new Error(`Withdrawal hash was ${txHash}`);
-      await bridge.expectCardStatus('Ethereum', 'Pending', 60_000);
+      // Arbitrum's fork can deliver the withdrawal before this read, so the card may already say Claimed.
+      await poll(
+        async () => {
+          const status = await bridge.cardStatus('Ethereum');
+          return status === 'Pending' || status === 'Claimed';
+        },
+        60_000,
+        'The Ethereum card did not show the withdrawal'
+      );
       if (!(await bridge.cardText('Ethereum')).includes('SkyLink'))
         throw new Error('The card was not SkyLink');
     });

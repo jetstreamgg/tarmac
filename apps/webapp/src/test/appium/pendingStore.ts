@@ -1,35 +1,61 @@
 import { browser } from '@wdio/globals';
 import type { Hash } from 'viem';
+import { KEEP_PENDING_BRIDGES_KEY, PAGE_CLOCK_OFFSET_KEY } from '../e2e/utils/mockStorage';
 
 const PREFIX = 'bridgePending:v1:';
 
 /**
  * Mock builds clear localStorage on every load. This keeps the pending bridges,
- * which is what a reload does for a real wallet. Chromedriver runs the script
- * before the next document.
+ * which is what a reload does for a real wallet. Chrome runs the script before
+ * the next document and keeps it for the session, so the script follows the same
+ * flag the next test removes. Safari cannot install it, so the mock build reads the flag.
  */
 export async function keepPendingBridgesOnLoad() {
-  await addInitScript(`Storage.prototype.clear = function () {
-    for (const key of Object.keys(this)) if (!key.startsWith(${JSON.stringify(PREFIX)})) this.removeItem(key);
-  };`);
+  await browser.execute((key: string) => {
+    sessionStorage.setItem(key, '1');
+  }, KEEP_PENDING_BRIDGES_KEY);
+  try {
+    await addInitScript(`Storage.prototype.clear = function () {
+      let keep = false;
+      try { keep = sessionStorage.getItem(${JSON.stringify(KEEP_PENDING_BRIDGES_KEY)}) === '1'; } catch {}
+      for (const key of Object.keys(this)) {
+        if (keep && key.startsWith(${JSON.stringify(PREFIX)})) continue;
+        this.removeItem(key);
+      }
+    };`);
+  } catch {
+    // Safari has no init-script hook. The flag above is enough.
+  }
 }
 
 /** From the next load, `Date.now()` and `new Date()` run this far ahead. Timers keep real time. */
 export async function shiftPageClock(offsetMs: number) {
-  await addInitScript(`(() => {
-    const RealDate = Date;
-    const offset = ${offsetMs};
-    class ShiftedDate extends RealDate {
-      constructor(...args) {
-        if (args.length === 0) super(RealDate.now() + offset);
-        else super(...args);
+  await browser.execute(
+    (key: string, offset: number) => {
+      sessionStorage.setItem(key, String(offset));
+    },
+    PAGE_CLOCK_OFFSET_KEY,
+    offsetMs
+  );
+  try {
+    await addInitScript(`(() => {
+      window.__pageClockInstalled = true;
+      const RealDate = Date;
+      const offset = ${offsetMs};
+      class ShiftedDate extends RealDate {
+        constructor(...args) {
+          if (args.length === 0) super(RealDate.now() + offset);
+          else super(...args);
+        }
+        static now() { return RealDate.now() + offset; }
       }
-      static now() { return RealDate.now() + offset; }
-    }
-    ShiftedDate.parse = RealDate.parse;
-    ShiftedDate.UTC = RealDate.UTC;
-    globalThis.Date = ShiftedDate;
-  })();`);
+      ShiftedDate.parse = RealDate.parse;
+      ShiftedDate.UTC = RealDate.UTC;
+      globalThis.Date = ShiftedDate;
+    })();`);
+  } catch {
+    // Safari has no init-script hook. The mock build applies the stored offset.
+  }
 }
 
 /** Runs before every document in this session, including the next navigation. */

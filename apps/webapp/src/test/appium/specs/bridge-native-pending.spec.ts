@@ -2,12 +2,34 @@ import { getAddress, keccak256, parseUnits, toHex } from 'viem';
 import { TENDERLY_CHAIN_ID } from '@/data/wagmi/config/testTenderlyChain';
 import { watchDeposit } from '../../e2e/utils/bridgeFunds';
 import { relayOpStackDeposit } from '../../e2e/utils/bridgeRelay';
+import { NetworkName } from '../../e2e/utils/constants';
+import { getRpcUrlFromFile } from '../../e2e/utils/getRpcUrlFromFile';
 import { BridgePage } from '../pages/BridgePage';
 import { resetRpcShim, setNullReceipts } from '../pageRpc';
 import { awaitDepositTxHash, keepPendingBridgesOnLoad, poll } from '../pendingStore';
 import { browser } from '@wdio/globals';
 
 const AMOUNT = parseUnits('1', 18);
+
+/** One new mainnet block, so a receipt held as missing is read again. */
+async function mineMainnetBlock() {
+  const rpcUrl = await getRpcUrlFromFile(NetworkName.mainnet);
+  let response: Response;
+  try {
+    response = await fetch(rpcUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'evm_mine', params: [] })
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(message.replace(/https?:\/\/\S+/g, 'the fork'));
+  }
+  const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+  if (!response.ok || body?.error) {
+    throw new Error(`Could not mine a block: ${body?.error?.message ?? response.status}`);
+  }
+}
 
 async function deposit(bridge: BridgePage, to: 'optimism') {
   await bridge.selectDestination(to);
@@ -118,7 +140,16 @@ describe('Bridge: pending list, persistence and accounts', () => {
     }
     if ((await bridge.attribute('bridge-form', 'inert')) === null) throw new Error('The form was not inert');
     await bridge.clickTestId('minimized-transaction-toast');
+    await poll(
+      async () =>
+        (await bridge.count('transaction-status-badge')) > 0 ||
+        (await bridge.count('bridge-modal-review')) > 0,
+      15_000,
+      'The minimized transaction did not reopen'
+    );
     await setNullReceipts(false);
+    // The receipt watcher reads again on the next block. This fork does not mine an empty one.
+    await mineMainnetBlock();
     await bridge.expectSuccess('Bridge initiated!');
     if ((await bridge.count('bridge-locked')) !== 0)
       throw new Error('The lock stayed after the bridge was sent');

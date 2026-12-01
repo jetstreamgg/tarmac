@@ -29,6 +29,7 @@ import {
   setStubPrices
 } from '../pageRpc';
 import { awaitDepositTxHash, pendingDepositTxHash, poll } from '../pendingStore';
+import { browser } from '@wdio/globals';
 
 // Ethereum → L2 native USDS deposits. The L2 forks never derive deposits from the L1 fork,
 // so each case relays the deposit itself. Serial: the closed-bridge case flips the shared Base bridge.
@@ -48,8 +49,18 @@ describe('Bridge: Ethereum to L2 native deposits', () => {
     const funds = await watchDeposit({ to: 'base', sender: account });
 
     await bridge.openReview('5');
-    const dialog = await bridge.dialogText();
-    if (!dialog.includes('Review USDS bridge')) throw new Error('Review did not name the USDS bridge');
+    let dialog = '';
+    await browser
+      .waitUntil(
+        async () => {
+          dialog = await bridge.dialogText();
+          return dialog.includes('Review USDS bridge');
+        },
+        { timeout: 15_000, interval: 200 }
+      )
+      .catch(() => {
+        throw new Error(`Review did not name the USDS bridge. Dialog was "${dialog}"`);
+      });
     if (!(await bridge.modalRow('Bridge type')).includes('SkyLink'))
       throw new Error('Bridge type was not SkyLink');
     await poll(
@@ -164,6 +175,8 @@ describe('Bridge: Ethereum to L2 native deposits', () => {
     const account = await bridge.connectedAddress();
     const before = await l1AccountState(account);
     await bridge.openReview('1');
+    // The closed bridge is only read when Confirm sends. Closing earlier leaves Confirm disabled.
+    await bridge.waitForConfirm();
     const reopen = await closeOpStackBridge('unichain');
     try {
       await bridge.confirm();
@@ -430,11 +443,9 @@ describe('Bridge: Ethereum to L2 native deposits', () => {
       'The deposit was not sent'
     );
     await bridge.expectCardStatus('Unichain', 'Failed', 90_000);
-    const card = await bridge.card('Unichain');
-    if (!card) throw new Error('The failed card disappeared');
-    if (await card.$('[data-testid="pending-bridge-action"]').isExisting()) {
-      throw new Error('A reverted deposit still offered an action');
-    }
+    const action = await bridge.cardOffersAction('Unichain');
+    if (action === null) throw new Error('The failed card disappeared');
+    if (action) throw new Error('A reverted deposit still offered an action');
   });
 });
 

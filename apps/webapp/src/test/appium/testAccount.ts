@@ -1,5 +1,6 @@
 import { browser } from '@wdio/globals';
 import { accountPool } from '../e2e/utils/accountPoolManager';
+import { KEEP_PENDING_BRIDGES_KEY, PAGE_CLOCK_OFFSET_KEY } from '../e2e/utils/mockStorage';
 import { APPIUM_TEST_ACCOUNT_KEY } from '../e2e/utils/testWallets';
 import { addInitScript } from './pendingStore';
 
@@ -33,11 +34,16 @@ export async function useClaimedTestAccount(title: string, baseUrl: string) {
 
   const publish = () =>
     browser.execute(
-      (key: string, value: string) => {
+      (key: string, value: string, keepKey: string, clockKey: string) => {
         sessionStorage.setItem(key, value);
+        // One browser session covers the file. Drop the previous test's reload hooks.
+        sessionStorage.removeItem(keepKey);
+        sessionStorage.removeItem(clockKey);
       },
       STORAGE_KEY,
-      account
+      account,
+      KEEP_PENDING_BRIDGES_KEY,
+      PAGE_CLOCK_OFFSET_KEY
     );
 
   try {

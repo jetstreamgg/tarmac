@@ -90,8 +90,8 @@ describe('Bridge: wallets', () => {
       'The declined bridge was reported as a declined approve'
     );
     const sent = (await sentTransactions()).map(tx => getAddress(tx.to));
-    if (sent.join() !== [L1_USDS, spender].map(getAddress).join())
-      throw new Error(`Sends were ${sent.join(', ')}`);
+    const expected = [L1_USDS, spender].map(address => getAddress(address));
+    if (sent.join() !== expected.join()) throw new Error(`Sends were ${sent.join(', ')}`);
     await expectNoBridge(bridge, account, before, 1);
     if ((await allowance(account, spender)) !== AMOUNT)
       throw new Error('The mined approve did not leave the allowance');
@@ -124,14 +124,14 @@ describe('Bridge: wallets', () => {
       'A 4100 did not ask to reconnect'
     );
     await expectNoBridge(bridge, account, before);
-    await setSendRules([]);
+    // The 4100 was recorded. The retry is what this checks, the same as a fresh route.
+    await resetRpcShim();
     const funds = await watchDeposit({ to: 'optimism', sender: account });
     await bridge.clickButton('Try again');
     await bridge.expectSuccess('Bridge initiated!');
     const sent = (await sentTransactions()).map(tx => getAddress(tx.to));
-    if (sent.join() !== [L1_USDS, l1DepositBridge('optimism')].map(getAddress).join()) {
-      throw new Error(`The retry sent ${sent.join(', ')}`);
-    }
+    const expected = [L1_USDS, l1DepositBridge('optimism')].map(address => getAddress(address));
+    if (sent.join() !== expected.join()) throw new Error(`The retry sent ${sent.join(', ')}`);
     await funds.expectEscrowed(await awaitDepositTxHash('optimism'), AMOUNT);
     if ((await l1AccountState(account)).usds !== before.usds - AMOUNT)
       throw new Error('The retry did not deposit 1 USDS');

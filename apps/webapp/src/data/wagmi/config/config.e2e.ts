@@ -9,6 +9,8 @@ import {
   getTestWalletAddress
 } from '@/test/e2e/utils/testWallets';
 import { arbitrum, base, optimism, unichain } from 'viem/chains';
+import { installBrowserRpcShim } from '@/test/e2e/utils/browserRpcShim';
+import { applyMockPageClock, clearMockLocalStorage } from '@/test/e2e/utils/mockStorage';
 import { safeMock, type MockSafeHost } from './safeMockConnector';
 
 const useMock = import.meta.env.VITE_USE_MOCK_WALLET === 'true';
@@ -198,8 +200,13 @@ function getWorkerAccounts(): [`0x${string}`, ...`0x${string}`[]] {
 
 // Clear old wagmi storage to prevent cached address issues
 if (useMock && typeof window !== 'undefined' && window.localStorage) {
-  // Clear ALL localStorage to ensure no cached state
-  window.localStorage.clear();
+  // A device test can ask the next load to keep pending bridges or move the clock.
+  // Safari cannot install the init script that does this before the document.
+  applyMockPageClock();
+  clearMockLocalStorage();
+  // Device Chrome never applies the CDP init script in the page world. This wrapper
+  // reads the same sessionStorage rules the Appium shim publishes.
+  installBrowserRpcShim();
 }
 
 /**

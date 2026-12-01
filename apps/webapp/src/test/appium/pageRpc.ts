@@ -28,6 +28,8 @@ type HeldSend = {
 
 type RpcShim = {
   installed: boolean;
+  /** Set when the mock build installed the wrapper. A CDP copy does not set it. */
+  app?: true;
   orig: typeof fetch;
   sent: SendRecord[];
   bundles: number;
@@ -94,11 +96,9 @@ const SHIM_SOURCE = `(() => {
     origLog(...args);
   };
   const json = body => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  const NONCE = ${JSON.stringify(SESSION_NONCE)};
   const readConfig = () => {
     try {
-      const parsed = JSON.parse(sessionStorage.getItem(${JSON.stringify(CONFIG_KEY)}) || '{}');
-      return parsed.nonce === NONCE ? parsed : {};
+      return JSON.parse(sessionStorage.getItem(${JSON.stringify(CONFIG_KEY)}) || '{}');
     } catch { return {}; }
   };
   const answer = (request, input, init) => {
@@ -192,6 +192,18 @@ export async function installRpcInitScript() {
   initScriptInstalled = true;
 }
 
+/**
+ * Chrome can install the interceptor before the document. Safari cannot, and
+ * the mock build already patches `fetch` and reads the same sessionStorage key.
+ */
+async function ensureRpcInterceptor() {
+  try {
+    await installRpcInitScript();
+  } catch {
+    // The page shim is enough. A missing init script must not fail the case.
+  }
+}
+
 /** Writes the config for this origin. The init script reads it on the next document. */
 async function publishConfig(value: string | null) {
   await browser.execute(
@@ -205,13 +217,13 @@ async function publishConfig(value: string | null) {
 }
 
 async function writeConfig(patch: Partial<RpcConfig>) {
-  await installRpcInitScript();
+  await ensureRpcInterceptor();
   config = { ...config, ...patch };
   await publishConfig(JSON.stringify({ ...config, nonce: SESSION_NONCE }));
 }
 
 export async function resetRpcShim() {
-  await installRpcInitScript();
+  await ensureRpcInterceptor();
   config = {
     rules: [],
     stubPrices: false,
