@@ -10,6 +10,7 @@ import {
 } from '@/test/e2e/utils/testWallets';
 import { arbitrum, base, optimism, unichain } from 'viem/chains';
 import { installBrowserRpcShim } from '@/test/e2e/utils/browserRpcShim';
+import { installBrowserSafeHost } from '@/test/e2e/utils/browserSafeHost';
 import { applyMockPageClock, clearMockLocalStorage } from '@/test/e2e/utils/mockStorage';
 import { safeMock, type MockSafeHost } from './safeMockConnector';
 
@@ -207,6 +208,8 @@ if (useMock && typeof window !== 'undefined' && window.localStorage) {
   // Device Chrome never applies the CDP init script in the page world. This wrapper
   // reads the same sessionStorage rules the Appium shim publishes.
   installBrowserRpcShim();
+  // A device test stored a Safe before this navigation. Playwright installs the host itself.
+  installBrowserSafeHost();
 }
 
 /**

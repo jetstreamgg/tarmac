@@ -62,6 +62,8 @@ const androidChrome = () => {
     'wdio:enforceWebDriverClassic': true,
     'appium:autoGrantPermissions': true,
     'appium:noReset': true,
+    // A Play Store emulator image answers `settings` late. The session still starts.
+    ...(process.env.CI ? { 'appium:ignoreHiddenApiPolicyError': true, 'appium:adbExecTimeout': 60_000 } : {}),
     'appium:chromeOptions': {
       w3c: true,
       args: ['--disable-fre', '--no-first-run', '--disable-notifications']

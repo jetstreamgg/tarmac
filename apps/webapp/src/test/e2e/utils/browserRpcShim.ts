@@ -2,9 +2,33 @@
  * The device browser cannot install Playwright's route or Chrome's init-script
  * hook in the page world. The mock build installs this fetch wrapper instead.
  * Rules live in sessionStorage under `__rpcShimConfig`, which a reload keeps.
+ *
+ * `callStubs` answer an `eth_call` on one fork URL, alone or inside a Multicall3
+ * aggregate3. Anything not listed still goes to the fork.
  */
+import {
+  decodeFunctionData,
+  encodeFunctionResult,
+  getAddress,
+  multicall3Abi,
+  numberToHex,
+  pad,
+  type Address,
+  type Hex
+} from 'viem';
+import {
+  ARBITRUM_DEPOSIT,
+  NODE_INTERFACE,
+  nodeInterfaceAbi
+} from '@/modules/bridge/adapters/nativeDeposit/contracts';
 
 const CONFIG_KEY = '__rpcShimConfig';
+const ARBITRUM_RECEIPTS_KEY = '__arbitrumReceipts';
+const ALIAS_OFFSET = 0x1111000000000000000000000000000000001111n;
+
+const aliasedGateway = getAddress(
+  pad(numberToHex((BigInt(ARBITRUM_DEPOSIT.l1Gateway) + ALIAS_OFFSET) % 2n ** 160n), { size: 20 })
+);
 
 const PRICES = [
   {
@@ -18,10 +42,14 @@ const PRICES = [
 
 type SendRule = {
   to?: string;
-  action: 'pass' | 'abort' | 'hold' | 'error' | 'fakeHash';
+  /** Calldata prefix, matched case-insensitively. Unset matches every send to `to`. */
+  dataPrefix?: string;
+  action: 'pass' | 'abort' | 'hold' | 'error' | 'fakeHash' | 'swallow';
   code?: number;
   message?: string;
 };
+
+type CallStub = { to: string; data: string; result: string };
 
 type RpcConfig = {
   rules?: SendRule[];
@@ -30,6 +58,20 @@ type RpcConfig = {
   nullReceipts?: boolean;
   dropReceipts?: boolean;
   revertTo?: string;
+  /** Receipts of sends to this address stay pending. Empty stops holding. */
+  holdReceiptsTo?: string;
+  /** `eth_getLogs` on this fork whose params include `includes` answer with no logs. */
+  emptyLogs?: { url: string; includes: string } | null;
+  /** Adds `seconds` to `eth_getBlockBy*` timestamps from this fork. */
+  shiftBlockTime?: { url: string; seconds: number } | null;
+  /** Fetches whose URL contains this answer 500. Empty stops failing. */
+  failUrlIncludes?: string;
+  /** Counts `eth_getLogs` whose params include this. Empty stops counting. */
+  countLogsIncluding?: string;
+  /** Answers for one fork's `eth_call`s. `url` is that fork's RPC, matched exactly. */
+  callStubs?: { url: string; calls: CallStub[] }[];
+  /** Arbitrum fork whose NodeInterface estimate and synthesized ticket receipts this page answers. */
+  arbitrumShimUrl?: string;
 };
 
 type JsonRpc = {
@@ -53,7 +95,82 @@ type Shim = {
   bundles: number;
   held: HeldSend[];
   reverted: Set<string>;
+  /** Hashes of sends whose response the page never received. `pending` while the fork is answering. */
+  swallowed: string[];
+  /** Send hashes whose receipts stay null while `holdReceiptsTo` is set. */
+  heldReceipts: Set<string>;
+  /** How many listed reads this page actually answered. */
+  stubHits: number;
+  logHits: number;
+  failUrlHits: number;
 };
+
+const MULTICALL3 = '0xcA11bde05977b3631167028862bE2a173976CA11';
+
+const normalizeUrl = (value: string) => value.trim().replace(/\/+$/, '');
+
+const stubsFor = (url: string, groups: NonNullable<RpcConfig['callStubs']>) => {
+  const wanted = normalizeUrl(url);
+  return groups.find(group => normalizeUrl(group.url) === wanted)?.calls ?? [];
+};
+
+const findStub = (calls: CallStub[], to: string, data: string) => {
+  const target = to.toLowerCase();
+  const callData = data.toLowerCase();
+  return calls.find(item => item.to.toLowerCase() === target && item.data.toLowerCase() === callData)?.result;
+};
+
+/** When one leg of an aggregate3 is stubbed, answer every leg and encode the batch. */
+async function aggregateAnswer(
+  orig: typeof fetch,
+  url: string,
+  to: string,
+  data: string,
+  block: unknown,
+  calls: CallStub[],
+  countHit: () => void
+): Promise<Hex | undefined> {
+  if (to.toLowerCase() !== MULTICALL3.toLowerCase()) return undefined;
+  let inner: readonly { target: Address; callData: Hex }[];
+  try {
+    const decoded = decodeFunctionData({ abi: multicall3Abi, data: data as Hex });
+    if (decoded.functionName !== 'aggregate3') return undefined;
+    inner = decoded.args[0];
+  } catch {
+    return undefined;
+  }
+  if (!inner.some(call => findStub(calls, call.target, call.callData))) return undefined;
+  const results = await Promise.all(
+    inner.map(async call => {
+      const answered = findStub(calls, call.target, call.callData);
+      if (answered) {
+        countHit();
+        return { success: true, returnData: answered as Hex };
+      }
+      try {
+        const response = await orig(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'eth_call',
+            params: [{ to: call.target, data: call.callData }, block ?? 'latest']
+          })
+        });
+        const body = (await response.json()) as { result?: string; error?: { data?: unknown } };
+        if (body.error || typeof body.result !== 'string') {
+          const revert = body.error?.data;
+          return { success: false as const, returnData: (typeof revert === 'string' ? revert : '0x') as Hex };
+        }
+        return { success: true as const, returnData: body.result as Hex };
+      } catch {
+        return { success: false as const, returnData: '0x' as Hex };
+      }
+    })
+  );
+  return encodeFunctionResult({ abi: multicall3Abi, functionName: 'aggregate3', result: results });
+}
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -79,7 +196,12 @@ export function installBrowserRpcShim() {
     sent: [],
     bundles: 0,
     held: [],
-    reverted: new Set()
+    reverted: new Set(),
+    swallowed: [],
+    heldReceipts: new Set(),
+    stubHits: 0,
+    logHits: 0,
+    failUrlHits: 0
   };
 
   const origLog = console.log.bind(console);
@@ -88,12 +210,110 @@ export function installBrowserRpcShim() {
     origLog(...args);
   };
 
-  const answer = (
+  const answer = async (
+    url: string,
     request: JsonRpc,
     input: RequestInfo | URL,
-    init?: RequestInit
-  ): Promise<Response> | null => {
+    init: RequestInit | undefined,
+    solo: boolean
+  ): Promise<Response | null> => {
     const cfg = readConfig();
+    const forward = async () => {
+      try {
+        return await orig(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(request)
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'fork request failed';
+        throw new Error(message.replace(/https?:\/\/\S+/g, 'the fork'), { cause: error });
+      }
+    };
+    const onArbitrumShim = cfg.arbitrumShimUrl && normalizeUrl(url) === normalizeUrl(cfg.arbitrumShimUrl);
+    if (onArbitrumShim && request.method === 'eth_estimateGas') {
+      const tx = request.params?.[0] as { to?: string; data?: string; input?: string } | undefined;
+      const data = String(tx?.data ?? tx?.input ?? '');
+      if (tx?.to?.toLowerCase() === NODE_INTERFACE.toLowerCase() && data.startsWith('0x')) {
+        try {
+          const { args } = decodeFunctionData({ abi: nodeInterfaceAbi, data: data as Hex });
+          const inner = args[6] as Hex;
+          return await orig(url, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              id: request.id,
+              method: 'eth_estimateGas',
+              params: [{ from: aliasedGateway, to: ARBITRUM_DEPOSIT.l2Gateway, data: inner }]
+            })
+          });
+        } catch {
+          return null;
+        }
+      }
+    }
+    if (onArbitrumShim && request.method === 'eth_getTransactionReceipt') {
+      const hash = String(request.params?.[0] ?? '').toLowerCase();
+      try {
+        const stored = JSON.parse(sessionStorage.getItem(ARBITRUM_RECEIPTS_KEY) || '{}') as Record<
+          string,
+          unknown
+        >;
+        if (stored[hash]) return json({ jsonrpc: '2.0', id: request.id, result: stored[hash] });
+      } catch {
+        // A bad receipt store leaves the read to the fork.
+      }
+    }
+    if (
+      request.method === 'eth_getLogs' &&
+      cfg.countLogsIncluding &&
+      JSON.stringify(request.params ?? '')
+        .toLowerCase()
+        .includes(cfg.countLogsIncluding.toLowerCase())
+    ) {
+      shim.logHits += 1;
+    }
+    if (
+      request.method === 'eth_getLogs' &&
+      cfg.emptyLogs &&
+      (cfg.emptyLogs.url === '*' || normalizeUrl(url) === normalizeUrl(cfg.emptyLogs.url)) &&
+      JSON.stringify(request.params ?? '')
+        .toLowerCase()
+        .includes(cfg.emptyLogs.includes.toLowerCase())
+    ) {
+      return json({ jsonrpc: '2.0', id: request.id, result: [] });
+    }
+    if (
+      (request.method === 'eth_getBlockByNumber' || request.method === 'eth_getBlockByHash') &&
+      cfg.shiftBlockTime &&
+      normalizeUrl(url) === normalizeUrl(cfg.shiftBlockTime.url)
+    ) {
+      const response = await forward();
+      const parsed = (await response.json()) as { result?: { timestamp?: string } | null };
+      const timestamp = parsed.result?.timestamp;
+      if (timestamp) {
+        const shifted = BigInt(timestamp) + BigInt(cfg.shiftBlockTime.seconds);
+        parsed.result = { ...parsed.result, timestamp: numberToHex(shifted) };
+      }
+      return json({ ...parsed, id: request.id });
+    }
+    if (request.method === 'eth_call' && cfg.callStubs?.length) {
+      const tx = (request.params?.[0] ?? {}) as { to?: string; data?: string; input?: string };
+      const data = tx.data || tx.input;
+      const calls = tx.to && data ? stubsFor(url, cfg.callStubs) : [];
+      if (tx.to && data && calls.length) {
+        const direct = findStub(calls, tx.to, data);
+        if (direct) {
+          shim.stubHits += 1;
+          return json({ jsonrpc: '2.0', id: request.id, result: direct });
+        }
+        const aggregated = await aggregateAnswer(orig, url, tx.to, data, request.params?.[1], calls, () => {
+          shim.stubHits += 1;
+        });
+        if (aggregated) return json({ jsonrpc: '2.0', id: request.id, result: aggregated });
+      }
+    }
     if (request.method === 'eth_call' && cfg.failCallIncludes) {
       const params = request.params?.[0] as { data?: string } | undefined;
       const data = String(params?.data ?? '').toLowerCase();
@@ -106,7 +326,12 @@ export function installBrowserRpcShim() {
     if (request.method === 'eth_getTransactionReceipt') {
       const hash = String(request.params?.[0] ?? '').toLowerCase();
       if (cfg.dropReceipts) return new Promise(() => undefined);
-      if (cfg.nullReceipts) return Promise.resolve(json({ jsonrpc: '2.0', id: request.id, result: null }));
+      if (cfg.holdReceiptsTo && shim.heldReceipts.has(hash)) {
+        return Promise.resolve(json({ jsonrpc: '2.0', id: request.id, result: null }));
+      }
+      // A batched receipt read is left alone: the app polls those beside other calls.
+      if (cfg.nullReceipts && solo)
+        return Promise.resolve(json({ jsonrpc: '2.0', id: request.id, result: null }));
       if (shim.reverted.has(hash)) {
         return orig(input, init).then(async response => {
           const parsed = (await response.clone().json()) as {
@@ -125,8 +350,13 @@ export function installBrowserRpcShim() {
         value?: string;
       };
       const to = String(tx.to || '');
-      shim.sent.push({ to, data: String(tx.data || tx.input || ''), value: String(tx.value || '0x0') });
-      const rule = (cfg.rules ?? []).find(item => !item.to || item.to === to.toLowerCase());
+      const data = String(tx.data || tx.input || '');
+      shim.sent.push({ to, data, value: String(tx.value || '0x0') });
+      const rule = (cfg.rules ?? []).find(item => {
+        if (item.to && item.to !== to.toLowerCase()) return false;
+        if (item.dataPrefix && !data.toLowerCase().startsWith(item.dataPrefix.toLowerCase())) return false;
+        return true;
+      });
       if (rule?.action === 'abort') return Promise.reject(new TypeError('Failed to fetch'));
       if (rule?.action === 'error') {
         return Promise.resolve(
@@ -150,6 +380,27 @@ export function installBrowserRpcShim() {
           shim.held.push({ resolve, reject, input, init });
         });
       }
+      if (rule?.action === 'swallow') {
+        // The fork mines it. The page never hears the hash, as a reload mid-send would.
+        if (shim.swallowed.length > 0) {
+          return json({
+            jsonrpc: '2.0',
+            id: request.id,
+            error: { code: 4001, message: 'dropped' }
+          });
+        }
+        shim.swallowed.push('pending');
+        const response = await forward();
+        const parsed = (await response.json()) as { result?: unknown };
+        if (typeof parsed.result === 'string') shim.swallowed[0] = parsed.result;
+        return new Promise(() => undefined);
+      }
+      if (cfg.holdReceiptsTo && to.toLowerCase() === cfg.holdReceiptsTo.toLowerCase()) {
+        const response = await forward();
+        const parsed = (await response.clone().json()) as { result?: unknown };
+        if (typeof parsed.result === 'string') shim.heldReceipts.add(parsed.result.toLowerCase());
+        return response;
+      }
       if (cfg.revertTo && to.toLowerCase() === String(cfg.revertTo).toLowerCase()) {
         return orig(input, init).then(async response => {
           const parsed = (await response.clone().json()) as { result?: unknown };
@@ -163,7 +414,16 @@ export function installBrowserRpcShim() {
 
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const safeFetch = window.__mockSafeAnswerFetch;
+    if (safeFetch) {
+      const answered = await safeFetch(url, init);
+      if (answered) return answered;
+    }
     const cfg = readConfig();
+    if (cfg.failUrlIncludes && url.includes(cfg.failUrlIncludes)) {
+      shim.failUrlHits += 1;
+      return new Response('', { status: 500 });
+    }
     if (cfg.stubPrices && url.includes('/prices/')) return json(PRICES);
     let body = typeof init?.body === 'string' ? init.body : '';
     if (!body && input instanceof Request) {
@@ -181,7 +441,7 @@ export function installBrowserRpcShim() {
     }
     if (!request) return orig(input, init);
     if (Array.isArray(request)) {
-      const replaced = await Promise.all(request.map(item => answer(item, input, init)));
+      const replaced = await Promise.all(request.map(item => answer(url, item, input, init, false)));
       if (replaced.every(item => item === null)) return orig(input, init);
       const bodies = await Promise.all(
         request.map(async (item, index) => {
@@ -192,7 +452,7 @@ export function installBrowserRpcShim() {
       );
       return json(bodies);
     }
-    const replaced = await answer(request, input, init);
+    const replaced = await answer(url, request, input, init, true);
     return replaced || orig(input, init);
   };
 

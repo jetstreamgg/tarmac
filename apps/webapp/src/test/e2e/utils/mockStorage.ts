@@ -5,10 +5,18 @@ export const KEEP_PENDING_BRIDGES_KEY = '__keepPendingBridges';
 export const PAGE_CLOCK_OFFSET_KEY = '__pageClockOffset';
 
 const PENDING_BRIDGE_PREFIX = 'bridgePending:v1:';
+/** A CCTP swap the app kept. A Safe reload must still see that none was written. */
+const CCTP_SWAP_PREFIX = 'bridgeCctpSwap:v1:';
+/** A signature or a sale the page was still waiting on. A reload keeps both. */
+const SEND_INTENT_PREFIX = 'bridgeSendIntent:';
+const SALE_INTENT_KEY = 'bridgeSaleIntent:v1';
+
+/** The device Safe host and its queue. A reload keeps it; the next test removes it. */
+export const MOCK_SAFE_STORAGE_KEY = '__mockSafe';
 
 /**
  * Mock builds wipe localStorage on load. With the keep flag set, pending-bridge
- * keys stay, which is what a reload does for a real wallet.
+ * keys and kept CCTP swaps stay, which is what a reload does for a real wallet.
  */
 export function clearMockLocalStorage() {
   let keepPending: boolean;
@@ -22,7 +30,14 @@ export function clearMockLocalStorage() {
     return;
   }
   for (const key of Object.keys(window.localStorage)) {
-    if (!key.startsWith(PENDING_BRIDGE_PREFIX)) window.localStorage.removeItem(key);
+    if (
+      key.startsWith(PENDING_BRIDGE_PREFIX) ||
+      key.startsWith(CCTP_SWAP_PREFIX) ||
+      key.startsWith(SEND_INTENT_PREFIX) ||
+      key === SALE_INTENT_KEY
+    )
+      continue;
+    window.localStorage.removeItem(key);
   }
 }
 

@@ -14,7 +14,9 @@ export type SendRecord = { to: string; data: string; value: string };
 export type SendRule = {
   /** Lowercase contract the send is addressed to. Unset matches every send. */
   to?: string;
-  action: 'pass' | 'abort' | 'hold' | 'error' | 'fakeHash';
+  /** Calldata prefix. Unset matches every send to `to`. */
+  dataPrefix?: string;
+  action: 'pass' | 'abort' | 'hold' | 'error' | 'fakeHash' | 'swallow';
   code?: number;
   message?: string;
 };
@@ -41,6 +43,12 @@ type RpcShim = {
   nullReceipts: boolean;
   dropReceipts: boolean;
   revertTo: string;
+  /** How many listed reads the page wrapper answered. */
+  stubHits?: number;
+  swallowed?: string[];
+  heldReceipts?: Set<string>;
+  logHits?: number;
+  failUrlHits?: number;
 };
 
 declare global {
@@ -63,6 +71,9 @@ const CONFIG_KEY = '__rpcShimConfig';
 /** One worker, one Chrome profile. A new session must ignore the previous run's storage. */
 const SESSION_NONCE = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
+/** One `eth_call` answer. `to` and `data` are matched case-insensitively, in full. */
+export type CallStub = { to: string; data: string; result: string };
+
 type RpcConfig = {
   rules: SendRule[];
   stubPrices: boolean;
@@ -70,6 +81,15 @@ type RpcConfig = {
   nullReceipts: boolean;
   dropReceipts: boolean;
   revertTo: string;
+  holdReceiptsTo: string;
+  emptyLogs: { url: string; includes: string } | null;
+  shiftBlockTime: { url: string; seconds: number } | null;
+  failUrlIncludes: string;
+  countLogsIncluding: string;
+  /** Answers for one fork RPC. The mock-build wrapper applies them; the CDP copy does not. */
+  callStubs: { url: string; calls: CallStub[] }[];
+  /** Arbitrum fork URL whose ticket estimates and synthesized receipts the page shim answers. */
+  arbitrumShimUrl: string;
 };
 
 /**
@@ -176,14 +196,23 @@ const SHIM_SOURCE = `(() => {
 })();`;
 
 let initScriptInstalled = false;
-let config: RpcConfig = {
+const emptyConfig = (): RpcConfig => ({
   rules: [],
   stubPrices: false,
   failCallIncludes: '',
   nullReceipts: false,
   dropReceipts: false,
-  revertTo: ''
-};
+  revertTo: '',
+  holdReceiptsTo: '',
+  emptyLogs: null,
+  shiftBlockTime: null,
+  failUrlIncludes: '',
+  countLogsIncluding: '',
+  callStubs: [],
+  arbitrumShimUrl: ''
+});
+
+let config: RpcConfig = emptyConfig();
 
 /** Registers the interceptor for every subsequent document in this session. */
 export async function installRpcInitScript() {
@@ -224,14 +253,7 @@ async function writeConfig(patch: Partial<RpcConfig>) {
 
 export async function resetRpcShim() {
   await ensureRpcInterceptor();
-  config = {
-    rules: [],
-    stubPrices: false,
-    failCallIncludes: '',
-    nullReceipts: false,
-    dropReceipts: false,
-    revertTo: ''
-  };
+  config = emptyConfig();
   await publishConfig(null);
   try {
     await browser.execute(() => {
@@ -239,8 +261,14 @@ export async function resetRpcShim() {
       if (!shim) return;
       shim.sent = [];
       shim.bundles = 0;
+      shim.stubHits = 0;
+      shim.logHits = 0;
+      shim.failUrlHits = 0;
+      shim.swallowed = [];
+      shim.heldReceipts?.clear();
       shim.reverted.clear();
       for (const held of shim.held.splice(0)) held.reject(new TypeError('Failed to fetch'));
+      sessionStorage.removeItem('__arbitrumReceipts');
     });
   } catch {
     // No document to clear yet.
@@ -255,6 +283,40 @@ export async function setStubPrices(stubPrices: boolean) {
   await writeConfig({ stubPrices });
 }
 
+/**
+ * Answers this page's `eth_call`s on `url` that `calls` lists. The next read sees it;
+ * an empty list removes the answers. `url` is the fork RPC and is not included in errors.
+ */
+export async function setForkCallStubs(url: string, calls: CallStub[]) {
+  try {
+    await writeConfig({ callStubs: calls.length ? [{ url, calls }] : [] });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const sanitized = message.replace(/https?:\/\/\S+/g, 'the fork');
+    if (error instanceof Error) error.message = sanitized;
+    throw new Error(sanitized, { cause: error });
+  }
+}
+
+/** Drops every fork `eth_call` answer. Sends and the other rules stay. */
+export async function clearForkCallStubs() {
+  await writeConfig({ callStubs: [] });
+}
+
+/** Forgets the sends recorded so far. The rules stay, so a later send is the one under test. */
+export async function clearSent() {
+  await browser.execute(() => {
+    const shim = window.__rpcShim;
+    if (!shim) return;
+    shim.sent = [];
+  });
+}
+
+/** How many listed reads this page answered. Zero means the stub never matched a fetch. */
+export async function stubHitCount() {
+  return browser.execute(() => window.__rpcShim?.stubHits ?? 0);
+}
+
 /** `eth_call` whose calldata contains `includes` answers with an RPC error. Empty stops failing. */
 export async function failCallsIncluding(failCallIncludes: string) {
   await writeConfig({ failCallIncludes });
@@ -266,6 +328,89 @@ export async function setNullReceipts(nullReceipts: boolean) {
 
 export async function setDropReceipts(dropReceipts: boolean) {
   await writeConfig({ dropReceipts });
+}
+
+const sanitize = (error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error);
+  const cleaned = message.replace(/https?:\/\/\S+/g, 'the fork');
+  return new Error(cleaned, { cause: error });
+};
+
+/** Receipts of sends to this address stay pending. Empty lets them through. */
+export async function holdReceiptsTo(to: string) {
+  await writeConfig({ holdReceiptsTo: to.toLowerCase() });
+  if (!to) {
+    await browser.execute(() => window.__rpcShim?.heldReceipts?.clear());
+  }
+}
+
+/** `eth_getLogs` on `url` that mention `includes` come back empty. An empty include removes it. */
+export async function setEmptyLogs(url: string, includes: string) {
+  try {
+    await writeConfig({ emptyLogs: includes ? { url, includes } : null });
+  } catch (error) {
+    throw sanitize(error);
+  }
+}
+
+/** `eth_getBlockBy*` timestamps from `url` move forward by `seconds`. Zero removes the shift. */
+export async function setBlockTimestampShift(url: string, seconds: number) {
+  try {
+    await writeConfig({ shiftBlockTime: seconds ? { url, seconds } : null });
+  } catch (error) {
+    throw sanitize(error);
+  }
+}
+
+/**
+ * The Arbitrum fork has no NodeInterface. Estimates of a retryable ticket are answered as the
+ * aliased gateway's mint, and a receipt published here is the ticket ArbOS never created.
+ */
+export async function enableArbitrumShim(url: string) {
+  try {
+    await writeConfig({ arbitrumShimUrl: url });
+    await browser.execute((key: string) => sessionStorage.removeItem(key), '__arbitrumReceipts');
+  } catch (error) {
+    throw sanitize(error);
+  }
+}
+
+/** The page's next receipt read of `hash` on the Arbitrum fork returns this synthesized receipt. */
+export async function publishArbitrumReceipt(hash: string, receipt: unknown) {
+  await browser.execute(
+    (key: string, id: string, body: string) => {
+      const current = JSON.parse(sessionStorage.getItem(key) || '{}') as Record<string, unknown>;
+      current[id.toLowerCase()] = JSON.parse(body) as unknown;
+      sessionStorage.setItem(key, JSON.stringify(current));
+    },
+    '__arbitrumReceipts',
+    hash,
+    JSON.stringify(receipt)
+  );
+}
+
+/** Fetches whose URL contains `fragment` answer 500. Empty stops failing. */
+export async function failFetchesIncluding(fragment: string) {
+  await writeConfig({ failUrlIncludes: fragment });
+}
+
+export async function failUrlHitCount() {
+  return browser.execute(() => window.__rpcShim?.failUrlHits ?? 0);
+}
+
+/** Counts `eth_getLogs` whose params include `includes`. Empty stops counting. */
+export async function countLogsIncluding(includes: string) {
+  await writeConfig({ countLogsIncluding: includes });
+}
+
+export async function logHitCount() {
+  return browser.execute(() => window.__rpcShim?.logHits ?? 0);
+}
+
+/** Hashes of swallowed sends. A swallow mines the transaction and hides its hash from the page. */
+export async function swallowedSendHashes(): Promise<string[]> {
+  const hashes = await browser.execute(() => window.__rpcShim?.swallowed ?? []);
+  return hashes.filter(hash => hash.startsWith('0x'));
 }
 
 /** Receipts of sends to this address are rewritten as reverted. Empty stops rewriting. */

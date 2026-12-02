@@ -73,23 +73,42 @@ export class BridgePage {
   async open() {
     const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
     await browser.url(new URL('/convert?tab=bridge', base).href);
-    // The first Safari load of this route is slow, and a dropped query leaves the panel mounted but hidden.
+    // The first Safari load of this route is slow. A dropped query leaves Bridge mounted on the
+    // inactive tab, and a scripted click does not select it: the tab listens for a mouse press.
+    let detail = '';
     await browser.waitUntil(
       async () => {
         try {
           await browser.execute(() => localStorage.setItem('governance-migration-notice-shown', 'true'));
-          if (await $('[data-testid="bridge-panel"]').isDisplayed()) return true;
-          const onBridge = (await browser.getUrl()).includes('tab=bridge');
-          if (!onBridge && (await $('[data-testid="convert-tab-bridge"]').isExisting())) {
-            await clickInPage('convert-tab-bridge');
-          }
-          return false;
-        } catch {
+          if (await this.bridgePanelShown()) return true;
+          const state = await browser.execute(() => ({
+            tab: document.querySelector('[data-testid="convert-tab-bridge"]') instanceof HTMLElement,
+            panel: document.querySelector('[data-testid="bridge-panel"]') instanceof HTMLElement
+          }));
+          const url = await browser.getUrl();
+          detail = `url=${url} panel=${state.panel}`;
+          if (state.tab) await pressInPage('convert-tab-bridge');
+          return await this.bridgePanelShown();
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'the page did not answer';
+          detail = message.replace(/https?:\/\/\S+/g, 'the page');
           return false;
         }
       },
-      { timeout: 90_000, interval: 1_000, timeoutMsg: 'Bridge panel did not appear' }
+      { timeout: 90_000, interval: 1_000, timeoutMsg: `Bridge panel did not appear (${detail})` }
     );
+  }
+
+  /** The Bridge tab's panel has a box. WebDriver's isDisplayed stays false through Safari's fade. */
+  private async bridgePanelShown() {
+    return browser.execute(() => {
+      const el = document.querySelector('[data-testid="bridge-panel"]');
+      if (!(el instanceof HTMLElement)) return false;
+      if (el.closest('[data-state="inactive"]')) return false;
+      const style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+      return el.getClientRects().length > 0;
+    });
   }
 
   async connect(options?: { batch?: boolean }) {
@@ -110,6 +129,80 @@ export class BridgePage {
         return /0x/.test(await this.chipText());
       },
       { timeout: 90_000, interval: 1_000, timeoutMsg: 'Mock wallet did not connect' }
+    );
+  }
+
+  /** The Safe connector reconnects on load. Call it after the device Safe host is stored. */
+  async gotoAsSafe() {
+    await this.open();
+    await this.expectSafeConnected();
+    if (!(await this.waitForBalance(30_000))) {
+      throw new Error('USDS balance did not load for the Safe');
+    }
+  }
+
+  async reload() {
+    await browser.refresh();
+    await this.expectSafeConnected();
+  }
+
+  async expectSafeConnected() {
+    const terms = $('[data-testid="terms-modal"]');
+    await browser.waitUntil(
+      async () => {
+        if ((await terms.isExisting()) && (await terms.isDisplayed())) {
+          await terms.$('[role="checkbox"]').click();
+          await clickVisibleButton('Agree and continue');
+        }
+        return (await this.chipLabel()).includes('safe:0x');
+      },
+      { timeout: 30_000, interval: 500, timeoutMsg: 'Safe did not connect' }
+    );
+    await $('[data-testid="bridge-panel"]').waitForDisplayed({ timeout: 30_000 });
+  }
+
+  async chipLabel() {
+    return browser.execute(() => {
+      const el = document.querySelector('[data-testid="wallet-chip"]');
+      return (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    });
+  }
+
+  async elementTag(testId: string) {
+    return browser.execute(
+      (id: string) => document.querySelector(`[data-testid="${id}"]`)?.tagName ?? '',
+      testId
+    );
+  }
+
+  /** Clicks the text inside a control. A label's click is what toggles its checkbox. */
+  async clickContaining(testId: string, fragment: string) {
+    const clicked = await browser.execute(
+      (id: string, text: string) => {
+        const root = document.querySelector(`[data-testid="${id}"]`);
+        if (!(root instanceof HTMLElement)) return false;
+        const nodes = [root, ...root.querySelectorAll('*')];
+        const target =
+          nodes.find(
+            el =>
+              el instanceof HTMLElement && el.childElementCount === 0 && (el.textContent ?? '').includes(text)
+          ) ?? root;
+        if (!(target instanceof HTMLElement)) return false;
+        target.click();
+        return true;
+      },
+      testId,
+      fragment
+    );
+    if (!clicked) throw new Error(`No "${fragment}" inside [data-testid="${testId}"]`);
+  }
+
+  async confirmDisabled() {
+    return browser.execute(() =>
+      [...document.querySelectorAll('button')].some(el => {
+        if (!(el instanceof HTMLButtonElement) || !el.disabled) return false;
+        return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Confirm';
+      })
     );
   }
 
@@ -272,6 +365,19 @@ export class BridgePage {
     await clickInPage(testId);
   }
 
+  /** The page's text, including a toast that sits outside the dialog. */
+  async visibleText() {
+    return browser.execute(() => (document.body?.textContent ?? '').replace(/\s+/g, ' ').trim());
+  }
+
+  /** A button's `disabled` flag. WebDriver's isEnabled treats a covered control as disabled. */
+  async controlDisabled(testId: string) {
+    return browser.execute((id: string) => {
+      const el = document.querySelector(`[data-testid="${id}"]`);
+      return el instanceof HTMLButtonElement && el.disabled;
+    }, testId);
+  }
+
   async dialogText() {
     // textContent of the open dialog. getText is empty while it is fading in.
     return browser.execute(() => {
@@ -320,6 +426,10 @@ export class BridgePage {
 
   async cardStatus(label: string) {
     return this.cardContent(label, 'pending-bridge-status');
+  }
+
+  async cardAction(label: string) {
+    return this.cardContent(label, 'pending-bridge-action');
   }
 
   async cardText(label: string) {
@@ -430,11 +540,61 @@ export class BridgePage {
     throw new Error('The connected mock wallet did not show its address');
   }
 
-  async prepare(source: CctpSource) {
-    await this.openConnected(source);
+  async prepare(source: CctpSource, options?: { batch?: boolean }) {
+    await this.openConnected(source, options);
     if (!(await this.waitForBalance(30_000))) {
       throw new Error('USDS balance did not load for the connected account on the source fork');
     }
+  }
+
+  async fieldValue(testId: string) {
+    return browser.execute((id: string) => {
+      const field = document.querySelector(`[data-testid="${id}"]`);
+      return field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field.value : '';
+    }, testId);
+  }
+
+  async setField(testId: string, value: string) {
+    const set = await browser.execute(
+      (id: string, next: string) => {
+        const field = document.querySelector(`[data-testid="${id}"]`);
+        if (!(field instanceof HTMLInputElement) && !(field instanceof HTMLTextAreaElement)) return false;
+        const tracker = (
+          field as HTMLInputElement & { _valueTracker?: { setValue: (current: string) => void } }
+        )._valueTracker;
+        tracker?.setValue('__');
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')?.set?.call(field, next);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+      },
+      testId,
+      value
+    );
+    if (!set) throw new Error(`No input [data-testid="${testId}"]`);
+  }
+
+  /** The claim link opens the lookup on that burn. The page stays disconnected until Connect. */
+  async openClaimLink(txHash: string) {
+    const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
+    await browser.url(
+      new URL(`/convert?tab=bridge&claim_network=base&claim_tx=${encodeURIComponent(txHash)}`, base).href
+    );
+    await browser.waitUntil(async () => (await this.fieldValue('bridge-claim-lookup-hash')).length > 0, {
+      timeout: 30_000,
+      timeoutMsg: 'Claim link did not open the lookup'
+    });
+  }
+
+  async openConvertTab() {
+    await pressInPage('convert-tab-swap');
+    await $('[data-testid="convert-form"]').waitForDisplayed({ timeout: 15_000 });
+  }
+
+  async elementAttached(testId: string) {
+    return browser.execute(
+      (id: string) => document.querySelector(`[data-testid="${id}"]`) instanceof HTMLElement,
+      testId
+    );
   }
 
   async openReview(amount: string) {
@@ -450,11 +610,32 @@ export class BridgePage {
   }
 
   async expectCctpReview(title?: string) {
-    const row = await $('[data-testid="bridge-modal-row-Bridge type"]').getText();
-    if (!row.includes('CCTP')) throw new Error(`Bridge type row was "${row}"`);
+    // getText is empty while the review is still fading in. textContent is already there.
+    let row = '';
+    await browser
+      .waitUntil(
+        async () => {
+          row = await this.modalRow('Bridge type');
+          return row.includes('CCTP');
+        },
+        { timeout: 15_000, interval: 200 }
+      )
+      .catch(() => {
+        throw new Error(`Bridge type row was "${row}"`);
+      });
     if (!title) return;
-    const dialog = await $('[role="dialog"]').getText();
-    if (!dialog.includes(title)) throw new Error(`Dialog was missing "${title}"`);
+    let dialog = '';
+    await browser
+      .waitUntil(
+        async () => {
+          dialog = await this.dialogText();
+          return dialog.includes(title);
+        },
+        { timeout: 15_000, interval: 200 }
+      )
+      .catch(() => {
+        throw new Error(`Dialog was missing "${title}"`);
+      });
   }
 
   /** Confirm stays disabled while the deposit is still being prepared. */
@@ -502,11 +683,18 @@ export class BridgePage {
   }
 
   async expectEthereumStatus(status: string, timeout: number) {
-    await browser.waitUntil(async () => (await this.ethereumStatus()) === status, {
-      timeout,
-      interval: 1_000,
-      timeoutMsg: `Ethereum card did not become "${status}"`
-    });
+    let seen = '';
+    await browser
+      .waitUntil(
+        async () => {
+          seen = await this.ethereumStatus();
+          return seen === status;
+        },
+        { timeout, interval: 1_000 }
+      )
+      .catch(() => {
+        throw new Error(`Ethereum card did not become "${status}". Status was "${seen}"`);
+      });
   }
 
   async claim() {
@@ -536,9 +724,9 @@ export class BridgePage {
     await clickInPage(`${testId}-${network}`);
   }
 
-  private async openConnected(source: CctpSource) {
+  private async openConnected(source: CctpSource, options?: { batch?: boolean }) {
     await this.open();
-    await this.connect();
+    await this.connect(options);
     await this.switchChain(source.chainName);
     await browser.waitUntil(
       async () => {

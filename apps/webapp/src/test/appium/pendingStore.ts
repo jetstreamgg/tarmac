@@ -18,8 +18,9 @@ export async function keepPendingBridgesOnLoad() {
     await addInitScript(`Storage.prototype.clear = function () {
       let keep = false;
       try { keep = sessionStorage.getItem(${JSON.stringify(KEEP_PENDING_BRIDGES_KEY)}) === '1'; } catch {}
+      const prefixes = [${JSON.stringify(PREFIX)}, 'bridgeCctpSwap:v1:', 'bridgeSendIntent:'];
       for (const key of Object.keys(this)) {
-        if (keep && key.startsWith(${JSON.stringify(PREFIX)})) continue;
+        if (keep && (prefixes.some(prefix => key.startsWith(prefix)) || key === 'bridgeSaleIntent:v1')) continue;
         this.removeItem(key);
       }
     };`);
