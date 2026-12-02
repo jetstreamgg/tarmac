@@ -23,7 +23,9 @@ async function mineMainnetBlock() {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    throw new Error(message.replace(/https?:\/\/\S+/g, 'the fork'));
+    const sanitized = message.replace(/https?:\/\/\S+/g, 'the fork');
+    if (error instanceof Error) error.message = sanitized;
+    throw new Error(sanitized, { cause: error });
   }
   const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
   if (!response.ok || body?.error) {

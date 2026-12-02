@@ -22,7 +22,7 @@ export async function installTestAccountScript() {
  * Claims the next pre-funded pool address and reloads so the mock wallet connects as that address.
  * `prepareAccounts.ts` has already funded it. The percent-button case is the only spec that rewrites a balance.
  */
-export async function useClaimedTestAccount(title: string, baseUrl: string) {
+export async function claimTestAccount(title: string, baseUrl: string) {
   const holderId =
     title
       .replace(/[^a-zA-Z0-9]+/g, '-')

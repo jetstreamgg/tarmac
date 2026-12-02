@@ -1,19 +1,11 @@
 import { browser, $, $$ } from '@wdio/globals';
 import { isAddress, type Address } from 'viem';
-import { NetworkName } from '../../e2e/utils/constants';
-
-const USDS_CHAIN_ID = {
-  [NetworkName.base]: 8453,
-  [NetworkName.optimism]: 10,
-  [NetworkName.unichain]: 130,
-  [NetworkName.arbitrum]: 42161
-} as const;
 
 export type CctpSource = {
   chainName: 'Tenderly Base' | 'Tenderly Arbitrum' | 'Tenderly Optimism' | 'Tenderly Unichain';
   /** Visible network name on the From control. Base is "Base"; Optimism is "OP Mainnet". */
   sourceLabel: string;
-  network: keyof typeof USDS_CHAIN_ID;
+  network: 'base' | 'optimism' | 'unichain' | 'arbitrum';
 };
 
 /** Clicks by test id inside the page, so a control at the screen edge is still reached. */

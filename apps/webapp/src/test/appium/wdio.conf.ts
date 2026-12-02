@@ -160,7 +160,7 @@ export const config: WebdriverIO.Config = {
     await browser.url(baseUrl);
   },
   beforeTest: async test => {
-    const { useClaimedTestAccount } = await import('./testAccount');
-    await useClaimedTestAccount(test.title, baseUrl);
+    const { claimTestAccount } = await import('./testAccount');
+    await claimTestAccount(test.title, baseUrl);
   }
 };

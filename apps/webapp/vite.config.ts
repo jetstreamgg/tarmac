@@ -201,6 +201,8 @@ export default ({ mode }: { mode: modeEnum }) => {
       exclude: [
         ...configDefaults.exclude,
         '**/test/e2e/tests/**',
+        // Device specs drive Appium. The fast suite must not launch them.
+        '**/test/appium/**',
         // Inlined hooks (formerly @jetstreamgg/sky-hooks) are vnet-backed integration tests.
         // They run via vitest.hooks.config.ts, not the fast suite below.
         path.resolve(__dirname, 'src/hooks/**/*.test.{ts,tsx}')

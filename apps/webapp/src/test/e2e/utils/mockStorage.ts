@@ -11,7 +11,7 @@ const PENDING_BRIDGE_PREFIX = 'bridgePending:v1:';
  * keys stay, which is what a reload does for a real wallet.
  */
 export function clearMockLocalStorage() {
-  let keepPending = false;
+  let keepPending: boolean;
   try {
     keepPending = window.sessionStorage.getItem(KEEP_PENDING_BRIDGES_KEY) === '1';
   } catch {

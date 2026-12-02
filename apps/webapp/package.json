@@ -107,6 +107,7 @@
     "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",
     "tailwindcss-animate": "catalog:",
+    "tsx": "catalog:",
     "typescript": "catalog:",
     "vite-plugin-node-polyfills": "catalog:",
     "vite-plugin-simple-html": "catalog:",
