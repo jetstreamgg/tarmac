@@ -14,7 +14,10 @@ if ! adb shell pm path com.android.chrome >/dev/null; then
 fi
 
 pnpm -F webapp exec appium driver install uiautomator2
-pnpm -F webapp exec appium --address 127.0.0.1 --port 4723 >"$root/appium-server.log" 2>&1 &
+# The API 34 Play image ships Chrome 113, which the driver does not bundle a driver for.
+# Downloading one is an insecure feature, so the server has to allow it or the capability is ignored.
+pnpm -F webapp exec appium --address 127.0.0.1 --port 4723 \
+  --allow-insecure uiautomator2:chromedriver_autodownload >"$root/appium-server.log" 2>&1 &
 appium_pid=$!
 
 cd "$root/apps/webapp"
