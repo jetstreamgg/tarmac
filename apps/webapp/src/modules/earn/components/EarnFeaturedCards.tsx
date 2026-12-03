@@ -106,8 +106,13 @@ function StatDivider() {
   );
 }
 
-/** Rate stat label: the mobile comp says "APY" (486:22051), the desktop comps "Rate" (1036:201228). */
-function RateLabel() {
+/**
+ * Rate stat label: the mobile comp says "APY" (486:22051), the desktop comps
+ * "Rate" (1036:201228). A boosted Fixed Yield rate is "Rate" on both: the net
+ * figure adds a boost APR to the fixed APY, so it is not an APY (APP-717).
+ */
+function RateLabel({ boosted = false }: { boosted?: boolean }) {
+  if (boosted) return <Trans>Rate</Trans>;
   return (
     <>
       <span className="md:hidden">
@@ -305,7 +310,7 @@ export const HIGHLIGHTED_PRODUCTS: HighlightedProduct[] = [
     },
     stats: row => (
       <>
-        <Stat label={<RateLabel />}>
+        <Stat label={<RateLabel boosted={!!row.rateBreakdown} />}>
           <span className="flex items-center gap-1.5">
             {/* The stat sits at the card's left edge: open the tooltip rightwards. */}
             <FixedYieldRateBreakdown
