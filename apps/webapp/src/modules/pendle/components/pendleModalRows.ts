@@ -34,8 +34,22 @@ const slippageCell = ({ slippage, slippageMode, slippageAction }: SlippageInput)
   action: slippageAction
 });
 
+/**
+ * A boost campaign running on the market (APP-717): the incentive paid on top
+ * of the fixed rate, and the two added up. Display strings, like the rest.
+ */
+export type PendleSupplyBoostInput = {
+  /** Symbol of the token the boost is paid in — the cell's label and icon. */
+  rewardSymbol: string;
+  /** Boost APR, formatted with its sign (e.g. "+1.50%"). */
+  apr: string;
+  /** Fixed rate plus the boost, formatted. */
+  netRate: string;
+};
+
 type SupplyEconomicsInput = {
   rate: string;
+  boost?: PendleSupplyBoostInput;
   claimDate: string;
   displaySymbol: string;
   claimAtMaturity: string;
@@ -49,12 +63,29 @@ type SupplyEconomicsInput = {
  * The supply screens' shared economics rows — the comps draw the entry
  * (2193:73513) and review (2193:73734) grids opening identically:
  * [Fixed rate | Claim date], [Claim at maturity | Est. ND yield].
+ *
+ * While a boost campaign runs, a [Boost | Net rate] row follows the first
+ * (no comp, APP-717). The maturity cells stay on the fixed rate alone: the
+ * boost is paid out separately, and only for as long as the campaign lasts.
  */
 const supplyEconomicsRows = (input: SupplyEconomicsInput): PendleModalGridRow[] => [
   [
     { kind: 'single', label: 'Fixed rate', value: input.rate, rateAccent: 'savings', rateInfo: 'fixedYield' },
     { kind: 'single', label: 'Claim date', value: input.claimDate }
   ],
+  ...(input.boost
+    ? [
+        [
+          {
+            kind: 'single',
+            label: `${input.boost.rewardSymbol} Boost`,
+            value: input.boost.apr,
+            token: input.boost.rewardSymbol
+          },
+          { kind: 'single', label: 'Net rate', value: input.boost.netRate, rateAccent: 'savings' }
+        ] satisfies PendleModalGridRow
+      ]
+    : []),
   [
     {
       kind: 'single',
@@ -76,6 +107,8 @@ const supplyEconomicsRows = (input: SupplyEconomicsInput): PendleModalGridRow[] 
 export type PendleSupplyEntryRowInput = {
   /** Rate this order locks — the quote's effective APY, the market implied rate before an amount. */
   rate: string;
+  /** Set while a boost campaign runs on the market. */
+  boost?: PendleSupplyBoostInput;
   /** Market expiry, formatted (e.g. "18 Jun 2026"). */
   claimDate: string;
   /** Display symbol for the 12px value icons — USDS on pegged markets. */
@@ -273,6 +306,8 @@ export type PendleReviewRowInput = {
   daysToMaturity: number;
   /** Supply: rate this order locks, formatted. */
   rate: string;
+  /** Supply: set while a boost campaign runs on the market. */
+  boost?: PendleSupplyBoostInput;
   /** Withdraw: the PT amount being sold, formatted. */
   withdrawalAmount: string;
   /** The market's PT symbol (e.g. "PT-sUSDS") — the Withdrawal amount / supply Min. received icon. */
