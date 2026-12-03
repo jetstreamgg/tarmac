@@ -13,16 +13,19 @@ import { RateBreakdownMark, RateBreakdownTooltip } from './RateBreakdown';
  */
 export function FixedYieldRateTooltip({
   breakdown,
+  align,
   className,
   children
 }: {
   breakdown?: PendleRateBreakdown;
+  align?: 'start' | 'end';
   className?: string;
   children: ReactNode;
 }) {
   const rewardSymbol = breakdown?.rewardSymbol;
   return (
     <RateBreakdownTooltip
+      align={align}
       className={className}
       testId="fixed-yield-rate-breakdown"
       netRate={breakdown && formatDecimalPercentage(breakdown.netRate)}
@@ -61,13 +64,15 @@ export function FixedYieldRateTooltip({
  */
 export function FixedYieldRateBreakdown({
   breakdown,
-  value
+  value,
+  align
 }: {
   breakdown?: PendleRateBreakdown;
   value: ReactNode;
+  align?: 'start' | 'end';
 }) {
   return (
-    <FixedYieldRateTooltip breakdown={breakdown}>
+    <FixedYieldRateTooltip breakdown={breakdown} align={align}>
       {value}
       {breakdown && <RateBreakdownMark />}
     </FixedYieldRateTooltip>

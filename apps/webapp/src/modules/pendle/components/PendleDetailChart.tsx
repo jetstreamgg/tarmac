@@ -96,7 +96,8 @@ export function PendleDetailChart({ market }: { market: PendleMarketConfig }) {
         // 16px beside the 44px headline, matching VaultDetailChart.
         valueSuffix={
           breakdown ? (
-            <FixedYieldRateTooltip breakdown={breakdown}>
+            // The headline sits at the card's left edge: open the tooltip rightwards.
+            <FixedYieldRateTooltip breakdown={breakdown} align="start">
               <RateBreakdownMark className="size-4" />
             </FixedYieldRateTooltip>
           ) : undefined

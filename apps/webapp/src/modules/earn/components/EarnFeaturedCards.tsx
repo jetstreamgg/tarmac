@@ -307,7 +307,12 @@ export const HIGHLIGHTED_PRODUCTS: HighlightedProduct[] = [
       <>
         <Stat label={<RateLabel />}>
           <span className="flex items-center gap-1.5">
-            <FixedYieldRateBreakdown breakdown={row.rateBreakdown} value={<RateFigure row={row} />} />
+            {/* The stat sits at the card's left edge: open the tooltip rightwards. */}
+            <FixedYieldRateBreakdown
+              breakdown={row.rateBreakdown}
+              value={<RateFigure row={row} />}
+              align="start"
+            />
             <RateInfo type={rateInfoFor(row)} />
           </span>
         </Stat>

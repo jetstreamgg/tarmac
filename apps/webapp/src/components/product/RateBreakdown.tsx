@@ -33,12 +33,15 @@ export function RateBreakdownMark({ className }: { className?: string }) {
 export function RateBreakdownTooltip({
   netRate,
   rows,
+  align = 'end',
   className,
   testId,
   children
 }: {
   netRate?: string;
   rows?: RateBreakdownRow[];
+  /** Which edge of the trigger the tooltip lines up with: `end` suits a right-aligned value cell. */
+  align?: 'start' | 'end';
   className?: string;
   testId?: string;
   children: ReactNode;
@@ -49,7 +52,7 @@ export function RateBreakdownTooltip({
 
   return (
     <ResponsiveTooltip
-      align="end"
+      align={align}
       // A fixed 260px (not shrink-to-fit) so the two-column rows line up; it
       // keeps the shared chrome and takes the comp's own 12px gap column.
       contentClassName="flex w-[260px] max-w-none flex-col gap-3"
