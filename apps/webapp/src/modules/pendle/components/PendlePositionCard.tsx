@@ -4,14 +4,17 @@ import { formatUnits } from 'viem';
 import { TrendingUp } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
 import {
+  getPendleRateBreakdown,
   isMarketMatured,
   TOKENS,
   useNow,
   usePendleMarketsApiData,
   usePendleUserPtBalances,
   useTokenBalance,
-  type PendleMarketConfig
+  type PendleMarketConfig,
+  type PendleRateBreakdown
 } from '@/hooks';
+import { FixedYieldRateBreakdown } from '@/components/product/FixedYieldRateBreakdown';
 import { familyMainnetId, formatDecimalPercentage, formatNumber } from '@/utils';
 import { Button } from '@/components/ui/button';
 import { HeaderBadge } from '@/components/ui/page-header';
@@ -53,11 +56,14 @@ import { FixedYieldTerm } from '@/modules/earn/components/FixedYieldTerm';
 function PendleSupplyCard({
   market,
   fixedApy,
+  rateBreakdown,
   remainingDays,
   onSupply
 }: {
   market: PendleMarketConfig;
   fixedApy?: number;
+  /** Set while a boost campaign runs: the Current Rate stat then shows the net rate (APP-717). */
+  rateBreakdown?: PendleRateBreakdown;
   remainingDays: number;
   onSupply: () => void;
 }) {
@@ -78,6 +84,9 @@ function PendleSupplyCard({
   });
 
   const rate = fixedApy !== undefined ? formatDecimalPercentage(fixedApy) : NO_VALUE;
+  // The headline and blurb promise a rate fixed to maturity, so they keep the
+  // fixed part alone; only the Current Rate stat adds the boost.
+  const currentRate = rateBreakdown ? formatDecimalPercentage(rateBreakdown.netRate) : rate;
   const idleBalance = formatIdleBalance(
     isConnected && balance ? parseFloat(formatUnits(balance.value, 18)) : undefined
   );
@@ -113,16 +122,24 @@ function PendleSupplyCard({
       }
       stats={
         <SupplyCardStats
-          rate={rate}
+          rate={currentRate}
           rateFigure={
             <>
-              {rate}
-              <TokenIcon
-                token={{ symbol: `PT-${market.underlyingSymbol}` }}
-                width={16}
-                showChainIcon={false}
-                className="h-4 w-4 shrink-0"
-              />
+              {/* A boosted rate carries the stars mark and its breakdown in
+                  place of the PT mark, like the vault supply card. */}
+              {rateBreakdown ? (
+                <FixedYieldRateBreakdown breakdown={rateBreakdown} value={currentRate} align="start" />
+              ) : (
+                <>
+                  {rate}
+                  <TokenIcon
+                    token={{ symbol: `PT-${market.underlyingSymbol}` }}
+                    width={16}
+                    showChainIcon={false}
+                    className="h-4 w-4 shrink-0"
+                  />
+                </>
+              )}
               <PopoverRateInfo type="fixedYield" />
             </>
           }
@@ -361,6 +378,7 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
       <PendleSupplyCard
         market={market}
         fixedApy={stats?.impliedApy}
+        rateBreakdown={getPendleRateBreakdown(market, stats?.impliedApy, nowMs)}
         remainingDays={remainingDays}
         onSupply={() => openSupply(market)}
       />
