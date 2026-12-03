@@ -269,6 +269,7 @@ export async function resetRpcShim() {
       shim.reverted.clear();
       for (const held of shim.held.splice(0)) held.reject(new TypeError('Failed to fetch'));
       sessionStorage.removeItem('__arbitrumReceipts');
+      sessionStorage.removeItem('__arbitrumShim');
     });
   } catch {
     // No document to clear yet.
@@ -369,7 +370,10 @@ export async function setBlockTimestampShift(url: string, seconds: number) {
 export async function enableArbitrumShim(url: string) {
   try {
     await writeConfig({ arbitrumShimUrl: url });
-    await browser.execute((key: string) => sessionStorage.removeItem(key), '__arbitrumReceipts');
+    await browser.execute(() => {
+      sessionStorage.removeItem('__arbitrumReceipts');
+      sessionStorage.removeItem('__arbitrumShim');
+    });
   } catch (error) {
     throw sanitize(error);
   }

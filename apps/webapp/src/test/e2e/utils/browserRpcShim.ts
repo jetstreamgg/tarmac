@@ -9,26 +9,24 @@
 import {
   decodeFunctionData,
   encodeFunctionResult,
-  getAddress,
   multicall3Abi,
   numberToHex,
-  pad,
   type Address,
   type Hex
 } from 'viem';
 import {
-  ARBITRUM_DEPOSIT,
-  NODE_INTERFACE,
-  nodeInterfaceAbi
-} from '@/modules/bridge/adapters/nativeDeposit/contracts';
+  answerArbitrum,
+  ARBITRUM_SHIM_KEY,
+  emptyArbitrumShimState,
+  redeemArbitrumElsewhere,
+  registerArbitrumRelay,
+  setArbitrumTicketTimeout,
+  type ArbitrumShimState
+} from './arbitrumPageShim';
+import { RpcError, type Rpc } from './rpcShim';
 
 const CONFIG_KEY = '__rpcShimConfig';
 const ARBITRUM_RECEIPTS_KEY = '__arbitrumReceipts';
-const ALIAS_OFFSET = 0x1111000000000000000000000000000000001111n;
-
-const aliasedGateway = getAddress(
-  pad(numberToHex((BigInt(ARBITRUM_DEPOSIT.l1Gateway) + ALIAS_OFFSET) % 2n ** 160n), { size: 20 })
-);
 
 const PRICES = [
   {
@@ -189,6 +187,48 @@ export function installBrowserRpcShim() {
   if (typeof window === 'undefined' || window.__rpcShim?.app) return;
 
   const orig = window.__rpcShim?.orig ?? window.fetch.bind(window);
+  // Ticket answers read and write one state blob. Overlapping quotes must not drop each other's record.
+  let arbitrumChain: Promise<unknown> = Promise.resolve();
+  const arbitrumTurn = <T>(run: () => Promise<T>) => {
+    const next = arbitrumChain.then(run, run);
+    arbitrumChain = next.then(
+      () => undefined,
+      () => undefined
+    );
+    return next;
+  };
+  const readArbitrumState = (): ArbitrumShimState => {
+    try {
+      const raw = sessionStorage.getItem(ARBITRUM_SHIM_KEY);
+      return raw ? (JSON.parse(raw) as ArbitrumShimState) : emptyArbitrumShimState();
+    } catch {
+      return emptyArbitrumShimState();
+    }
+  };
+  const writeArbitrumState = (state: ArbitrumShimState) => {
+    sessionStorage.setItem(ARBITRUM_SHIM_KEY, JSON.stringify(state));
+  };
+  const arbitrumFork =
+    (url: string): Rpc =>
+    async (method, params) => {
+      const response = await orig(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
+      });
+      const parsed = (await response.json()) as {
+        result?: unknown;
+        error?: { message?: string; data?: Hex };
+      };
+      if (parsed.error) {
+        const message = String(parsed.error.message || 'fork request failed').replace(
+          /https?:\/\/\S+/g,
+          'the fork'
+        );
+        throw new RpcError(message, parsed.error.data ?? '0x');
+      }
+      return parsed.result;
+    };
   const shim: Shim = {
     installed: true,
     app: true,
@@ -231,38 +271,27 @@ export function installBrowserRpcShim() {
       }
     };
     const onArbitrumShim = cfg.arbitrumShimUrl && normalizeUrl(url) === normalizeUrl(cfg.arbitrumShimUrl);
-    if (onArbitrumShim && request.method === 'eth_estimateGas') {
-      const tx = request.params?.[0] as { to?: string; data?: string; input?: string } | undefined;
-      const data = String(tx?.data ?? tx?.input ?? '');
-      if (tx?.to?.toLowerCase() === NODE_INTERFACE.toLowerCase() && data.startsWith('0x')) {
+    if (onArbitrumShim && cfg.arbitrumShimUrl) {
+      const forkUrl = cfg.arbitrumShimUrl;
+      const answered = await arbitrumTurn(async () => {
+        const state = readArbitrumState();
+        const result = await answerArbitrum(state, request, arbitrumFork(forkUrl));
+        writeArbitrumState(state);
+        return result;
+      });
+      if (answered) return json({ jsonrpc: '2.0', id: request.id, ...answered });
+      // A Safe deposit publishes its ticket receipt here. The ticket state above is the wallet's.
+      if (request.method === 'eth_getTransactionReceipt') {
+        const hash = String(request.params?.[0] ?? '').toLowerCase();
         try {
-          const { args } = decodeFunctionData({ abi: nodeInterfaceAbi, data: data as Hex });
-          const inner = args[6] as Hex;
-          return await orig(url, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({
-              jsonrpc: '2.0',
-              id: request.id,
-              method: 'eth_estimateGas',
-              params: [{ from: aliasedGateway, to: ARBITRUM_DEPOSIT.l2Gateway, data: inner }]
-            })
-          });
+          const stored = JSON.parse(sessionStorage.getItem(ARBITRUM_RECEIPTS_KEY) || '{}') as Record<
+            string,
+            unknown
+          >;
+          if (stored[hash]) return json({ jsonrpc: '2.0', id: request.id, result: stored[hash] });
         } catch {
-          return null;
+          // A bad receipt store leaves the read to the fork.
         }
-      }
-    }
-    if (onArbitrumShim && request.method === 'eth_getTransactionReceipt') {
-      const hash = String(request.params?.[0] ?? '').toLowerCase();
-      try {
-        const stored = JSON.parse(sessionStorage.getItem(ARBITRUM_RECEIPTS_KEY) || '{}') as Record<
-          string,
-          unknown
-        >;
-        if (stored[hash]) return json({ jsonrpc: '2.0', id: request.id, result: stored[hash] });
-      } catch {
-        // A bad receipt store leaves the read to the fork.
       }
     }
     if (
@@ -410,6 +439,31 @@ export function installBrowserRpcShim() {
       }
     }
     return null;
+  };
+
+  window.__arbitrumShimApi = {
+    redeemElsewhere: ticketId =>
+      arbitrumTurn(async () => {
+        const forkUrl = readConfig().arbitrumShimUrl;
+        if (!forkUrl) throw new Error('Arbitrum shim has no fork');
+        const state = readArbitrumState();
+        const minted = await redeemArbitrumElsewhere(state, ticketId as Hex, arbitrumFork(forkUrl));
+        writeArbitrumState(state);
+        return minted;
+      }),
+    setTicketTimeout: (ticketId, seconds) =>
+      arbitrumTurn(async () => {
+        const state = readArbitrumState();
+        setArbitrumTicketTimeout(state, ticketId as Hex, seconds);
+        writeArbitrumState(state);
+      }),
+    readSeen: () => readArbitrumState().seen,
+    registerRelay: body =>
+      arbitrumTurn(async () => {
+        const state = readArbitrumState();
+        registerArbitrumRelay(state, JSON.parse(body));
+        writeArbitrumState(state);
+      })
   };
 
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
