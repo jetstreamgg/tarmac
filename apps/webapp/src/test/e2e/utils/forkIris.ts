@@ -32,6 +32,15 @@ export const forkIrisClients = (l1Rpc: string, rpcName: string): ForkIrisClients
   l2For: network => createPublicClient({ transport: http(tenderlyForkRpcUrl(rpcName, network)) })
 });
 
+/** Same shape, for forks addressed by URL. The mock wallet's vnets are. */
+export const forkIrisClientsFromRpcs = (rpcs: {
+  l1: string;
+  l2: Record<CctpL2NetworkId, string>;
+}): ForkIrisClients => ({
+  l1: createPublicClient({ transport: http(rpcs.l1) }),
+  l2For: network => createPublicClient({ transport: http(rpcs.l2[network]) })
+});
+
 /**
  * Iris's GET /v2/messages/{sourceDomain}?transactionHash= for a burn on the
  * Tenderly multichain fork: each MessageSent to Ethereum, attested with a nonce

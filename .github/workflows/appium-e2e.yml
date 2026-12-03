@@ -1,0 +1,106 @@
+name: Device E2E
+
+on:
+  workflow_call:
+    secrets:
+      TENDERLY_API_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 210
+
+    env:
+      VITE_ENV_NAME: development
+      VITE_TERMS_LINK: '[{"url":"https://legal-terms","name":"Terms of Use"}]'
+      VITE_BATCH_TX_ENABLED: 'true'
+      VITE_USE_MOCK_WALLET: 'true'
+      VITE_SKIP_AUTH_CHECK: 'true'
+      VITE_TERMS_ENDPOINT: 'https://staging-api.sky.money/terms-acceptance'
+      VITE_GEO_BYPASS: 'true'
+      VITE_PROXY_ORIGIN: 'https://staging-proxy.sky.money'
+      TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Free disk space
+        run: |
+          # The image SDK lives here and is owned by root. The emulator action would otherwise
+          # try to recreate it and fail with EACCES.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/share/swift /usr/local/lib/android || true
+          df -h /
+
+      - name: Use a writable Android SDK
+        run: |
+          sdk="${HOME}/android-sdk"
+          mkdir -p "$sdk"
+          echo "ANDROID_HOME=${sdk}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${sdk}" >> "$GITHUB_ENV"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 11.5.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Setup Java
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download VNet data
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: vnet-data
+
+      - name: Verify VNet files
+        run: |
+          test -s tenderlyTestnetData.json
+          test -s apps/webapp/src/test/e2e/persistent-vnet-snapshots.json
+          echo "VNet files ready"
+
+      - name: Run device E2E tests
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 3072M
+          cores: 2
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash apps/webapp/run-appium-ci.sh
+
+      - name: Upload device logs (if failed)
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: appium-logs-${{ github.run_id }}
+          path: |
+            appium-server.log
+            vite-dev.log
+          if-no-files-found: ignore
+          retention-days: 7

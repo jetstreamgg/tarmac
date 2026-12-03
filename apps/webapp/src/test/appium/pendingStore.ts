@@ -1,0 +1,130 @@
+import { browser } from '@wdio/globals';
+import type { Hash } from 'viem';
+import { KEEP_PENDING_BRIDGES_KEY, PAGE_CLOCK_OFFSET_KEY } from '../e2e/utils/mockStorage';
+
+const PREFIX = 'bridgePending:v1:';
+
+/**
+ * Mock builds clear localStorage on every load. This keeps the pending bridges,
+ * which is what a reload does for a real wallet. Chrome runs the script before
+ * the next document and keeps it for the session, so the script follows the same
+ * flag the next test removes. Safari cannot install it, so the mock build reads the flag.
+ */
+export async function keepPendingBridgesOnLoad() {
+  await browser.execute((key: string) => {
+    sessionStorage.setItem(key, '1');
+  }, KEEP_PENDING_BRIDGES_KEY);
+  try {
+    await addInitScript(`Storage.prototype.clear = function () {
+      let keep = false;
+      try { keep = sessionStorage.getItem(${JSON.stringify(KEEP_PENDING_BRIDGES_KEY)}) === '1'; } catch {}
+      const prefixes = [${JSON.stringify(PREFIX)}, 'bridgeCctpSwap:v1:', 'bridgeSendIntent:'];
+      for (const key of Object.keys(this)) {
+        if (keep && (prefixes.some(prefix => key.startsWith(prefix)) || key === 'bridgeSaleIntent:v1')) continue;
+        this.removeItem(key);
+      }
+    };`);
+  } catch {
+    // Safari has no init-script hook. The flag above is enough.
+  }
+}
+
+/** From the next load, `Date.now()` and `new Date()` run this far ahead. Timers keep real time. */
+export async function shiftPageClock(offsetMs: number) {
+  await browser.execute(
+    (key: string, offset: number) => {
+      sessionStorage.setItem(key, String(offset));
+    },
+    PAGE_CLOCK_OFFSET_KEY,
+    offsetMs
+  );
+  try {
+    await addInitScript(`(() => {
+      window.__pageClockInstalled = true;
+      const RealDate = Date;
+      const offset = ${offsetMs};
+      class ShiftedDate extends RealDate {
+        constructor(...args) {
+          if (args.length === 0) super(RealDate.now() + offset);
+          else super(...args);
+        }
+        static now() { return RealDate.now() + offset; }
+      }
+      ShiftedDate.parse = RealDate.parse;
+      ShiftedDate.UTC = RealDate.UTC;
+      globalThis.Date = ShiftedDate;
+    })();`);
+  } catch {
+    // Safari has no init-script hook. The mock build applies the stored offset.
+  }
+}
+
+/** Runs before every document in this session, including the next navigation. */
+export async function addInitScript(source: string) {
+  const base = `http://${browser.options.hostname}:${browser.options.port}/session/${browser.sessionId}`;
+  const body = JSON.stringify({ cmd: 'Page.addScriptToEvaluateOnNewDocument', params: { source } });
+  // Chromedriver answers the first. Appium proxies it for a Chrome session.
+  const paths = ['/goog/cdp/execute', '/chromium/send_command_and_get_result'];
+  const errors: string[] = [];
+  for (const path of paths) {
+    const response = await fetch(base + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body
+    });
+    if (response.ok) return;
+    errors.push(`${path} ${response.status}: ${await response.text()}`);
+  }
+  throw new Error(`Could not install an init script. ${errors.join(' | ')}`);
+}
+
+/** Source tx hashes of the pending bridges to `to`, newest first. */
+export async function pendingTxHashes(to: string): Promise<Hash[]> {
+  return browser.execute((destination: string) => {
+    const entries = Object.keys(localStorage)
+      .filter(key => key.startsWith('bridgePending:v1:') && !key.endsWith(':unreadable'))
+      .flatMap(key => {
+        const parsed = JSON.parse(localStorage.getItem(key) ?? '[]') as {
+          to: string;
+          txHash?: Hash;
+          startedAt: number;
+        }[];
+        return parsed;
+      })
+      .filter(entry => entry.to === destination && entry.txHash)
+      .sort((a, b) => b.startedAt - a.startedAt);
+    return entries.map(entry => entry.txHash as Hash);
+  }, to);
+}
+
+export async function pendingDepositTxHash(
+  to: string,
+  known: readonly Hash[] = []
+): Promise<Hash | undefined> {
+  return (await pendingTxHashes(to)).find(hash => !known.includes(hash));
+}
+
+export async function awaitDepositTxHash(to: string, known: readonly Hash[] = []): Promise<Hash> {
+  let hash: Hash | undefined;
+  await browser.waitUntil(
+    async () => {
+      hash = await pendingDepositTxHash(to, known);
+      return Boolean(hash);
+    },
+    { timeout: 60_000, interval: 1_000, timeoutMsg: `No pending bridge tx to ${to}` }
+  );
+  return hash!;
+}
+
+export async function poll(check: () => Promise<boolean>, timeout: number, timeoutMsg: string) {
+  await browser.waitUntil(
+    async () => {
+      try {
+        return await check();
+      } catch {
+        return false;
+      }
+    },
+    { timeout, interval: 1_000, timeoutMsg }
+  );
+}

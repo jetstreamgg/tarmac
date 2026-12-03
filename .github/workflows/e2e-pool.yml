@@ -257,9 +257,17 @@ jobs:
           path: apps/webapp/test-results/
           retention-days: 3
 
+  # After the shards. Their setup reverts the shared forks, which would wipe a shard mid-run.
+  appium:
+    needs: [setup-pool, test-shards]
+    if: always() && needs.setup-pool.result == 'success' && needs.test-shards.result != 'cancelled' && !cancelled()
+    uses: ./.github/workflows/appium-e2e.yml
+    secrets:
+      TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
+
   # Aggregate results from all shards
   aggregate-results:
-    needs: [setup-pool, test-shards]
+    needs: [setup-pool, test-shards, appium]
     if: always()
     runs-on: ubuntu-latest
 
@@ -279,6 +287,7 @@ jobs:
           echo "- **Total Shards**: ${{ github.event.inputs.shards || '8' }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Workers per Shard**: ${{ github.event.inputs.workers_per_shard || '2' }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Networks**: ${{ github.event.inputs.networks || 'mainnet,base,arbitrum,optimism,unichain' }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Device tests**: ${{ needs.appium.result }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
 
           if [ "${{ needs.setup-pool.outputs.pool-ready }}" = "ready" ]; then
@@ -298,7 +307,7 @@ jobs:
 
   # Cleanup fresh VNets only (never delete pool VNets)
   cleanup:
-    needs: [setup-pool, test-shards, aggregate-results]
+    needs: [setup-pool, test-shards, appium, aggregate-results]
     if: always() && needs.setup-pool.outputs.pool-ready == 'unavailable'
     runs-on: ubuntu-latest
 

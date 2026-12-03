@@ -15,6 +15,7 @@
         "wagmi.config.ts",
         "vitest.hooks.config.ts",
         "src/test/e2e/**/*.{ts,tsx}",
+        "src/test/appium/**/*.{ts,mjs}",
         "scripts/**/*.{js,ts,sh}",
         "test/**/*.{ts,tsx}"
       ],
@@ -31,7 +32,12 @@
         "@metamask/connect-evm",
         "@safe-global/safe-apps-provider",
         "@safe-global/safe-apps-sdk",
-        "@walletconnect/ethereum-provider"
+        "@walletconnect/ethereum-provider",
+        "@wdio/local-runner",
+        "@wdio/mocha-framework",
+        "@wdio/spec-reporter",
+        "appium",
+        "webdriverio"
       ]
     }
   }

@@ -3,8 +3,15 @@ import { createConfig, createConnector, createStorage, noopStorage, CreateConnec
 import { switchChain } from 'wagmi/actions';
 import { getTestTenderlyChains, TENDERLY_CHAIN_ID } from './testTenderlyChain';
 import { mock, MockParameters } from 'wagmi/connectors';
-import { TEST_WALLET_ADDRESSES, getTestWalletAddress } from '@/test/e2e/utils/testWallets';
+import {
+  APPIUM_TEST_ACCOUNT_KEY,
+  TEST_WALLET_ADDRESSES,
+  getTestWalletAddress
+} from '@/test/e2e/utils/testWallets';
 import { arbitrum, base, optimism, unichain } from 'viem/chains';
+import { installBrowserRpcShim } from '@/test/e2e/utils/browserRpcShim';
+import { installBrowserSafeHost } from '@/test/e2e/utils/browserSafeHost';
+import { applyMockPageClock, clearMockLocalStorage } from '@/test/e2e/utils/mockStorage';
 import { safeMock, type MockSafeHost } from './safeMockConnector';
 
 const useMock = import.meta.env.VITE_USE_MOCK_WALLET === 'true';
@@ -161,10 +168,18 @@ function withSwitchChainTestHook(createConnectorFn: CreateConnectorFn): CreateCo
 
 // Get worker index from environment variable or window object
 function getWorkerAccounts(): [`0x${string}`, ...`0x${string}`[]] {
-  // First check if we have a specific account injected by the test
-  if (typeof window !== 'undefined' && (window as any).__TEST_ACCOUNT__) {
-    const account = (window as any).__TEST_ACCOUNT__ as `0x${string}`;
-    return [account];
+  // First check if we have a specific account injected by the test.
+  // Safari cannot install that init script, so the same value is also read from sessionStorage,
+  // which a same-origin reload keeps.
+  if (typeof window !== 'undefined') {
+    const injected = (window as { __TEST_ACCOUNT__?: `0x${string}` }).__TEST_ACCOUNT__;
+    if (injected) return [injected];
+    try {
+      const stored = window.sessionStorage.getItem(APPIUM_TEST_ACCOUNT_KEY);
+      if (stored) return [stored as `0x${string}`];
+    } catch {
+      // about:blank denies storage.
+    }
   }
 
   // Use the dynamic getTestWalletAddress function which handles:
@@ -186,8 +201,15 @@ function getWorkerAccounts(): [`0x${string}`, ...`0x${string}`[]] {
 
 // Clear old wagmi storage to prevent cached address issues
 if (useMock && typeof window !== 'undefined' && window.localStorage) {
-  // Clear ALL localStorage to ensure no cached state
-  window.localStorage.clear();
+  // A device test can ask the next load to keep pending bridges or move the clock.
+  // Safari cannot install the init script that does this before the document.
+  applyMockPageClock();
+  clearMockLocalStorage();
+  // Device Chrome never applies the CDP init script in the page world. This wrapper
+  // reads the same sessionStorage rules the Appium shim publishes.
+  installBrowserRpcShim();
+  // A device test stored a Safe before this navigation. Playwright installs the host itself.
+  installBrowserSafeHost();
 }
 
 /**
