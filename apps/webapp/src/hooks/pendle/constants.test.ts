@@ -28,3 +28,14 @@ describe('pendle market slugs', () => {
     });
   });
 });
+
+describe('pendle market boosts', () => {
+  it('every boost has a positive rate and a window that ends by maturity', () => {
+    for (const market of PENDLE_MARKETS) {
+      if (!market.boost) continue;
+      expect(market.boost.apr).toBeGreaterThan(0);
+      expect(market.boost.startsAt).toBeLessThan(market.boost.endsAt);
+      expect(market.boost.endsAt).toBeLessThanOrEqual(market.expiry);
+    }
+  });
+});

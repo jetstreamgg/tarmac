@@ -63,6 +63,41 @@ export type PendleMarketConfig = {
    *   - undefined → no USDS conversion; display in underlying token symbol
    */
   usdsEquivalence?: 'pegged' | 'sUSDS';
+  /**
+   * A time-boxed incentive paid on top of the fixed rate (a Pendle PT buyer
+   * campaign). Read through `getPendleRateBreakdown`, which only reports it
+   * inside its window, so the UI drops back to the bare fixed rate by itself
+   * once the campaign ends.
+   */
+  boost?: PendleBoostConfig;
+};
+
+/**
+ * A hardcoded incentive campaign on a market. Pendle only serves the figures
+ * from its UI-only API (`/bff/v1/buyer-incentive`), so they are copied from
+ * the Pendle app until its public API lists the campaign (APP-717).
+ */
+export type PendleBoostConfig = {
+  /** Boost APR as a decimal (0.015 = 1.50%), fixed for the campaign. */
+  apr: number;
+  /** Symbol of the token the boost is paid in (e.g. "USDS"). */
+  rewardSymbol: string;
+  /** Campaign start as a UNIX timestamp in seconds (inclusive). */
+  startsAt: number;
+  /** Campaign end as a UNIX timestamp in seconds (exclusive). */
+  endsAt: number;
+};
+
+/** A market's fixed rate split into what adds up to the rate on offer. */
+export type PendleRateBreakdown = {
+  /** Fixed (implied) APY plus the boost, decimal. */
+  netRate: number;
+  /** The market's implied APY, decimal. */
+  fixedApy: number;
+  /** The active boost's APR, decimal. */
+  boostApr: number;
+  /** Symbol of the token the boost is paid in. */
+  rewardSymbol: string;
 };
 
 /**

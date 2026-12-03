@@ -25,6 +25,13 @@ const DAY = 86_400;
 // Pinned before maturity: the live-market cases slice relative to now.
 const NOW_SEC = MARKET.expiry - 30 * DAY;
 
+// A week-long boost campaign; the boosted cases move the clock inside it.
+const BOOST_START = MARKET.expiry - 20 * DAY;
+const BOOSTED_MARKET: PendleMarketConfig = {
+  ...MARKET,
+  boost: { apr: 0.015, rewardSymbol: 'USDS', startsAt: BOOST_START, endsAt: BOOST_START + 7 * DAY }
+};
+
 const hoisted = vi.hoisted(() => ({
   chartProps: undefined as Record<string, unknown> | undefined,
   chartPoints: undefined as Array<Record<string, number | undefined>> | undefined
@@ -63,6 +70,21 @@ vi.mock('@/modules/ui/components/Chart', async importOriginal => {
 });
 
 import { PendleDetailChart } from '../PendleDetailChart';
+
+const renderChart = (market: PendleMarketConfig) =>
+  render(
+    <I18nProvider i18n={i18n}>
+      <PendleDetailChart market={market} />
+    </I18nProvider>
+  );
+
+/** Text of a node the component handed to the (mocked) Chart as a prop. */
+const textOf = (node: unknown) =>
+  render(
+    <I18nProvider i18n={i18n}>
+      <span>{node as React.ReactNode}</span>
+    </I18nProvider>
+  ).container.textContent;
 
 describe('PendleDetailChart', () => {
   beforeEach(() => {
@@ -135,6 +157,53 @@ describe('PendleDetailChart', () => {
 
     expect(hoisted.chartProps?.metrics).toBeUndefined();
     expect(hoisted.chartProps?.onMetricChange).toBeUndefined();
+  });
+
+  it('keeps the Fixed APY headline and plain hover label with no boost', () => {
+    renderChart(MARKET);
+
+    expect(textOf(hoisted.chartProps?.label)).toBe('Fixed APY');
+    expect(textOf(hoisted.chartProps?.tooltipLabel)).toBe('Rate');
+    expect(hoisted.chartProps?.valueSuffix).toBeUndefined();
+  });
+
+  describe('while a boost campaign runs (APP-717)', () => {
+    beforeEach(() => {
+      vi.setSystemTime((BOOST_START + DAY) * 1000);
+    });
+
+    it('headlines the net rate with the breakdown mark', () => {
+      renderChart(BOOSTED_MARKET);
+
+      // 4.86% fixed + 1.50% boost.
+      expect(hoisted.chartProps?.displayValue).toBeCloseTo(6.36);
+      expect(hoisted.chartProps?.valueSuffix).toBeDefined();
+    });
+
+    it('labels the headline Rate and the plotted series Fixed rate', () => {
+      renderChart(BOOSTED_MARKET);
+
+      expect(textOf(hoisted.chartProps?.label)).toBe('Rate');
+      expect(textOf(hoisted.chartProps?.tooltipLabel)).toBe('Fixed rate');
+    });
+
+    it('still plots the fixed rate alone', () => {
+      hoisted.chartPoints = [{ timestampSec: BOOST_START, impliedApy: 0.045 }];
+      renderChart(BOOSTED_MARKET);
+
+      const data = hoisted.chartProps?.data as Array<{ value: number }>;
+      expect(data.map(point => point.value)).toEqual([4.5]);
+    });
+
+    it('drops back to the Fixed APY headline once the campaign ends', () => {
+      vi.setSystemTime((BOOST_START + 7 * DAY) * 1000);
+      renderChart(BOOSTED_MARKET);
+
+      expect(textOf(hoisted.chartProps?.label)).toBe('Fixed APY');
+      expect(textOf(hoisted.chartProps?.tooltipLabel)).toBe('Rate');
+      expect(hoisted.chartProps?.displayValue).toBeCloseTo(4.86);
+      expect(hoisted.chartProps?.valueSuffix).toBeUndefined();
+    });
   });
 
   describe('once the market has matured', () => {

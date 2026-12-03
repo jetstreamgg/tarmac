@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
 import {
+  getPendleRateBreakdown,
   isMarketMatured,
   useNow,
   usePendleMarketChartData,
@@ -12,6 +13,8 @@ import { getDayCountFromTimeFrame } from '@/modules/utils/getDayCountFromTimeFra
 import { ErrorBoundary } from '@/modules/layout/components/ErrorBoundary';
 
 import { SECONDS_PER_DAY } from '@/utils';
+import { FixedYieldRateTooltip } from '@/components/product/FixedYieldRateBreakdown';
+import { RateBreakdownMark } from '@/components/product/RateBreakdown';
 
 /**
  * The product-detail Rate chart for a Pendle market — injected into
@@ -56,9 +59,19 @@ export function PendleDetailChart({ market }: { market: PendleMarketConfig }) {
     );
   }, [points, timeFrame, nowMs, matured, market.expiry]);
 
+  // While a boost campaign runs, the headline is the net rate (fixed + boost)
+  // under a plain "Rate" label, with the stars mark and breakdown tooltip
+  // (APP-717). The series below it is still the fixed rate alone — Pendle
+  // serves no boost history — so its hover label says so.
+  const breakdown = getPendleRateBreakdown(market, stats?.impliedApy, nowMs);
+
   // Headline reads the canonical current figure (matching the Details grid),
   // not the last historic bucket.
-  const currentRate = stats?.impliedApy !== undefined ? stats.impliedApy * 100 : undefined;
+  const currentRate = breakdown
+    ? breakdown.netRate * 100
+    : stats?.impliedApy !== undefined
+      ? stats.impliedApy * 100
+      : undefined;
 
   return (
     <ErrorBoundary variant="small">
@@ -69,9 +82,25 @@ export function PendleDetailChart({ market }: { market: PendleMarketConfig }) {
         isLoading={isLoading}
         error={error ?? undefined}
         isPercentage
-        label={matured ? <Trans>Fixed APY history</Trans> : <Trans>Fixed APY</Trans>}
-        tooltipLabel={<Trans>Rate</Trans>}
+        label={
+          matured ? (
+            <Trans>Fixed APY history</Trans>
+          ) : breakdown ? (
+            <Trans>Rate</Trans>
+          ) : (
+            <Trans>Fixed APY</Trans>
+          )
+        }
+        tooltipLabel={breakdown ? <Trans>Fixed rate</Trans> : <Trans>Rate</Trans>}
         displayValue={currentRate}
+        // 16px beside the 44px headline, matching VaultDetailChart.
+        valueSuffix={
+          breakdown ? (
+            <FixedYieldRateTooltip breakdown={breakdown}>
+              <RateBreakdownMark className="size-4" />
+            </FixedYieldRateTooltip>
+          ) : undefined
+        }
         hideValue={matured}
         initialTimeFrame={timeFrame}
         onTimeFrameChange={setTimeFrame}

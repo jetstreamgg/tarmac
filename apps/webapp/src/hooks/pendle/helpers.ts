@@ -1,10 +1,38 @@
 import { mainnet } from 'viem/chains';
 import { isTestnetId } from '@/utils';
-import type { PendleMarketConfig } from './pendle';
+import type { PendleMarketConfig, PendleRateBreakdown } from './pendle';
 
 /** Whether a market has matured (expiry timestamp <= now). */
 export function isMarketMatured(expiry: number): boolean {
   return Math.floor(Date.now() / 1000) >= expiry;
+}
+
+/**
+ * The market's rate split into its fixed part and an active boost, or
+ * undefined when there is nothing to break down: no boost configured, outside
+ * the campaign window, a matured market, or no fixed rate to add it to.
+ * Callers fall back to the bare fixed rate then.
+ *
+ * The net rate adds the boost APR to the fixed APY as-is, which is how the
+ * Pendle app arrives at its own "Earns" figure.
+ */
+export function getPendleRateBreakdown(
+  market: Pick<PendleMarketConfig, 'boost' | 'expiry'>,
+  impliedApy: number | undefined,
+  nowMs: number = Date.now()
+): PendleRateBreakdown | undefined {
+  const { boost } = market;
+  if (!boost || impliedApy === undefined || !Number.isFinite(impliedApy) || impliedApy <= 0) {
+    return undefined;
+  }
+  const nowSec = Math.floor(nowMs / 1000);
+  if (nowSec < boost.startsAt || nowSec >= boost.endsAt || nowSec >= market.expiry) return undefined;
+  return {
+    netRate: impliedApy + boost.apr,
+    fixedApy: impliedApy,
+    boostApr: boost.apr,
+    rewardSymbol: boost.rewardSymbol
+  };
 }
 
 const maturityMonthFormatter = new Intl.DateTimeFormat('en-GB', {

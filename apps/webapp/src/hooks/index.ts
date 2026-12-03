@@ -78,6 +78,7 @@ export {
 } from './pendle/constants';
 export {
   isMarketMatured,
+  getPendleRateBreakdown,
   maturedPendleMarketName,
   isPendleChain,
   formatPendleAggregatorName
@@ -89,7 +90,7 @@ export { usePendleMarketHistory } from './pendle/usePendleMarketHistory';
 export { useAllPendleMarketsHistory } from './pendle/useAllPendleMarketsHistory';
 export { useQuotePendleConvert } from './pendle/useQuotePendleConvert';
 export { useBatchPendleConvert } from './pendle/useBatchPendleConvert';
-export type { PendleMarketConfig, PendleConvertQuote } from './pendle/pendle';
+export type { PendleMarketConfig, PendleConvertQuote, PendleRateBreakdown } from './pendle/pendle';
 
 // Authentication
 export {
