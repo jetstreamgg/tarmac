@@ -144,7 +144,9 @@ export function RewardsClaimTable<T extends RewardsClaimTableRow = ClaimableRewa
           </TableHead>
           {/* The CTA column's header stays visually empty (Figma 1036:190252)
               but keeps an accessible name for screen readers. */}
-          <TableHead className="w-[160px]">
+          {/* Wide enough for the longest row action ("Claim on Pendle"), so the
+              sections' tables keep the same columns when stacked. */}
+          <TableHead className="w-[208px]">
             <span className="sr-only">
               <Trans>Actions</Trans>
             </span>
