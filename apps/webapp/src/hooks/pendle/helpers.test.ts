@@ -5,7 +5,8 @@ import {
   maturedPendleMarketName,
   parsePendleBoost,
   parsePendleClaimableRewards,
-  buildPendleRewardClaims
+  buildPendleRewardClaims,
+  resolvePendleRewardClaims
 } from './helpers';
 
 describe('pendle helpers', () => {
@@ -281,6 +282,88 @@ describe('pendle helpers', () => {
         ['SKY', [MARKET_B]],
         ['USDS', [MARKET_A, MARKET_B]]
       ]);
+    });
+  });
+
+  describe('resolvePendleRewardClaims', () => {
+    const MARKET = '0x50d24456ed009a1461a159a2b4dcd12adfe6a60b';
+    const USDS = '0xdC035D45d973E3EC169d2276DDab16f1e407384F' as const;
+    const E18 = 10n ** 18n;
+    const ROOT = '0xAbC0000000000000000000000000000000000000000000000000000000000001';
+    const rewardsByMarket = {
+      [MARKET]: [
+        { tokenSymbol: 'USDS', tokenAddress: USDS, tokenDecimals: 18, amount: 1, formattedAmount: '1.00' }
+      ]
+    };
+    const proofResult = {
+      chainId: 1,
+      distributorAddress: '0x33305665f69B4642D1275f4Ce81c23651674D21C',
+      merkleRoot: ROOT.toLowerCase(),
+      proof: [{ token: USDS.toLowerCase(), proof: ['0xaa'], accruedAmount: (20n * E18).toString() }]
+    };
+    const settled = {
+      rewardsByMarket,
+      listFailed: false,
+      proof: { result: proofResult, failed: false },
+      merkleRoot: ROOT,
+      claimedByToken: { [USDS.toLowerCase()]: 5n * E18 }
+    };
+    const status = (overrides: Partial<Parameters<typeof resolvePendleRewardClaims>[0]>) =>
+      resolvePendleRewardClaims({ ...settled, ...overrides }).status;
+
+    it('is ready with the claim when the proof matches the distributor’s root', () => {
+      const { data, status } = resolvePendleRewardClaims(settled);
+      expect(status).toBe('ready');
+      expect(data.map(claim => [claim.tokenSymbol, claim.claimable])).toEqual([['USDS', 15n * E18]]);
+    });
+
+    it('is ready and empty once everything is claimed', () => {
+      expect(
+        resolvePendleRewardClaims({ ...settled, claimedByToken: { [USDS.toLowerCase()]: 20n * E18 } })
+      ).toEqual({ data: [], status: 'ready' });
+    });
+
+    it('is ready and empty with nothing listed, without waiting on a proof', () => {
+      expect(
+        resolvePendleRewardClaims({
+          rewardsByMarket: { [MARKET]: [] },
+          listFailed: false,
+          proof: { result: undefined, failed: false },
+          merkleRoot: undefined,
+          claimedByToken: undefined
+        })
+      ).toEqual({ data: [], status: 'ready' });
+    });
+
+    it('is loading while any read is still out', () => {
+      expect(status({ rewardsByMarket: undefined })).toBe('loading');
+      expect(status({ proof: { result: undefined, failed: false } })).toBe('loading');
+      expect(status({ merkleRoot: undefined })).toBe('loading');
+      expect(status({ claimedByToken: undefined })).toBe('loading');
+    });
+
+    it('is unavailable, not stuck loading, when a read fails with nothing to show', () => {
+      expect(status({ rewardsByMarket: undefined, listFailed: true })).toBe('unavailable');
+      expect(status({ proof: { result: undefined, failed: true } })).toBe('unavailable');
+      expect(status({ merkleRoot: null })).toBe('unavailable');
+    });
+
+    it('keeps the claim it has when a background refetch fails', () => {
+      expect(status({ proof: { result: proofResult, failed: true } })).toBe('ready');
+    });
+
+    it('is unavailable when the wallet has no entry on the distributor', () => {
+      expect(status({ proof: { result: null, failed: false } })).toBe('unavailable');
+    });
+
+    it('is unavailable when the proof was built for another root', () => {
+      expect(status({ merkleRoot: '0x' + '11'.repeat(32) })).toBe('unavailable');
+    });
+
+    it('is unavailable when a listed token has no proof or no paid-out figure', () => {
+      // Dropping the token instead would read as "nothing to claim".
+      expect(status({ proof: { result: { ...proofResult, proof: [] }, failed: false } })).toBe('unavailable');
+      expect(status({ claimedByToken: {} })).toBe('unavailable');
     });
   });
 });

@@ -53,13 +53,22 @@ function useClaimableHere(): boolean {
   return chainId === familyMainnetId(chainId);
 }
 
+/** Scopes that can hold a Pendle reward; the other sources' scopes never do. */
+const isPendleScope = (scope: ClaimScope) =>
+  scope.kind === 'all' ||
+  scope.kind === 'pendle' ||
+  scope.kind === 'pendle-token' ||
+  scope.kind === 'pendle-market';
+
 function usePendleClaimable(scope: ClaimScope): ClaimableResult {
-  const claimableHere = useClaimableHere();
-  const { data, status, mutate } = usePendleRewardClaims({ enabled: claimableHere });
-  const { data: prices } = usePrices();
+  // Outside its own scopes the adapter reads nothing and never reports loading,
+  // so a Merkl or farm claim does not wait on Pendle.
+  const relevant = useClaimableHere() && isPendleScope(scope);
+  const { data, status, mutate } = usePendleRewardClaims({ enabled: relevant });
+  const { data: prices, isLoading: pricesLoading } = usePrices();
   return useMemo(
     () => ({
-      rewards: claimsInScope(claimableHere ? data : [], scope).map((claim): ClaimableReward => {
+      rewards: claimsInScope(relevant ? data : [], scope).map((claim): ClaimableReward => {
         // The whole unclaimed balance of the token: the distributor has no partial claim.
         const amount = parseFloat(formatUnits(claim.claimable, claim.tokenDecimals));
         const price = parseFloat(prices?.[claim.tokenSymbol]?.price ?? '');
@@ -83,10 +92,11 @@ function usePendleClaimable(scope: ClaimScope): ClaimableResult {
           chainId: mainnet.id
         };
       }),
-      isLoading: claimableHere && status === 'loading',
+      // Prices too: the claim's dollar value feeds the screening threshold.
+      isLoading: relevant && (status === 'loading' || pricesLoading),
       refresh: mutate
     }),
-    [claimableHere, data, scope, prices, status, mutate]
+    [relevant, data, scope, prices, pricesLoading, status, mutate]
   );
 }
 

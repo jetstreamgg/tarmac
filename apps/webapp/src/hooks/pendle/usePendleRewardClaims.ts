@@ -4,7 +4,7 @@ import { mainnet } from 'viem/chains';
 import { useChainId, useChains, useConnection, useReadContracts } from 'wagmi';
 import { familyMainnetId } from '@/utils';
 import { pendleMerkleDistributorAddress, pendleMerkleDistributorImplementationAbi } from '../generated';
-import { buildPendleRewardClaims } from './helpers';
+import { resolvePendleRewardClaims } from './helpers';
 import type { PendleRewardClaim } from './pendle';
 import { fetchPendleMerkleProof } from './pendleApiClient';
 import { usePendleClaimableRewards } from './usePendleClaimableRewards';
@@ -16,6 +16,8 @@ import { usePendleClaimableRewards } from './usePendleClaimableRewards';
  *  - `unavailable`: the claim cannot be prepared here (no proof, a proof built
  *    against a root the distributor no longer holds, a failed read, or a chain
  *    without the distributor). Callers fall back to the link to Pendle.
+ *
+ * The rules are in `resolvePendleRewardClaims`.
  */
 export type PendleRewardClaimsStatus = 'loading' | 'ready' | 'unavailable';
 
@@ -57,7 +59,7 @@ export function usePendleRewardClaims({
   const distributor =
     pendleMerkleDistributorAddress[readChainId as keyof typeof pendleMerkleDistributorAddress];
 
-  const { data: rewardsByMarket } = usePendleClaimableRewards();
+  const { data: rewardsByMarket, isError: listFailed } = usePendleClaimableRewards();
   const tokens = useMemo(
     () =>
       Array.from(
@@ -72,7 +74,6 @@ export function usePendleRewardClaims({
 
   const {
     data: proofResults,
-    isLoading: proofLoading,
     error: proofError,
     refetch: refetchProof
   } = useQuery({
@@ -112,7 +113,6 @@ export function usePendleRewardClaims({
   );
   const {
     data: reads,
-    isLoading: readsLoading,
     error: readsError,
     refetch: refetchReads
   } = useReadContracts({
@@ -122,37 +122,41 @@ export function usePendleRewardClaims({
 
   const result = useMemo((): Pick<PendleRewardClaimsHook, 'data' | 'status'> => {
     if (!canRead) return { data: NO_CLAIMS, status: 'unavailable' };
-    // Nothing earned in the app's markets: nothing to claim, and no proof needed to say so.
-    if (rewardsByMarket && !hasTokens) return { data: NO_CLAIMS, status: 'ready' };
-    if (proofError || readsError) return { data: NO_CLAIMS, status: 'unavailable' };
-    if (!rewardsByMarket || !proofResults || !reads || proofLoading || readsLoading) {
-      return { data: NO_CLAIMS, status: 'loading' };
-    }
-    const [root, ...claimedReads] = reads;
-    if (
-      !proofResult ||
-      root?.status !== 'success' ||
-      (root.result as string).toLowerCase() !== proofResult.merkleRoot?.toLowerCase()
-    ) {
-      return { data: NO_CLAIMS, status: 'unavailable' };
-    }
+    const [root, ...claimedReads] = reads ?? [];
     const claimedByToken: Record<string, bigint> = {};
     tokens.forEach((token, index) => {
       const read = claimedReads[index];
       if (read?.status === 'success') claimedByToken[token.toLowerCase()] = read.result as bigint;
     });
-    return { data: buildPendleRewardClaims(rewardsByMarket, proofResult, claimedByToken), status: 'ready' };
+    const readsFailed = !reads && !!readsError;
+    const resolved = resolvePendleRewardClaims({
+      rewardsByMarket,
+      listFailed,
+      proof: {
+        // null once resolved without an entry for this distributor.
+        result: proofResults ? (proofResult ?? null) : undefined,
+        failed: !!proofError
+      },
+      merkleRoot: reads
+        ? root?.status === 'success'
+          ? (root.result as string)
+          : null
+        : readsFailed
+          ? null
+          : undefined,
+      claimedByToken: reads || readsFailed ? claimedByToken : undefined
+    });
+    // One empty list for every empty result, so consumers' memos hold.
+    return resolved.data.length === 0 ? { data: NO_CLAIMS, status: resolved.status } : resolved;
   }, [
     canRead,
     rewardsByMarket,
-    hasTokens,
-    proofError,
-    readsError,
+    listFailed,
     proofResults,
-    reads,
-    proofLoading,
-    readsLoading,
     proofResult,
+    proofError,
+    reads,
+    readsError,
     tokens
   ]);
 

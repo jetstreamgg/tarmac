@@ -158,6 +158,60 @@ export function buildPendleRewardClaims(
 }
 
 /**
+ * Whether a wallet's boost rewards can be claimed from the app, from the three
+ * reads behind `usePendleRewardClaims` (APP-717). A read that is still out
+ * gives `loading`; one that failed with nothing to show for it, or reads that
+ * do not add up to a claim that would go through, give `unavailable`, and the
+ * caller falls back to the link to Pendle.
+ *
+ * A read counts as failed only while it has no data: a failed background
+ * refetch keeps the claim it already had.
+ */
+export function resolvePendleRewardClaims({
+  rewardsByMarket,
+  listFailed,
+  proof,
+  merkleRoot,
+  claimedByToken
+}: {
+  /** Pendle's rewards list for the app's markets; undefined until it resolves. */
+  rewardsByMarket: Record<string, PendleClaimableReward[]> | undefined;
+  listFailed: boolean;
+  /** The proof read: the distributor's entry once resolved (null when the wallet has none). */
+  proof: { result: PendleMerkleProofResultRaw | null | undefined; failed: boolean };
+  /** The distributor's own root: undefined while reading, null when the read failed. */
+  merkleRoot: string | null | undefined;
+  /** The distributor's `claimed` per lower-case token: undefined while reading; a token whose read failed is missing. */
+  claimedByToken: Record<string, bigint> | undefined;
+}): { data: PendleRewardClaim[]; status: 'loading' | 'ready' | 'unavailable' } {
+  const unavailable = { data: [], status: 'unavailable' as const };
+  const loading = { data: [], status: 'loading' as const };
+
+  if (!rewardsByMarket) return listFailed ? unavailable : loading;
+  const tokens = new Set(
+    Object.values(rewardsByMarket).flatMap(rewards =>
+      rewards.map(reward => reward.tokenAddress.toLowerCase())
+    )
+  );
+  // Nothing earned in the app's markets: nothing to claim, and no proof needed to say so.
+  if (tokens.size === 0) return { data: [], status: 'ready' };
+
+  if (proof.result === undefined) return proof.failed ? unavailable : loading;
+  if (merkleRoot === undefined || claimedByToken === undefined) return loading;
+  // A proof only verifies against the root it was built for.
+  if (!proof.result || !merkleRoot || merkleRoot.toLowerCase() !== proof.result.merkleRoot?.toLowerCase()) {
+    return unavailable;
+  }
+  // Every listed token needs its proof and its paid-out figure. Without either
+  // the amount is unknown, and dropping the token would read as "nothing to claim".
+  const proven = new Set((proof.result.proof ?? []).map(entry => entry.token.toLowerCase()));
+  for (const token of tokens) {
+    if (!proven.has(token) || claimedByToken[token] === undefined) return unavailable;
+  }
+  return { data: buildPendleRewardClaims(rewardsByMarket, proof.result, claimedByToken), status: 'ready' };
+}
+
+/**
  * A market's rate split into its fixed part and an active boost, or undefined
  * when there is nothing to break down: no boost, outside the campaign window,
  * a matured market, or no fixed rate to add it to. Callers fall back to the

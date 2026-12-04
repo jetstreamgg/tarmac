@@ -47,7 +47,8 @@ const h = vi.hoisted(() => ({
   address: undefined as string | undefined,
   chainId: 1,
   enabledSeen: [] as (boolean | undefined)[],
-  prices: undefined as Record<string, { price: string }> | undefined
+  prices: undefined as Record<string, { price: string }> | undefined,
+  pricesLoading: false
 }));
 
 vi.mock('wagmi', () => ({
@@ -60,7 +61,7 @@ vi.mock('@/hooks', () => ({
     h.enabledSeen.push(enabled);
     return { data: h.claims, status: h.status, mutate: () => undefined };
   },
-  usePrices: () => ({ data: h.prices }),
+  usePrices: () => ({ data: h.prices, isLoading: h.pricesLoading }),
   // Real getWriteContractCall is an identity cast — mirror it so the test asserts on the args.
   getWriteContractCall: (params: unknown) => params
 }));
@@ -81,6 +82,7 @@ describe('pendleAdapter (APP-717)', () => {
     h.chainId = 1;
     h.enabledSeen = [];
     h.prices = undefined;
+    h.pricesLoading = false;
   });
 
   describe('useClaimable', () => {
@@ -122,10 +124,18 @@ describe('pendleAdapter (APP-717)', () => {
       ).toEqual(['USDS']);
     });
 
-    it('contributes nothing to the other sources’ scopes', () => {
+    it('stays out of the other sources’ scopes: no rewards, no reads, never loading', () => {
       h.claims = [usds];
+      h.status = 'loading';
+      h.pricesLoading = true;
 
-      expect(claimable({ kind: 'merkl' }).rewards).toEqual([]);
+      const merkl = claimable({ kind: 'merkl' });
+      expect(merkl.rewards).toEqual([]);
+      // A Merkl or farm claim must not wait on Pendle.
+      expect(merkl.isLoading).toBe(false);
+      expect(h.enabledSeen).toEqual([false]);
+      h.status = 'ready';
+
       expect(claimable({ kind: 'vault', vaultAddress: MARKET_A }).rewards).toEqual([]);
       expect(claimable({ kind: 'sky-rewards' }).rewards).toEqual([]);
       expect(claimable({ kind: 'stake', index: 0n }).rewards).toEqual([]);
@@ -133,6 +143,12 @@ describe('pendleAdapter (APP-717)', () => {
 
     it('reports loading while the claim is being prepared', () => {
       h.status = 'loading';
+      expect(claimable({ kind: 'pendle' }).isLoading).toBe(true);
+    });
+
+    it('reports loading until prices land, so the dollar value is never a premature zero', () => {
+      h.claims = [usds];
+      h.pricesLoading = true;
       expect(claimable({ kind: 'pendle' }).isLoading).toBe(true);
     });
 
