@@ -86,6 +86,13 @@ export async function fetchPendleMarketsByIds(
   return json.results || [];
 }
 
+/**
+ * How long the boost campaigns request may take before it is abandoned. The
+ * market stats query waits on it, so this is the longest a hung request can
+ * hold up the Fixed Yield rate; past it the stats load without a boost. Five
+ * seconds matches the app's other optional request (the indexer progress
+ * check) and is well above the call's usual sub-second response.
+ */
 const PORTAL_CAMPAIGNS_TIMEOUT_MS = 5_000;
 
 /**
@@ -103,7 +110,6 @@ export async function fetchPendlePortalCampaigns(
   const apiChainId = resolveApiChainId(chainId);
   const url = `${PENDLE_API_BASE_URL}/v1/portal-campaigns?chainId=${apiChainId}&marketAddress=${marketAddress.toLowerCase()}`;
 
-  // Bounded: the boost is an extra, and callers must not wait on it for the market stats.
   const response = await fetch(url, { signal: AbortSignal.timeout(PORTAL_CAMPAIGNS_TIMEOUT_MS) });
   if (!response.ok) {
     throw new Error(`Pendle /portal-campaigns ${response.status}`);
