@@ -31,6 +31,24 @@ describe('buildPendleSupplyEntryRows', () => {
     expect(rows[1][1]).toMatchObject({ value: '228.22', token: 'USDS' });
   });
 
+  it('shows one net Rate cell with its breakdown in place of the fixed rate while a boost runs (APP-717)', () => {
+    const rateBreakdown = { netRate: 0.057, fixedApy: 0.042, boostApr: 0.015, rewardSymbol: 'USDS' };
+    const rows = buildPendleSupplyEntryRows({ ...supplyEntryInput, rateBreakdown });
+    expect(rows.map(row => row.map(cell => cell.label))).toEqual([
+      ['Rate', 'Claim date'],
+      ['Claim at maturity', 'Est. 49D yield'],
+      ['Network', 'Network fee']
+    ]);
+    expect(rows[0][0]).toMatchObject({
+      kind: 'single',
+      value: '5.70%',
+      rateInfo: 'fixedYield',
+      fixedYieldBreakdown: rateBreakdown
+    });
+    // The maturity cells stay on the fixed rate alone.
+    expect(rows[1][0]).toMatchObject({ value: '10,228.22' });
+  });
+
   it('passes the Claim-at-maturity info mark through as the label action', () => {
     const info = { marker: 'info' } as unknown as ReactNode;
     const rows = buildPendleSupplyEntryRows({ ...supplyEntryInput, claimInfo: info });

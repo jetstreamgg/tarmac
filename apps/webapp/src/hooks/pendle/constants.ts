@@ -33,6 +33,9 @@ export enum PendleHistoryAction {
 
 export const PENDLE_API_BASE_URL = 'https://api-v2.pendle.finance/core';
 
+/** Pendle's own dashboard: where a wallet claims its boost rewards (APP-717). */
+export const PENDLE_DASHBOARD_URL = 'https://app.pendle.finance/trade/dashboard';
+
 /**
  * Default refetch cadence and TTL for /convert quotes.
  * These are conservative defaults; verify against Pendle's documented quote TTL
