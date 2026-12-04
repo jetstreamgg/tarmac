@@ -33,7 +33,9 @@ const h = vi.hoisted(() => ({
   // branch keys on the registry's market.expiry, so these specs reach it by
   // rendering a market config with a past expiry instead.
   expirySec: undefined as number | undefined,
-  boost: undefined as Record<string, unknown> | undefined
+  boost: undefined as Record<string, unknown> | undefined,
+  // undefined → the rewards read has not resolved (or failed).
+  rewards: undefined as Array<{ tokenSymbol: string; amount: number; formattedAmount: string }> | undefined
 }));
 
 const openSupply = vi.fn();
@@ -68,6 +70,9 @@ vi.mock('@/hooks', async importOriginal => {
       error: undefined,
       mutate: () => undefined,
       dataSources: []
+    }),
+    usePendleClaimableRewards: () => ({
+      data: h.rewards && { [MARKET.marketAddress]: h.rewards }
     }),
     usePendleMarketsApiData: () => ({
       data: { [MARKET.marketAddress]: { impliedApy: 0.0486, expirySec: h.expirySec, boost: h.boost } },
@@ -160,6 +165,7 @@ describe('PendlePositionCard', () => {
     h.walletBalance = 0n;
     h.expirySec = undefined;
     h.boost = undefined;
+    h.rewards = undefined;
   });
 
   it('shows the supply CTA card with the current rate when the user has no position', () => {
@@ -244,6 +250,74 @@ describe('PendlePositionCard', () => {
 
     fireEvent.click(screen.getByTestId('pendle-position-withdraw'));
     expect(openWithdraw).toHaveBeenCalledTimes(1);
+  });
+
+  describe('boost rewards (APP-717)', () => {
+    const REWARD = { tokenSymbol: 'USDS', amount: 12.34, formattedAmount: '12.34' };
+    const runningBoost = () => ({
+      apr: 0.015,
+      rewardSymbol: 'USDS',
+      startsAt: Date.now() / 1000 - 86_400,
+      endsAt: Date.now() / 1000 + 86_400
+    });
+
+    beforeEach(() => {
+      h.ptBalance = 100_000n * 10n ** 18n;
+    });
+
+    it('shows the claimable amount and a Claim on Pendle link beside Withdraw', () => {
+      h.rewards = [REWARD];
+      renderCard();
+
+      expect(screen.getByTestId('pendle-claimable-rewards').textContent).toBe('12.34');
+      const claim = screen.getByTestId('pendle-position-claim') as HTMLAnchorElement;
+      expect(claim.textContent).toBe('Claim on Pendle');
+      expect(claim.href).toBe('https://app.pendle.finance/trade/dashboard');
+      expect(claim.target).toBe('_blank');
+      // It shares the secondary row with Withdraw; Supply keeps working above.
+      expect(claim.parentElement).toBe(screen.getByTestId('pendle-position-withdraw').parentElement);
+      expect(screen.getByTestId('pendle-position-supply').parentElement).not.toBe(claim.parentElement);
+    });
+
+    it('shows a dash and no link while a boost runs but nothing is claimable yet', () => {
+      h.boost = runningBoost();
+      h.rewards = [];
+      renderCard();
+
+      const card = screen.getByTestId('pendle-position-card');
+      expect(card.textContent).toContain('Claimable rewards');
+      expect(screen.queryByTestId('pendle-claimable-rewards')).toBeNull();
+      expect(screen.queryByTestId('pendle-position-claim')).toBeNull();
+    });
+
+    it('leaves the card as it was with no boost and nothing to claim', () => {
+      h.rewards = [];
+      renderCard();
+
+      const card = screen.getByTestId('pendle-position-card');
+      expect(card.textContent).not.toContain('Claimable rewards');
+      expect(screen.queryByTestId('pendle-position-claim')).toBeNull();
+      expect(screen.getByTestId('pendle-position-supply').parentElement).toBe(
+        screen.getByTestId('pendle-position-withdraw').parentElement
+      );
+    });
+
+    it('shows no link when the rewards read has not resolved', () => {
+      h.boost = runningBoost();
+      renderCard();
+
+      expect(screen.queryByTestId('pendle-position-claim')).toBeNull();
+    });
+
+    it('keeps the link on a matured position with rewards left to claim', () => {
+      h.rewards = [REWARD];
+      renderCard({ ...MARKET, expiry: 1_700_000_000 });
+
+      const card = screen.getByTestId('pendle-matured-position-card');
+      expect(card.textContent).toContain('Claimable rewards');
+      expect(screen.getByTestId('pendle-position-claim')).toBeTruthy();
+      expect(screen.getByTestId('pendle-matured-redeem-button')).toBeTruthy();
+    });
   });
 
   describe('matured market', () => {

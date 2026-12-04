@@ -1,9 +1,12 @@
+import { formatUnits } from 'viem';
 import { mainnet } from 'viem/chains';
-import { isTestnetId } from '@/utils';
+import { formatBigInt, isTestnetId } from '@/utils';
 import { TOKENS } from '../tokens/tokens.constants';
 import type {
   PendleBoostConfig,
+  PendleClaimableReward,
   PendleMarketConfig,
+  PendleMerkleRewardEntryRaw,
   PendlePortalCampaignRaw,
   PendleRateBreakdown
 } from './pendle';
@@ -49,11 +52,50 @@ export function parsePendleBoost(
   );
 }
 
-/** Symbol of an app-known token by its mainnet address. */
-function mainnetTokenSymbol(address: string | undefined): string | undefined {
+/** An app-known token by its mainnet address. */
+function mainnetToken(address: string | undefined) {
   if (!address) return undefined;
   const lower = address.toLowerCase();
-  return Object.values(TOKENS).find(token => token.address[mainnet.id]?.toLowerCase() === lower)?.symbol;
+  return Object.values(TOKENS).find(token => token.address[mainnet.id]?.toLowerCase() === lower);
+}
+
+/** Symbol of an app-known token by its mainnet address. */
+function mainnetTokenSymbol(address: string | undefined): string | undefined {
+  return mainnetToken(address)?.symbol;
+}
+
+/**
+ * The boost rewards a wallet can claim for a market, one per reward token,
+ * from Pendle's merkle rewards list: the paid-out, unclaimed windows earned by
+ * PT held in that market. Rewards other positions earned there (LP, YT) are
+ * left out, as are tokens the app does not know and anything still accruing.
+ */
+export function parsePendleClaimableRewards(
+  entries: PendleMerkleRewardEntryRaw[],
+  marketAddress: string
+): PendleClaimableReward[] {
+  const assetId = `${mainnet.id}-${marketAddress.toLowerCase()}`;
+  const totals = new Map<string, { symbol: string; decimals: number; raw: bigint }>();
+  for (const entry of entries) {
+    if (entry.assetId?.toLowerCase() !== assetId) continue;
+    const token = mainnetToken(entry.token);
+    if (!token) continue;
+    for (const row of entry.claimable ?? []) {
+      if (row.source?.position !== 'PT' || !/^\d+$/.test(row.amount)) continue;
+      const decimals =
+        typeof token.decimals === 'number' ? token.decimals : (token.decimals[mainnet.id] ?? 18);
+      const total = totals.get(token.symbol) ?? { symbol: token.symbol, decimals, raw: 0n };
+      total.raw += BigInt(row.amount);
+      totals.set(token.symbol, total);
+    }
+  }
+  return Array.from(totals.values())
+    .filter(total => total.raw > 0n)
+    .map(total => ({
+      tokenSymbol: total.symbol,
+      amount: parseFloat(formatUnits(total.raw, total.decimals)),
+      formattedAmount: formatBigInt(total.raw, { unit: total.decimals, maxDecimals: 2 })
+    }));
 }
 
 /**

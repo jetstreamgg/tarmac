@@ -3,7 +3,8 @@ import {
   getPendleRateBreakdown,
   isMarketMatured,
   maturedPendleMarketName,
-  parsePendleBoost
+  parsePendleBoost,
+  parsePendleClaimableRewards
 } from './helpers';
 
 describe('pendle helpers', () => {
@@ -89,6 +90,46 @@ describe('pendle helpers', () => {
           MARKET
         )
       ).toBeUndefined();
+    });
+  });
+
+  describe('parsePendleClaimableRewards', () => {
+    const MARKET = '0x50d24456ed009a1461a159a2b4dcd12adfe6a60b';
+    const USDS = '0xdc035d45d973e3ec169d2276ddab16f1e407384f';
+    const ptRow = (amount: string) => ({ amount, source: { position: 'PT' } });
+    // An entry as /v2/dashboard/merkle-rewards lists it.
+    const entry = {
+      token: USDS,
+      chainId: 1,
+      assetId: `1-${MARKET}`,
+      claimable: [ptRow('12340000000000000000')]
+    };
+
+    it('reads the claimable PT rewards of a market in whole tokens', () => {
+      expect(parsePendleClaimableRewards([entry], MARKET.toUpperCase().replace('0X', '0x'))).toEqual([
+        { tokenSymbol: 'USDS', amount: 12.34, formattedAmount: '12.34' }
+      ]);
+    });
+
+    it('adds up every unclaimed window', () => {
+      const twoWeeks = { ...entry, claimable: [ptRow('1000000000000000000'), ptRow('2500000000000000000')] };
+      expect(parsePendleClaimableRewards([twoWeeks], MARKET)[0].amount).toBe(3.5);
+    });
+
+    it('is empty before the first payout: accruing rewards are not claimable', () => {
+      const accruing = { ...entry, claimable: [], unrealized: [ptRow('1879235382398603715')] };
+      expect(parsePendleClaimableRewards([accruing], MARKET)).toEqual([]);
+    });
+
+    it('leaves out other markets, other positions, unknown tokens and bad amounts', () => {
+      const other = '0x0000000000000000000000000000000000000001';
+      expect(parsePendleClaimableRewards([{ ...entry, assetId: `1-${other}` }], MARKET)).toEqual([]);
+      expect(parsePendleClaimableRewards([{ ...entry, assetId: undefined }], MARKET)).toEqual([]);
+      expect(parsePendleClaimableRewards([{ ...entry, token: other }], MARKET)).toEqual([]);
+      const lp = { ...entry, claimable: [{ amount: '5000000000000000000', source: { position: 'LP' } }] };
+      expect(parsePendleClaimableRewards([lp], MARKET)).toEqual([]);
+      expect(parsePendleClaimableRewards([{ ...entry, claimable: [ptRow('1.5')] }], MARKET)).toEqual([]);
+      expect(parsePendleClaimableRewards([], MARKET)).toEqual([]);
     });
   });
 

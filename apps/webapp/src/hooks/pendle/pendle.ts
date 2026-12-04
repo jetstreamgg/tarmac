@@ -360,6 +360,40 @@ export type PendlePortalCampaignRaw = {
   apr?: number | null;
 };
 
+/**
+ * One entry of /v2/dashboard/merkle-rewards/{user}: a wallet's rewards for one
+ * market (or named campaign) and reward token. Only the fields we read are typed.
+ */
+export type PendleMerkleRewardEntryRaw = {
+  /** Reward token address. */
+  token: string;
+  chainId: number;
+  /** `<chainId>-<marketAddress>`; absent on rewards that name a campaign instead of a market. */
+  assetId?: string;
+  /** One row per distribution window that has been paid out and not yet claimed. */
+  claimable?: Array<{
+    /** Amount in the reward token's decimals, as a string. */
+    amount: string;
+    /** Which position earned it: "PT", "YT", "LP", "SY" or "LO". */
+    source?: { position?: string };
+  }>;
+};
+
+export type PendleMerkleRewardsResponseRaw = {
+  rewards?: PendleMerkleRewardEntryRaw[];
+};
+
+/**
+ * Boost rewards a wallet can claim for a market: paid out by Pendle for PT
+ * held there and not yet claimed (APP-717). Claimed on Pendle's dashboard.
+ */
+export type PendleClaimableReward = {
+  tokenSymbol: string;
+  /** Claimable amount in whole tokens. */
+  amount: number;
+  formattedAmount: string;
+};
+
 export type PendleMarketsAllResponseRaw = {
   total: number;
   limit: number;

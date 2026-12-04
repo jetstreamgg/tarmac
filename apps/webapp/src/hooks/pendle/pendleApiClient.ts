@@ -11,6 +11,8 @@ import type {
   PendlePnlGainedPositionRaw,
   PendlePnlGainedPositionsResponseRaw,
   PendlePnlTransactionRaw,
+  PendleMerkleRewardEntryRaw,
+  PendleMerkleRewardsResponseRaw,
   PendlePnlTransactionsResponseRaw,
   PendlePortalCampaignRaw
 } from './pendle';
@@ -116,6 +118,29 @@ export async function fetchPendlePortalCampaigns(
   }
   const json = (await response.json()) as PendlePortalCampaignRaw[];
   return Array.isArray(json) ? json : [];
+}
+
+/**
+ * GET /v2/dashboard/merkle-rewards/{user}
+ *
+ * A wallet's merkle-distributed rewards across every Pendle market and chain,
+ * one entry per market and reward token (4 compute units). The source of the
+ * claimable boost rewards (APP-717): Pendle pays the PT buyer campaign weekly
+ * through its own distributor, and a paid-out window is listed under
+ * `claimable` until the wallet claims it on Pendle's dashboard. The endpoint
+ * carries no proof, so the claim itself cannot be made from here.
+ */
+export async function fetchPendleMerkleRewards(
+  userAddress: `0x${string}`
+): Promise<PendleMerkleRewardEntryRaw[]> {
+  const url = `${PENDLE_API_BASE_URL}/v2/dashboard/merkle-rewards/${userAddress.toLowerCase()}`;
+
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Pendle /dashboard/merkle-rewards ${response.status}`);
+  }
+  const json = (await response.json()) as PendleMerkleRewardsResponseRaw;
+  return Array.isArray(json.rewards) ? json.rewards : [];
 }
 
 /**
