@@ -77,7 +77,8 @@ export function parsePendleClaimableRewards(
   const assetId = `${mainnet.id}-${marketAddress.toLowerCase()}`;
   const totals = new Map<string, { symbol: string; decimals: number; raw: bigint }>();
   for (const entry of entries) {
-    if (entry.assetId?.toLowerCase() !== assetId) continue;
+    // `chainId` is the chain the reward is paid on, which can differ from the market's.
+    if (entry.chainId !== mainnet.id || entry.assetId?.toLowerCase() !== assetId) continue;
     const token = mainnetToken(entry.token);
     if (!token) continue;
     for (const row of entry.claimable ?? []) {

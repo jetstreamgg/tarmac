@@ -126,6 +126,11 @@ describe('pendle helpers', () => {
       expect(parsePendleClaimableRewards([{ ...entry, assetId: `1-${other}` }], MARKET)).toEqual([]);
       expect(parsePendleClaimableRewards([{ ...entry, assetId: undefined }], MARKET)).toEqual([]);
       expect(parsePendleClaimableRewards([{ ...entry, token: other }], MARKET)).toEqual([]);
+      expect(parsePendleClaimableRewards([{ ...entry, chainId: 42161 }], MARKET)).toEqual([]);
+      // Rows with no `source` are other reward kinds ("Pendle rewards"), not the PT boost.
+      expect(
+        parsePendleClaimableRewards([{ ...entry, claimable: [{ amount: '5000000000000000000' }] }], MARKET)
+      ).toEqual([]);
       const lp = { ...entry, claimable: [{ amount: '5000000000000000000', source: { position: 'LP' } }] };
       expect(parsePendleClaimableRewards([lp], MARKET)).toEqual([]);
       expect(parsePendleClaimableRewards([{ ...entry, claimable: [ptRow('1.5')] }], MARKET)).toEqual([]);
