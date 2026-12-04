@@ -24,6 +24,7 @@ vi.mock('@/hooks', async importOriginal => {
   const actual = await importOriginal<typeof import('@/hooks')>();
   return {
     ...actual,
+    usePendleClaimableRewards: () => ({ data: undefined }),
     usePendleUserPtBalances: () => ({
       data: Object.fromEntries(actual.PENDLE_MARKETS.map(m => [m.marketAddress, h.ptBalance])),
       mutate: vi.fn()
