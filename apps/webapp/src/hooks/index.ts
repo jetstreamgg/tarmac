@@ -88,6 +88,7 @@ export { usePendleMarketsApiData } from './pendle/usePendleMarketsApiData';
 export { usePendleMarketChartData } from './pendle/usePendleMarketChartData';
 export { usePendleUserPtBalances } from './pendle/usePendleUserPtBalances';
 export { usePendleClaimableRewards } from './pendle/usePendleClaimableRewards';
+export { usePendleRewardClaims, type PendleRewardClaimsStatus } from './pendle/usePendleRewardClaims';
 export { usePendleMarketHistory } from './pendle/usePendleMarketHistory';
 export { useAllPendleMarketsHistory } from './pendle/useAllPendleMarketsHistory';
 export { useQuotePendleConvert } from './pendle/useQuotePendleConvert';
@@ -96,7 +97,8 @@ export type {
   PendleMarketConfig,
   PendleConvertQuote,
   PendleRateBreakdown,
-  PendleClaimableReward
+  PendleClaimableReward,
+  PendleRewardClaim
 } from './pendle/pendle';
 
 // Authentication

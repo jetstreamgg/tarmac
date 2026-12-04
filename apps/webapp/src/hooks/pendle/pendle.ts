@@ -389,9 +389,51 @@ export type PendleMerkleRewardsResponseRaw = {
  */
 export type PendleClaimableReward = {
   tokenSymbol: string;
+  /** The reward token's mainnet address. */
+  tokenAddress: `0x${string}`;
+  tokenDecimals: number;
   /** Claimable amount in whole tokens. */
   amount: number;
   formattedAmount: string;
+};
+
+/** One distributor's entry in `GET /v2/merkle/{user}/proof`. */
+export type PendleMerkleProofResultRaw = {
+  /** Chain the distributor is on. */
+  chainId: number;
+  distributorAddress: string;
+  /** The root the proofs below were built against. */
+  merkleRoot: string;
+  proof?: Array<{
+    token: string;
+    proof: string[];
+    /** Everything the wallet has ever accrued in this token, in its decimals, as a string. */
+    accruedAmount: string;
+  }>;
+};
+
+export type PendleMerkleProofResponseRaw = {
+  results?: PendleMerkleProofResultRaw[];
+};
+
+/**
+ * One reward token a wallet can claim from Pendle's merkle distributor now
+ * (APP-717), with what the `claim` call needs. The distributor pays a token's
+ * whole unclaimed balance in one go, across every Pendle market the wallet
+ * earned it in, so `claimable` can exceed what the app's own markets paid.
+ */
+export type PendleRewardClaim = {
+  tokenAddress: `0x${string}`;
+  tokenSymbol: string;
+  tokenDecimals: number;
+  /** Lifetime accrued amount the proof attests to: the `claim` argument. */
+  totalAccrued: bigint;
+  /** What the claim pays out: accrued less what the distributor has already paid. */
+  claimable: bigint;
+  formattedClaimable: string;
+  proof: `0x${string}`[];
+  /** The app's markets (as in PENDLE_MARKETS) whose PT earned this token. */
+  marketAddresses: string[];
 };
 
 export type PendleMarketsAllResponseRaw = {

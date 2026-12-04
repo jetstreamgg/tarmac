@@ -4,7 +4,8 @@ import {
   isMarketMatured,
   maturedPendleMarketName,
   parsePendleBoost,
-  parsePendleClaimableRewards
+  parsePendleClaimableRewards,
+  buildPendleRewardClaims
 } from './helpers';
 
 describe('pendle helpers', () => {
@@ -107,7 +108,13 @@ describe('pendle helpers', () => {
 
     it('reads the claimable PT rewards of a market in whole tokens', () => {
       expect(parsePendleClaimableRewards([entry], MARKET.toUpperCase().replace('0X', '0x'))).toEqual([
-        { tokenSymbol: 'USDS', amount: 12.34, formattedAmount: '12.34' }
+        {
+          tokenSymbol: 'USDS',
+          tokenAddress: '0xdC035D45d973E3EC169d2276DDab16f1e407384F',
+          tokenDecimals: 18,
+          amount: 12.34,
+          formattedAmount: '12.34'
+        }
       ]);
     });
 
@@ -185,6 +192,95 @@ describe('pendle helpers', () => {
       expect(maturedPendleMarketName({ name: 'Fixed Yield', expiry: 1795651200 })).toBe(
         'Fixed Yield · Nov 2026'
       );
+    });
+  });
+
+  describe('buildPendleRewardClaims', () => {
+    const MARKET_A = '0x50d24456ed009a1461a159a2b4dcd12adfe6a60b';
+    const MARKET_B = '0x000000000000000000000000000000000000000b';
+    const USDS = '0xdC035D45d973E3EC169d2276DDab16f1e407384F' as const;
+    const SKY = '0x56072C95FAA701256059aa122697B133aDEd9279' as const;
+    const E18 = 10n ** 18n;
+    const listed = (tokenSymbol: string, tokenAddress: `0x${string}`) => ({
+      tokenSymbol,
+      tokenAddress,
+      tokenDecimals: 18,
+      amount: 1,
+      formattedAmount: '1.00'
+    });
+    const proofResult = (proof: Array<{ token: string; proof: string[]; accruedAmount: string }>) => ({
+      chainId: 1,
+      distributorAddress: '0x33305665f69B4642D1275f4Ce81c23651674D21C',
+      merkleRoot: '0xroot',
+      proof
+    });
+    const usdsProof = { token: USDS.toLowerCase(), proof: ['0xaa'], accruedAmount: (20n * E18).toString() };
+
+    it('pays the accrued total less what the distributor already paid', () => {
+      const claims = buildPendleRewardClaims(
+        { [MARKET_A]: [listed('USDS', USDS)] },
+        proofResult([usdsProof]),
+        {
+          [USDS.toLowerCase()]: 5n * E18
+        }
+      );
+
+      expect(claims).toEqual([
+        {
+          tokenAddress: USDS,
+          tokenSymbol: 'USDS',
+          tokenDecimals: 18,
+          totalAccrued: 20n * E18,
+          claimable: 15n * E18,
+          formattedClaimable: '15.00',
+          proof: ['0xaa'],
+          marketAddresses: [MARKET_A]
+        }
+      ]);
+    });
+
+    it('drops a token that is fully claimed, even while the list still shows it', () => {
+      expect(
+        buildPendleRewardClaims({ [MARKET_A]: [listed('USDS', USDS)] }, proofResult([usdsProof]), {
+          [USDS.toLowerCase()]: 20n * E18
+        })
+      ).toEqual([]);
+    });
+
+    it('leaves out a token with no proof, no claimed read, or a malformed amount', () => {
+      const rewards = { [MARKET_A]: [listed('USDS', USDS)] };
+      const claimed = { [USDS.toLowerCase()]: 0n };
+
+      expect(buildPendleRewardClaims(rewards, proofResult([]), claimed)).toEqual([]);
+      expect(buildPendleRewardClaims(rewards, proofResult([usdsProof]), {})).toEqual([]);
+      expect(
+        buildPendleRewardClaims(rewards, proofResult([{ ...usdsProof, accruedAmount: '1e18' }]), claimed)
+      ).toEqual([]);
+    });
+
+    it('ignores proof tokens the app’s markets did not earn', () => {
+      const skyProof = { token: SKY, proof: ['0xcc'], accruedAmount: (40n * E18).toString() };
+      const claims = buildPendleRewardClaims(
+        { [MARKET_A]: [listed('USDS', USDS)] },
+        proofResult([usdsProof, skyProof]),
+        { [USDS.toLowerCase()]: 0n, [SKY.toLowerCase()]: 0n }
+      );
+
+      expect(claims.map(claim => claim.tokenSymbol)).toEqual(['USDS']);
+    });
+
+    it('lists one token once across markets, largest claim first', () => {
+      const skyProof = { token: SKY, proof: ['0xcc'], accruedAmount: (40n * E18).toString() };
+      const claims = buildPendleRewardClaims(
+        { [MARKET_A]: [listed('USDS', USDS)], [MARKET_B]: [listed('USDS', USDS), listed('SKY', SKY)] },
+        proofResult([usdsProof, skyProof]),
+        { [USDS.toLowerCase()]: 0n, [SKY.toLowerCase()]: 0n }
+      );
+
+      expect(claims.map(claim => [claim.tokenSymbol, claim.marketAddresses])).toEqual([
+        ['SKY', [MARKET_B]],
+        ['USDS', [MARKET_A, MARKET_B]]
+      ]);
     });
   });
 });
