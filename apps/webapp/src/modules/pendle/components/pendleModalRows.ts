@@ -10,6 +10,8 @@
  */
 
 import type { ReactNode } from 'react';
+import type { PendleRateBreakdown } from '@/hooks';
+import { formatDecimalPercentage } from '@/utils';
 import type { ModalGridCell } from '@/components/product/ModalGridCells';
 import { networkCell, networkFeeCell, productCell } from '@/components/product/ModalGridCells';
 
@@ -34,22 +36,9 @@ const slippageCell = ({ slippage, slippageMode, slippageAction }: SlippageInput)
   action: slippageAction
 });
 
-/**
- * A boost campaign running on the market (APP-717): the incentive paid on top
- * of the fixed rate, and the two added up. Display strings, like the rest.
- */
-export type PendleSupplyBoostInput = {
-  /** Symbol of the token the boost is paid in — the cell's label and icon. */
-  rewardSymbol: string;
-  /** Boost APR, formatted with its sign (e.g. "+1.50%"). */
-  apr: string;
-  /** Fixed rate plus the boost, formatted. */
-  netRate: string;
-};
-
 type SupplyEconomicsInput = {
   rate: string;
-  boost?: PendleSupplyBoostInput;
+  rateBreakdown?: PendleRateBreakdown;
   claimDate: string;
   displaySymbol: string;
   claimAtMaturity: string;
@@ -64,28 +53,33 @@ type SupplyEconomicsInput = {
  * (2193:73513) and review (2193:73734) grids opening identically:
  * [Fixed rate | Claim date], [Claim at maturity | Est. ND yield].
  *
- * While a boost campaign runs, a [Boost | Net rate] row follows the first
- * (no comp, APP-717). The maturity cells stay on the fixed rate alone: the
- * boost is paid out separately, and only for as long as the campaign lasts.
+ * While a boost campaign runs, the first cell is the net rate under "Rate"
+ * (it adds an APR to an APY, so it is no longer the fixed rate), tagged with
+ * the stars mark and hoverable for the split — one figure, as the product
+ * page and the vault modals show a boosted rate (APP-717). The maturity cells
+ * stay on the fixed rate alone: the boost is paid out separately, and only
+ * for as long as the campaign lasts.
  */
 const supplyEconomicsRows = (input: SupplyEconomicsInput): PendleModalGridRow[] => [
   [
-    { kind: 'single', label: 'Fixed rate', value: input.rate, rateAccent: 'savings', rateInfo: 'fixedYield' },
+    input.rateBreakdown
+      ? {
+          kind: 'single',
+          label: 'Rate',
+          value: formatDecimalPercentage(input.rateBreakdown.netRate),
+          rateAccent: 'savings',
+          rateInfo: 'fixedYield',
+          fixedYieldBreakdown: input.rateBreakdown
+        }
+      : {
+          kind: 'single',
+          label: 'Fixed rate',
+          value: input.rate,
+          rateAccent: 'savings',
+          rateInfo: 'fixedYield'
+        },
     { kind: 'single', label: 'Claim date', value: input.claimDate }
   ],
-  ...(input.boost
-    ? [
-        [
-          {
-            kind: 'single',
-            label: `${input.boost.rewardSymbol} Boost`,
-            value: input.boost.apr,
-            token: input.boost.rewardSymbol
-          },
-          { kind: 'single', label: 'Net rate', value: input.boost.netRate, rateAccent: 'savings' }
-        ] satisfies PendleModalGridRow
-      ]
-    : []),
   [
     {
       kind: 'single',
@@ -107,8 +101,8 @@ const supplyEconomicsRows = (input: SupplyEconomicsInput): PendleModalGridRow[] 
 export type PendleSupplyEntryRowInput = {
   /** Rate this order locks — the quote's effective APY, the market implied rate before an amount. */
   rate: string;
-  /** Set while a boost campaign runs on the market. */
-  boost?: PendleSupplyBoostInput;
+  /** Set while a boost campaign runs on the market: the cell then shows its net rate. */
+  rateBreakdown?: PendleRateBreakdown;
   /** Market expiry, formatted (e.g. "18 Jun 2026"). */
   claimDate: string;
   /** Display symbol for the 12px value icons — USDS on pegged markets. */
@@ -307,7 +301,7 @@ export type PendleReviewRowInput = {
   /** Supply: rate this order locks, formatted. */
   rate: string;
   /** Supply: set while a boost campaign runs on the market. */
-  boost?: PendleSupplyBoostInput;
+  rateBreakdown?: PendleRateBreakdown;
   /** Withdraw: the PT amount being sold, formatted. */
   withdrawalAmount: string;
   /** The market's PT symbol (e.g. "PT-sUSDS") — the Withdrawal amount / supply Min. received icon. */

@@ -31,22 +31,22 @@ describe('buildPendleSupplyEntryRows', () => {
     expect(rows[1][1]).toMatchObject({ value: '228.22', token: 'USDS' });
   });
 
-  it('adds a [Boost | Net rate] row under the fixed rate while a boost runs (APP-717)', () => {
-    const rows = buildPendleSupplyEntryRows({
-      ...supplyEntryInput,
-      boost: { rewardSymbol: 'USDS', apr: '+1.50%', netRate: '5.70%' }
-    });
+  it('shows one net Rate cell with its breakdown in place of the fixed rate while a boost runs (APP-717)', () => {
+    const rateBreakdown = { netRate: 0.057, fixedApy: 0.042, boostApr: 0.015, rewardSymbol: 'USDS' };
+    const rows = buildPendleSupplyEntryRows({ ...supplyEntryInput, rateBreakdown });
     expect(rows.map(row => row.map(cell => cell.label))).toEqual([
-      ['Fixed rate', 'Claim date'],
-      ['USDS Boost', 'Net rate'],
+      ['Rate', 'Claim date'],
       ['Claim at maturity', 'Est. 49D yield'],
       ['Network', 'Network fee']
     ]);
-    expect(rows[0][0]).toMatchObject({ value: '4.20%' });
-    expect(rows[1][0]).toMatchObject({ kind: 'single', value: '+1.50%', token: 'USDS' });
-    expect(rows[1][1]).toMatchObject({ kind: 'single', value: '5.70%', rateAccent: 'savings' });
+    expect(rows[0][0]).toMatchObject({
+      kind: 'single',
+      value: '5.70%',
+      rateInfo: 'fixedYield',
+      fixedYieldBreakdown: rateBreakdown
+    });
     // The maturity cells stay on the fixed rate alone.
-    expect(rows[2][0]).toMatchObject({ value: '10,228.22' });
+    expect(rows[1][0]).toMatchObject({ value: '10,228.22' });
   });
 
   it('passes the Claim-at-maturity info mark through as the label action', () => {

@@ -387,25 +387,22 @@ export function PendleModalForm({
       ? formatDecimalPercentage(impliedApy)
       : NO_VALUE;
 
-  // While a boost campaign runs, the supply grids add the boost and the net
-  // rate under the fixed one (APP-717), on the same rate the row above shows.
-  const rateBreakdown = isSupply
+  // While a boost campaign runs, the supply grids show the net rate in place
+  // of the fixed one (APP-717), built on the same rate this order locks.
+  const liveBreakdown = isSupply
     ? getPendleRateBreakdown(market, stats?.boost, quote ? quote.effectiveApy : impliedApy, nowMs)
     : undefined;
   // Memoized on the figures: the review grid below is memoized on this value.
-  const boostApr = rateBreakdown?.boostApr;
-  const boostNetRate = rateBreakdown?.netRate;
-  const boostSymbol = rateBreakdown?.rewardSymbol;
-  const boost = useMemo(
+  const netRate = liveBreakdown?.netRate;
+  const fixedApy = liveBreakdown?.fixedApy;
+  const boostApr = liveBreakdown?.boostApr;
+  const rewardSymbol = liveBreakdown?.rewardSymbol;
+  const rateBreakdown = useMemo(
     () =>
-      boostApr !== undefined && boostNetRate !== undefined && boostSymbol !== undefined
-        ? {
-            rewardSymbol: boostSymbol,
-            apr: `+${formatDecimalPercentage(boostApr)}`,
-            netRate: formatDecimalPercentage(boostNetRate)
-          }
+      netRate !== undefined && fixedApy !== undefined && boostApr !== undefined && rewardSymbol !== undefined
+        ? { netRate, fixedApy, boostApr, rewardSymbol }
         : undefined,
-    [boostApr, boostNetRate, boostSymbol]
+    [netRate, fixedApy, boostApr, rewardSymbol]
   );
 
   // Supply: this order's value at maturity is the quoted PT out; earnings are
@@ -462,7 +459,7 @@ export function PendleModalForm({
   const entryRows = isSupply
     ? buildPendleSupplyEntryRows({
         rate,
-        boost,
+        rateBreakdown,
         claimDate,
         displaySymbol,
         claimAtMaturity,
@@ -567,7 +564,7 @@ export function PendleModalForm({
               estEarnings,
               daysToMaturity,
               rate,
-              boost,
+              rateBreakdown,
               withdrawalAmount: amountDisplay,
               ptSymbol,
               receiveSymbol: selectedSymbol,
@@ -595,7 +592,7 @@ export function PendleModalForm({
     [
       flow,
       isSupply,
-      boost,
+      rateBreakdown,
       transactionScreenContent,
       displaySymbol,
       claimAtMaturity,
