@@ -280,7 +280,12 @@ function ClaimOnPendleButton() {
         <span>
           <Trans>Claim on Pendle</Trans>
         </span>
-        <LinkExternal boxSize={16} />
+        {/* Wrapped so the button recipe's edge-icon inset (svg:last-child -mr-2)
+            doesn't apply: next to the text-only Withdraw, the label has to sit
+            centred. A small, quiet glyph marks it as a link out. */}
+        <span className="text-fgSecondary flex shrink-0">
+          <LinkExternal boxSize={12} />
+        </span>
       </a>
     </Button>
   );
