@@ -45,7 +45,7 @@ catalog:
   '@typescript-eslint/parser': ^8.72.1
   '@vitejs/plugin-react': ^6.1.2
   '@vitest/coverage-v8': ^4.1.12
-  '@wagmi/cli': ^2.10.0
+  '@wagmi/cli': ^2.10.1
   '@walletconnect/ethereum-provider': ~2.23.10
   class-variance-authority: ^0.7.1
   date-fns: ^4.4.0
@@ -76,12 +76,12 @@ catalog:
   tailwindcss: ^4.3.3
   tailwindcss-animate: ^1.0.7
   typescript: ^6.0.3
-  viem: ^2.57.11
+  viem: ^2.58.8
   vite: ^8.3.8
   vite-plugin-node-polyfills: ^0.28.0
   vite-plugin-simple-html: ^1.1.0
   vitest: ^4.1.12
-  wagmi: ^3.7.9
+  wagmi: ^3.7.11
 
 catalogMode: strict
 
