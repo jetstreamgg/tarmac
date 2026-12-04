@@ -3,7 +3,11 @@ import { t } from '@lingui/core/macro';
 import { lockstakeEngineRevertMessages } from './contracts/lockstakeEngine';
 import { morphoVaultInputRevertReasons, morphoVaultRevertMessages } from './contracts/morphoVault';
 import { panicRevertMessages } from './contracts/panic';
-import { merklDistributorRevertMessages, stakingRewardsRevertMessages } from './contracts/rewards';
+import {
+  merklDistributorRevertMessages,
+  pendleMerkleDistributorRevertMessages,
+  stakingRewardsRevertMessages
+} from './contracts/rewards';
 import { stUsdsRevertMessages } from './contracts/stUsds';
 import {
   curveStUsdsUsdsPoolRevertMessages,
@@ -74,6 +78,8 @@ export const contractRevertMessages: Readonly<Record<string, RevertMessageMap | 
   // Claims go through the proxy with the implementation's ABI; the copy lives with the ABI.
   MorphoMerklDistributor: null,
   MorphoMerklDistributorImplementation: merklDistributorRevertMessages,
+  PendleMerkleDistributor: null,
+  PendleMerkleDistributorImplementation: pendleMerkleDistributorRevertMessages,
   // Staking Engine
   stakeModule: lockstakeEngineRevertMessages,
   lsMkr: null,

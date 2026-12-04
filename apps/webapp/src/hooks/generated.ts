@@ -453,7 +453,557 @@ export const morphoMerklDistributorImplementationConfig = {
   abi: morphoMerklDistributorImplementationAbi
 } as const;
 
-//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// PendleMerkleDistributor
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * [__View Contract on Ethereum Etherscan__](https://etherscan.io/address/0x33305665f69B4642D1275f4Ce81c23651674D21C)
+ */
+export const pendleMerkleDistributorAbi = [
+  {
+    type: 'constructor',
+    inputs: [
+      {
+        name: '_logic',
+        type: 'address',
+        internalType: 'address'
+      },
+      {
+        name: '_data',
+        type: 'bytes',
+        internalType: 'bytes'
+      }
+    ],
+    stateMutability: 'payable'
+  },
+  {
+    name: 'AdminChanged',
+    type: 'event',
+    inputs: [
+      {
+        name: 'previousAdmin',
+        type: 'address',
+        indexed: false,
+        internalType: 'address'
+      },
+      {
+        name: 'newAdmin',
+        type: 'address',
+        indexed: false,
+        internalType: 'address'
+      }
+    ],
+    anonymous: false
+  },
+  {
+    name: 'BeaconUpgraded',
+    type: 'event',
+    inputs: [
+      {
+        name: 'beacon',
+        type: 'address',
+        indexed: true,
+        internalType: 'address'
+      }
+    ],
+    anonymous: false
+  },
+  {
+    name: 'Upgraded',
+    type: 'event',
+    inputs: [
+      {
+        name: 'implementation',
+        type: 'address',
+        indexed: true,
+        internalType: 'address'
+      }
+    ],
+    anonymous: false
+  },
+  {
+    type: 'fallback',
+    stateMutability: 'payable'
+  },
+  {
+    type: 'receive',
+    stateMutability: 'payable'
+  }
+] as const;
+
+/**
+ * [__View Contract on Ethereum Etherscan__](https://etherscan.io/address/0x33305665f69B4642D1275f4Ce81c23651674D21C)
+ */
+export const pendleMerkleDistributorAddress = {
+  1: '0x33305665f69B4642D1275f4Ce81c23651674D21C',
+  314310: '0x33305665f69B4642D1275f4Ce81c23651674D21C'
+} as const;
+
+/**
+ * [__View Contract on Ethereum Etherscan__](https://etherscan.io/address/0x33305665f69B4642D1275f4Ce81c23651674D21C)
+ */
+export const pendleMerkleDistributorConfig = {
+  address: pendleMerkleDistributorAddress,
+  abi: pendleMerkleDistributorAbi
+} as const;
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// PendleMerkleDistributorImplementation
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * [__View Contract on Ethereum Etherscan__](https://etherscan.io/address/0x2E64D0E8432294b5bC54D4B36a1Ab0b4c8CDF6f9)
+ */
+export const pendleMerkleDistributorImplementationAbi = [
+  {
+    type: 'constructor',
+    inputs: [],
+    stateMutability: 'nonpayable'
+  },
+  {
+    name: 'ArrayLengthMismatch',
+    type: 'error',
+    inputs: []
+  },
+  {
+    name: 'InvalidMerkleProof',
+    type: 'error',
+    inputs: []
+  },
+  {
+    name: 'NotOwnerOrSetter',
+    type: 'error',
+    inputs: []
+  },
+  {
+    name: 'AdminChanged',
+    type: 'event',
+    inputs: [
+      {
+        name: 'previousAdmin',
+        type: 'address',
+        indexed: false,
+        internalType: 'address'
+      },
+      {
+        name: 'newAdmin',
+        type: 'address',
+        indexed: false,
+        internalType: 'address'
+      }
+    ],
+    anonymous: false
+  },
+  {
+    name: 'BeaconUpgraded',
+    type: 'event',
+    inputs: [
+      {
+        name: 'beacon',
+        type: 'address',
+        indexed: true,
+        internalType: 'address'
+      }
+    ],
+    anonymous: false
+  },
+  {
+    name: 'Claimed',
+    type: 'event',
+    inputs: [
+      {
+        name: 'token',
+        type: 'address',
+        indexed: true,
+        internalType: 'address'
+      },
+      {
+        name: 'user',
+        type: 'address',
+        indexed: true,
+        internalType: 'address'
+      },
+      {
+        name: 'receiver',
+        type: 'address',
+        indexed: true,
+        internalType: 'address'
+      },
+      {
+        name: 'amount',
+        type: 'uint256',
+        indexed: false,
+        internalType: 'uint256'
+      }
+    ],
+    anonymous: false
+  },
+  {
+    name: 'Initialized',
+    type: 'event',
+    inputs: [
+      {
+        name: 'version',
+        type: 'uint8',
+        indexed: false,
+        internalType: 'uint8'
+      }
+    ],
+    anonymous: false
+  },
+  {
+    name: 'OwnershipTransferred',
+    type: 'event',
+    inputs: [
+      {
+        name: 'previousOwner',
+        type: 'address',
+        indexed: true,
+        internalType: 'address'
+      },
+      {
+        name: 'newOwner',
+        type: 'address',
+        indexed: true,
+        internalType: 'address'
+      }
+    ],
+    anonymous: false
+  },
+  {
+    name: 'SetMerkleRoot',
+    type: 'event',
+    inputs: [
+      {
+        name: 'merkleRoot',
+        type: 'bytes32',
+        indexed: true,
+        internalType: 'bytes32'
+      }
+    ],
+    anonymous: false
+  },
+  {
+    name: 'SetSetter',
+    type: 'event',
+    inputs: [
+      {
+        name: 'setter',
+        type: 'address',
+        indexed: true,
+        internalType: 'address'
+      }
+    ],
+    anonymous: false
+  },
+  {
+    name: 'Upgraded',
+    type: 'event',
+    inputs: [
+      {
+        name: 'implementation',
+        type: 'address',
+        indexed: true,
+        internalType: 'address'
+      }
+    ],
+    anonymous: false
+  },
+  {
+    name: 'Withdrawn',
+    type: 'event',
+    inputs: [
+      {
+        name: 'token',
+        type: 'address',
+        indexed: true,
+        internalType: 'address'
+      },
+      {
+        name: 'receiver',
+        type: 'address',
+        indexed: true,
+        internalType: 'address'
+      },
+      {
+        name: 'amount',
+        type: 'uint256',
+        indexed: false,
+        internalType: 'uint256'
+      }
+    ],
+    anonymous: false
+  },
+  {
+    name: 'claim',
+    type: 'function',
+    inputs: [
+      {
+        name: 'receiver',
+        type: 'address',
+        internalType: 'address'
+      },
+      {
+        name: 'tokens',
+        type: 'address[]',
+        internalType: 'address[]'
+      },
+      {
+        name: 'totalAccrueds',
+        type: 'uint256[]',
+        internalType: 'uint256[]'
+      },
+      {
+        name: 'proofs',
+        type: 'bytes32[][]',
+        internalType: 'bytes32[][]'
+      }
+    ],
+    outputs: [
+      {
+        name: 'amountOuts',
+        type: 'uint256[]',
+        internalType: 'uint256[]'
+      }
+    ],
+    stateMutability: 'nonpayable'
+  },
+  {
+    name: 'claimOwnership',
+    type: 'function',
+    inputs: [],
+    outputs: [],
+    stateMutability: 'nonpayable'
+  },
+  {
+    name: 'claimed',
+    type: 'function',
+    inputs: [
+      {
+        name: '',
+        type: 'address',
+        internalType: 'address'
+      },
+      {
+        name: '',
+        type: 'address',
+        internalType: 'address'
+      }
+    ],
+    outputs: [
+      {
+        name: '',
+        type: 'uint256',
+        internalType: 'uint256'
+      }
+    ],
+    stateMutability: 'view'
+  },
+  {
+    name: 'initialize',
+    type: 'function',
+    inputs: [
+      {
+        name: '_owner',
+        type: 'address',
+        internalType: 'address'
+      }
+    ],
+    outputs: [],
+    stateMutability: 'nonpayable'
+  },
+  {
+    name: 'merkleRoot',
+    type: 'function',
+    inputs: [],
+    outputs: [
+      {
+        name: '',
+        type: 'bytes32',
+        internalType: 'bytes32'
+      }
+    ],
+    stateMutability: 'view'
+  },
+  {
+    name: 'owner',
+    type: 'function',
+    inputs: [],
+    outputs: [
+      {
+        name: '',
+        type: 'address',
+        internalType: 'address'
+      }
+    ],
+    stateMutability: 'view'
+  },
+  {
+    name: 'pendingOwner',
+    type: 'function',
+    inputs: [],
+    outputs: [
+      {
+        name: '',
+        type: 'address',
+        internalType: 'address'
+      }
+    ],
+    stateMutability: 'view'
+  },
+  {
+    name: 'proxiableUUID',
+    type: 'function',
+    inputs: [],
+    outputs: [
+      {
+        name: '',
+        type: 'bytes32',
+        internalType: 'bytes32'
+      }
+    ],
+    stateMutability: 'view'
+  },
+  {
+    name: 'setMerkleRoot',
+    type: 'function',
+    inputs: [
+      {
+        name: 'newMerkleRoot',
+        type: 'bytes32',
+        internalType: 'bytes32'
+      }
+    ],
+    outputs: [],
+    stateMutability: 'payable'
+  },
+  {
+    name: 'setSetter',
+    type: 'function',
+    inputs: [
+      {
+        name: 'newSetter',
+        type: 'address',
+        internalType: 'address'
+      }
+    ],
+    outputs: [],
+    stateMutability: 'nonpayable'
+  },
+  {
+    name: 'setter',
+    type: 'function',
+    inputs: [],
+    outputs: [
+      {
+        name: '',
+        type: 'address',
+        internalType: 'address'
+      }
+    ],
+    stateMutability: 'view'
+  },
+  {
+    name: 'transferOwnership',
+    type: 'function',
+    inputs: [
+      {
+        name: 'newOwner',
+        type: 'address',
+        internalType: 'address'
+      },
+      {
+        name: 'direct',
+        type: 'bool',
+        internalType: 'bool'
+      },
+      {
+        name: 'renounce',
+        type: 'bool',
+        internalType: 'bool'
+      }
+    ],
+    outputs: [],
+    stateMutability: 'nonpayable'
+  },
+  {
+    name: 'upgradeTo',
+    type: 'function',
+    inputs: [
+      {
+        name: 'newImplementation',
+        type: 'address',
+        internalType: 'address'
+      }
+    ],
+    outputs: [],
+    stateMutability: 'nonpayable'
+  },
+  {
+    name: 'upgradeToAndCall',
+    type: 'function',
+    inputs: [
+      {
+        name: 'newImplementation',
+        type: 'address',
+        internalType: 'address'
+      },
+      {
+        name: 'data',
+        type: 'bytes',
+        internalType: 'bytes'
+      }
+    ],
+    outputs: [],
+    stateMutability: 'payable'
+  },
+  {
+    name: 'withdraw',
+    type: 'function',
+    inputs: [
+      {
+        name: 'tokens',
+        type: 'address[]',
+        internalType: 'address[]'
+      },
+      {
+        name: 'receivers',
+        type: 'address[]',
+        internalType: 'address[]'
+      },
+      {
+        name: 'amounts',
+        type: 'uint256[]',
+        internalType: 'uint256[]'
+      }
+    ],
+    outputs: [],
+    stateMutability: 'nonpayable'
+  },
+  {
+    type: 'receive',
+    stateMutability: 'payable'
+  }
+] as const;
+
+/**
+ * [__View Contract on Ethereum Etherscan__](https://etherscan.io/address/0x2E64D0E8432294b5bC54D4B36a1Ab0b4c8CDF6f9)
+ */
+export const pendleMerkleDistributorImplementationAddress = {
+  1: '0x2E64D0E8432294b5bC54D4B36a1Ab0b4c8CDF6f9',
+  314310: '0x2E64D0E8432294b5bC54D4B36a1Ab0b4c8CDF6f9'
+} as const;
+
+/**
+ * [__View Contract on Ethereum Etherscan__](https://etherscan.io/address/0x2E64D0E8432294b5bC54D4B36a1Ab0b4c8CDF6f9)
+ */
+export const pendleMerkleDistributorImplementationConfig = {
+  address: pendleMerkleDistributorImplementationAddress,
+  abi: pendleMerkleDistributorImplementationAbi
+} as const;
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // arbitrumInboxImplementation
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

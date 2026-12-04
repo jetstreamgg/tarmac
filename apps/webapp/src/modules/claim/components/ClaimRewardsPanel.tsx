@@ -18,6 +18,7 @@ import type { TransactionStep } from '@/modules/ui/components/TransactionModal';
 import { stepFailureDetail } from '@/modules/ui/components/transactionStepsModel';
 import { TokenBadge } from '@/modules/ui/components/TransactionAmountHero';
 import { merklAdapter } from '../adapters/merklAdapter';
+import { pendleAdapter } from '../adapters/pendleAdapter';
 import { skyRewardsAdapter } from '../adapters/skyRewardsAdapter';
 import { stakeAdapter } from '../adapters/stakeAdapter';
 import type { ClaimSource, ClaimableReward, ClaimScope } from '../types';
@@ -50,10 +51,10 @@ function ClaimRewardRow({ reward }: { reward: ClaimableReward }) {
  * 1036:190108 stacked) — mounted as the shared modal's `backgroundContent` and
  * portaled into its entry slot (via `useModalEntryBody`).
  *
- * It calls the three claim adapters' read hooks unconditionally (fixed trio,
+ * It calls the four claim adapters' read hooks unconditionally (fixed set,
  * rules-of-hooks), renders every in-scope reward as a hero row, and merges every
  * adapter's `Call[]` into ONE `useTransactionFlow` — an EIP-5792 batch on wallets
- * that support it, sequential otherwise. All three engines are mainnet, so a
+ * that support it, sequential otherwise. All four engines are mainnet, so a
  * single bundle works. The redesign claims the full in-scope set — the QA-round
  * comps draw no per-token selection, so the previous checkbox list is gone.
  * Restake (SKY-only) is offered in the stake scope and passed to the stake
@@ -69,15 +70,16 @@ export function ClaimRewardsPanel({ sessionId, scope }: { sessionId: string; sco
   const { txCallbacks } = useTransaction();
   const chainId = useChainId();
 
-  // Fixed trio — called unconditionally, in stable order (also the merge order).
+  // Fixed set — called unconditionally, in stable order (also the merge order).
   const merkl = merklAdapter.useClaimable(scope);
   const sky = skyRewardsAdapter.useClaimable(scope);
   const stake = stakeAdapter.useClaimable(scope);
+  const pendle = pendleAdapter.useClaimable(scope);
 
-  const isLoading = merkl.isLoading || sky.isLoading || stake.isLoading;
+  const isLoading = merkl.isLoading || sky.isLoading || stake.isLoading || pendle.isLoading;
   const allRewards = useMemo(
-    () => [...merkl.rewards, ...sky.rewards, ...stake.rewards],
-    [merkl.rewards, sky.rewards, stake.rewards]
+    () => [...merkl.rewards, ...sky.rewards, ...stake.rewards, ...pendle.rewards],
+    [merkl.rewards, sky.rewards, stake.rewards, pendle.rewards]
   );
 
   // Restake is a stake-scoped, SKY-only affordance.
@@ -89,13 +91,14 @@ export function ClaimRewardsPanel({ sessionId, scope }: { sessionId: string; sco
   const effectiveRestake = restake && !!skyStakeReward;
 
   // Each adapter's useClaimCalls filters the list to its own source, so the full
-  // list can be passed to all three; only stake reads the restake option.
+  // list can be passed to each; only stake reads the restake option.
   const merklCalls = merklAdapter.useClaimCalls(allRewards);
   const skyCalls = skyRewardsAdapter.useClaimCalls(allRewards);
   const stakeCalls = stakeAdapter.useClaimCalls(allRewards, { restake: effectiveRestake });
+  const pendleCalls = pendleAdapter.useClaimCalls(allRewards);
   const calls = useMemo(
-    () => [...merklCalls.calls, ...skyCalls.calls, ...stakeCalls.calls],
-    [merklCalls.calls, skyCalls.calls, stakeCalls.calls]
+    () => [...merklCalls.calls, ...skyCalls.calls, ...stakeCalls.calls, ...pendleCalls.calls],
+    [merklCalls.calls, skyCalls.calls, stakeCalls.calls, pendleCalls.calls]
   );
 
   // Honour the app-wide bundle toggle (and the wallet's support for it), like
@@ -123,7 +126,8 @@ export function ClaimRewardsPanel({ sessionId, scope }: { sessionId: string; sco
   const preparing =
     (hasRewardsIn('merkl') && !merklCalls.prepared) ||
     (hasRewardsIn('sky-rewards') && !skyCalls.prepared) ||
-    (hasRewardsIn('stake') && !stakeCalls.prepared);
+    (hasRewardsIn('stake') && !stakeCalls.prepared) ||
+    (hasRewardsIn('pendle') && !pendleCalls.prepared);
   const disabled = calls.length === 0 || preparing || !flow.prepared;
 
   // Memoized so the useModalEntryBody sync effect has stable deps — an inline
@@ -143,7 +147,8 @@ export function ClaimRewardsPanel({ sessionId, scope }: { sessionId: string; sco
 
   // Attribution follows the scope (APP-444 B4/B8): a reward-contract claim reports
   // under the legacy rewards widget, the ecosystem "Claim all" as its claim_all
-  // variant, and the Merkl scopes under the vaults widget (module 'morpho'). The
+  // variant, the Merkl scopes under the vaults widget (module 'morpho') and the
+  // Pendle scopes under the fixed widget (module 'pendle'). The
   // stake scope claims through StakeClaimModal (its own confirm-time push) and
   // 'all' has no launcher — neither attributes from here.
   const rewardContracts = useAvailableTokenRewardContracts(chainId);
@@ -188,6 +193,15 @@ export function ClaimRewardsPanel({ sessionId, scope }: { sessionId: string; sco
           flow: 'claim',
           action: 'claim',
           data: { module: 'morpho', claimedRewards }
+        };
+      case 'pendle':
+      case 'pendle-token':
+      case 'pendle-market':
+        return {
+          widgetName: 'fixed',
+          flow: 'claim',
+          action: 'claim',
+          data: { module: 'pendle', claimedRewards }
         };
       default:
         return undefined;
@@ -235,9 +249,17 @@ export function ClaimRewardsPanel({ sessionId, scope }: { sessionId: string; sco
     return [
       ...rowsFor('merkl', merklCalls.calls.length, t`Claim`),
       ...rowsFor('sky-rewards', skyCalls.calls.length, t`Claim`),
-      ...rowsFor('stake', stakeCalls.calls.length, effectiveRestake ? t`Restake` : t`Claim`)
+      ...rowsFor('stake', stakeCalls.calls.length, effectiveRestake ? t`Restake` : t`Claim`),
+      ...rowsFor('pendle', pendleCalls.calls.length, t`Claim`)
     ];
-  }, [allRewards, merklCalls.calls.length, skyCalls.calls.length, stakeCalls.calls.length, effectiveRestake]);
+  }, [
+    allRewards,
+    merklCalls.calls.length,
+    skyCalls.calls.length,
+    stakeCalls.calls.length,
+    pendleCalls.calls.length,
+    effectiveRestake
+  ]);
 
   const renderInSlot = useModalEntryBody({
     sessionId,
@@ -258,7 +280,7 @@ export function ClaimRewardsPanel({ sessionId, scope }: { sessionId: string; sco
     analytics
   });
 
-  // All three engines are mainnet, so the network is the connected chain.
+  // All four engines are mainnet, so the network is the connected chain.
   const networkName = useNetworkName(chainId, NO_VALUE);
 
   // [Network fee | Network] (Figma 1036:190091). Fee is stubbed like the other modules.

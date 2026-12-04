@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   merkl: [] as ClaimableReward[],
   sky: [] as ClaimableReward[],
   stake: [] as ClaimableReward[],
+  pendle: [] as ClaimableReward[],
   flowCalls: [] as unknown[],
   flowPrepared: true,
   entry: undefined as { confirmDisabled: boolean } | undefined,
@@ -60,6 +61,17 @@ vi.mock('../adapters/stakeAdapter', () => ({
         prepared: true
       };
     }
+  }
+}));
+vi.mock('../adapters/pendleAdapter', () => ({
+  pendleAdapter: {
+    source: 'pendle',
+    useClaimable: () => ({ rewards: h.pendle, isLoading: false }),
+    // Like Merkl, one distributor call covers every token.
+    useClaimCalls: (selected: ClaimableReward[]) => ({
+      calls: selected.some(r => r.source === 'pendle') ? [{ to: 'pendle' }] : [],
+      prepared: true
+    })
   }
 }));
 
@@ -165,6 +177,7 @@ describe('ClaimRewardsPanel', () => {
     h.merkl = [];
     h.sky = [];
     h.stake = [];
+    h.pendle = [];
     h.flowCalls = [];
     h.flowPrepared = true;
     h.entry = undefined;
@@ -335,6 +348,7 @@ describe('ClaimRewardsPanel — analytics attribution by scope (APP-444 B4/B8)',
     h.merkl = [];
     h.sky = [];
     h.stake = [];
+    h.pendle = [];
     h.flowCalls = [];
     h.flowPrepared = true;
     h.entry = undefined;
@@ -394,6 +408,28 @@ describe('ClaimRewardsPanel — analytics attribution by scope (APP-444 B4/B8)',
       data: {
         module: 'morpho',
         claimedRewards: [{ tokenSymbol: 'MORPHO', amount: 10, tokenAddress: '0xmorpho' }]
+      }
+    });
+  });
+
+  it('claims the Pendle rewards in one call and reports them under the fixed widget (module pendle)', () => {
+    h.pendle = [reward('pendle', 'pendle:0xa', 'USDS'), reward('pendle', 'pendle:0xb', 'SKY')];
+    renderPanel({ kind: 'pendle' });
+
+    expect(screen.getAllByTestId('claim-reward-row')).toHaveLength(2);
+    expect(h.flowCalls).toEqual([{ to: 'pendle' }]);
+    expect(h.steps).toHaveLength(1);
+    expect(h.entry?.confirmDisabled).toBe(false);
+    expect(h.analytics).toEqual({
+      widgetName: 'fixed',
+      flow: 'claim',
+      action: 'claim',
+      data: {
+        module: 'pendle',
+        claimedRewards: [
+          { tokenSymbol: 'USDS', amount: 10, tokenAddress: '0xusds' },
+          { tokenSymbol: 'SKY', amount: 10, tokenAddress: '0xsky' }
+        ]
       }
     });
   });

@@ -31,7 +31,8 @@ const MERKL_SCOPE: ClaimScope = { kind: 'merkl' };
  * The first two each read through their claim adapter, so the rows and the
  * modal share one normalized reward model; a row's Claim opens the
  * single-reward scope and "Claim all" the source-wide one. The Pendle section
- * has no adapter and no modal: its rows link out. Every section self-hides
+ * does the same through its own adapter, and links out to Pendle when the
+ * claim cannot be prepared in the app. Every section self-hides
  * when it has nothing to claim.
  *
  * The two "Claim all"s cost different numbers of transactions, which is what
