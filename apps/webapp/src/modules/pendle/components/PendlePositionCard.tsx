@@ -4,14 +4,20 @@ import { formatUnits } from 'viem';
 import { TrendingUp } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
 import {
+  getPendleRateBreakdown,
   isMarketMatured,
   TOKENS,
   useNow,
+  usePendleClaimableRewards,
   usePendleMarketsApiData,
   usePendleUserPtBalances,
   useTokenBalance,
-  type PendleMarketConfig
+  type PendleClaimableReward,
+  type PendleMarketConfig,
+  type PendleRateBreakdown
 } from '@/hooks';
+import { ClaimOnPendleButton } from './ClaimOnPendleButton';
+import { FixedYieldRateBreakdown } from '@/components/product/FixedYieldRateBreakdown';
 import { familyMainnetId, formatDecimalPercentage, formatNumber } from '@/utils';
 import { Button } from '@/components/ui/button';
 import { HeaderBadge } from '@/components/ui/page-header';
@@ -53,11 +59,14 @@ import { FixedYieldTerm } from '@/modules/earn/components/FixedYieldTerm';
 function PendleSupplyCard({
   market,
   fixedApy,
+  rateBreakdown,
   remainingDays,
   onSupply
 }: {
   market: PendleMarketConfig;
   fixedApy?: number;
+  /** Set while a boost campaign runs: the Current Rate stat then shows the net rate (APP-717). */
+  rateBreakdown?: PendleRateBreakdown;
   remainingDays: number;
   onSupply: () => void;
 }) {
@@ -78,6 +87,10 @@ function PendleSupplyCard({
   });
 
   const rate = fixedApy !== undefined ? formatDecimalPercentage(fixedApy) : NO_VALUE;
+  // While a boost runs the headline and the Current Rate stat show the net
+  // rate (without "APY": it adds an APR to an APY). The blurb keeps the fixed
+  // part alone, since that is the rate held to maturity.
+  const currentRate = rateBreakdown ? formatDecimalPercentage(rateBreakdown.netRate) : rate;
   const idleBalance = formatIdleBalance(
     isConnected && balance ? parseFloat(formatUnits(balance.value, 18)) : undefined
   );
@@ -101,9 +114,15 @@ function PendleSupplyCard({
         </div>
       }
       title={
-        <Trans>
-          Supply {usdsLabel} / {usdcLabel} at {rate} APY
-        </Trans>
+        rateBreakdown ? (
+          <Trans>
+            Supply {usdsLabel} / {usdcLabel} at {currentRate}
+          </Trans>
+        ) : (
+          <Trans>
+            Supply {usdsLabel} / {usdcLabel} at {rate} APY
+          </Trans>
+        )
       }
       description={
         <>
@@ -113,16 +132,24 @@ function PendleSupplyCard({
       }
       stats={
         <SupplyCardStats
-          rate={rate}
+          rate={currentRate}
           rateFigure={
             <>
-              {rate}
-              <TokenIcon
-                token={{ symbol: `PT-${market.underlyingSymbol}` }}
-                width={16}
-                showChainIcon={false}
-                className="h-4 w-4 shrink-0"
-              />
+              {/* A boosted rate carries the stars mark and its breakdown in
+                  place of the PT mark, like the vault supply card. */}
+              {rateBreakdown ? (
+                <FixedYieldRateBreakdown breakdown={rateBreakdown} value={currentRate} align="start" />
+              ) : (
+                <>
+                  {rate}
+                  <TokenIcon
+                    token={{ symbol: `PT-${market.underlyingSymbol}` }}
+                    width={16}
+                    showChainIcon={false}
+                    className="h-4 w-4 shrink-0"
+                  />
+                </>
+              )}
               <PopoverRateInfo type="fixedYield" />
             </>
           }
@@ -216,6 +243,31 @@ function PendleMaturedNoPositionCard({
 }
 
 /**
+ * "Claimable rewards" stat for the boost a position has earned (APP-717), as
+ * on the Morpho vault card: the amount Pendle has paid out and the wallet has
+ * not claimed yet, or a dash while there is none.
+ */
+function ClaimableRewardsStat({ reward }: { reward?: PendleClaimableReward }) {
+  return (
+    <ProductStat label={<Trans>Claimable rewards</Trans>}>
+      {reward ? (
+        <span className="inline-flex items-center gap-1" data-testid="pendle-claimable-rewards">
+          {reward.formattedAmount}
+          <TokenIcon
+            token={{ symbol: reward.tokenSymbol }}
+            width={12}
+            showChainIcon={false}
+            className="h-3 w-3 shrink-0"
+          />
+        </span>
+      ) : (
+        <span className="text-fgSecondary">{NO_VALUE}</span>
+      )}
+    </ProductStat>
+  );
+}
+
+/**
  * Matured-position card for the detail page. Mirrors the live position card
  * below, so a holder sees the same figures either side of maturity: the PT
  * balance, Accrued to date / You'll claim, Claim date / Fixed rate (now
@@ -225,11 +277,14 @@ function PendleMaturedNoPositionCard({
 function PendleMaturedCard({
   market,
   ptBalance,
-  maturityLabel
+  maturityLabel,
+  reward
 }: {
   market: PendleMarketConfig;
   ptBalance: bigint;
   maturityLabel: string;
+  /** Boost rewards still unclaimed on Pendle, if any. */
+  reward?: PendleClaimableReward;
 }) {
   // Same source as the live card, so the figure carries across maturity.
   // Pendle keeps reporting expired positions; after the claim they move to
@@ -281,6 +336,11 @@ function PendleMaturedCard({
               <RateInfo type="fixedYield" />
             </ProductStat>
           </ProductStatPair>
+          {reward && (
+            <ProductStatPair grow>
+              <ClaimableRewardsStat reward={reward} />
+            </ProductStatPair>
+          )}
           <Text variant="small" className="text-fgSecondary">
             <Trans>Your position matured on {maturityLabel} and is ready to claim.</Trans>
           </Text>
@@ -299,6 +359,11 @@ function PendleMaturedCard({
               <Trans>Claim</Trans>
             </Button>
           </ProductActions>
+          {reward && (
+            <ProductActions>
+              <ClaimOnPendleButton className="flex-1" testId="pendle-position-claim" />
+            </ProductActions>
+          )}
           {switchBlocked && (
             <Text variant="small" className="text-fgSecondary" data-testid="pendle-redeem-network-hint">
               <Trans>
@@ -321,8 +386,15 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
   const { data: marketsApi } = usePendleMarketsApiData();
   const stats = marketsApi?.[market.marketAddress];
 
+  // Boost rewards Pendle has paid out for this position and the wallet has not
+  // claimed. Like the Morpho card, one token is shown.
+  const { data: claimableRewards } = usePendleClaimableRewards();
+  const reward = claimableRewards?.[market.marketAddress]?.[0];
+
   const expirySec = stats?.expirySec ?? market.expiry;
   const nowMs = useNow();
+  // Set only while a boost campaign runs on the market (APP-717).
+  const rateBreakdown = getPendleRateBreakdown(market, stats?.boost, stats?.impliedApy, nowMs);
   const remainingDays = remainingDaysToMaturity(expirySec, nowMs);
   const claimDateLabel = formatMaturity(expirySec);
 
@@ -350,7 +422,12 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
   // CTA the hook keeps disabled.
   if (isMarketMatured(market.expiry)) {
     return ptBalance > 0n ? (
-      <PendleMaturedCard market={market} ptBalance={ptBalance} maturityLabel={claimDateLabel} />
+      <PendleMaturedCard
+        market={market}
+        ptBalance={ptBalance}
+        maturityLabel={claimDateLabel}
+        reward={reward}
+      />
     ) : (
       <PendleMaturedNoPositionCard maturityLabel={claimDateLabel} isConnected={isConnected} />
     );
@@ -361,6 +438,7 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
       <PendleSupplyCard
         market={market}
         fixedApy={stats?.impliedApy}
+        rateBreakdown={rateBreakdown}
         remainingDays={remainingDays}
         onSupply={() => openSupply(market)}
       />
@@ -376,6 +454,34 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
   const claimSymbol = market.usdsEquivalence === 'pegged' ? 'USDS' : market.underlyingSymbol;
 
   const fixedRate = stats?.impliedApy !== undefined ? formatDecimalPercentage(stats.impliedApy) : NO_VALUE;
+  // The rewards row shows while a boost runs (a dash until the first weekly
+  // payout) and for as long as this position has anything left to claim. Not
+  // before the rewards read resolves, or after it fails: a dash there would
+  // read as "nothing to claim".
+  const showRewards = !!reward || (!!rateBreakdown && claimableRewards !== undefined);
+
+  const supplyButton = (
+    <Button
+      variant="primary"
+      size="l"
+      onClick={() => openSupply(market)}
+      disabled={!isConnected}
+      data-testid="pendle-position-supply"
+    >
+      <Trans>Supply</Trans>
+    </Button>
+  );
+  const withdrawButton = (
+    <Button
+      variant="secondary"
+      size="l"
+      onClick={() => openWithdraw(market)}
+      disabled={!isConnected}
+      data-testid="pendle-position-withdraw"
+    >
+      <Trans>Withdraw</Trans>
+    </Button>
+  );
 
   return (
     <ProductPositionCard
@@ -409,29 +515,30 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
               <RateInfo type="fixedYield" />
             </ProductStat>
           </ProductStatPair>
+          {showRewards && (
+            <ProductStatPair grow>
+              <ClaimableRewardsStat reward={reward} />
+            </ProductStatPair>
+          )}
         </>
       }
       actions={
-        <ProductActions>
-          <Button
-            variant="primary"
-            size="l"
-            onClick={() => openSupply(market)}
-            disabled={!isConnected}
-            data-testid="pendle-position-supply"
-          >
-            <Trans>Supply</Trans>
-          </Button>
-          <Button
-            variant="secondary"
-            size="l"
-            onClick={() => openWithdraw(market)}
-            disabled={!isConnected}
-            data-testid="pendle-position-withdraw"
-          >
-            <Trans>Withdraw</Trans>
-          </Button>
-        </ProductActions>
+        reward ? (
+          /* With rewards to claim, the Morpho card's layout: Supply full width
+             over a secondary pair. */
+          <div className="flex flex-col gap-2">
+            <ProductActions>{supplyButton}</ProductActions>
+            <ProductActions>
+              <ClaimOnPendleButton className="flex-1" testId="pendle-position-claim" />
+              {withdrawButton}
+            </ProductActions>
+          </div>
+        ) : (
+          <ProductActions>
+            {supplyButton}
+            {withdrawButton}
+          </ProductActions>
+        )
       }
     />
   );
