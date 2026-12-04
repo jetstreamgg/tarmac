@@ -28,10 +28,11 @@ const MERKL_SCOPE: ClaimScope = { kind: 'merkl' };
  * Staking rewards are deliberately absent: they're per-urn and belong to the
  * Stake page (the stake adapter yields nothing outside a `stake` scope anyway).
  *
- * Each section reads through its claim adapter, so the rows and the modal share
- * one normalized reward model; a row's Claim opens the single-reward scope and
- * "Claim all" the source-wide one. Both sections self-hide when they have
- * nothing to claim.
+ * The first two each read through their claim adapter, so the rows and the
+ * modal share one normalized reward model; a row's Claim opens the
+ * single-reward scope and "Claim all" the source-wide one. The Pendle section
+ * has no adapter and no modal: its rows link out. Every section self-hides
+ * when it has nothing to claim.
  *
  * The two "Claim all"s cost different numbers of transactions, which is what
  * decides whether each is offered while bundling is switched off: Merkl claims

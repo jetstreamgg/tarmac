@@ -77,6 +77,17 @@ describe('PortfolioPendleRewardsSection (APP-717)', () => {
     expect(section.getByText('12.50')).toBeTruthy();
   });
 
+  it('lists the largest reward first, whatever order the markets come in', () => {
+    h.rewards = {
+      '0xmarketa': [{ tokenSymbol: 'SKY', amount: 0.5, formattedAmount: '0.50' }],
+      '0xmarketb': [usds(1000)]
+    };
+    renderSection();
+
+    const rows = within(screen.getByTestId('portfolio-pendle-rewards')).getAllByTestId('reward-row');
+    expect(rows.map(row => within(row).getByText(/^(USDS|SKY)$/).textContent)).toEqual(['USDS', 'SKY']);
+  });
+
   it('leaves the dollar line off a token the section cannot price', () => {
     h.rewards = { '0xmarket': [{ tokenSymbol: 'SKY', amount: 40, formattedAmount: '40.00' }] };
     renderSection();

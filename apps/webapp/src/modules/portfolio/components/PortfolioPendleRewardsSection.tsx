@@ -33,13 +33,18 @@ export function PortfolioPendleRewardsSection() {
         totals.set(reward.tokenSymbol, (totals.get(reward.tokenSymbol) ?? 0) + reward.amount);
       }
     }
-    return Array.from(totals, ([tokenSymbol, amount]): RewardsClaimTableRow => ({
-      id: tokenSymbol,
-      tokenSymbol,
-      tokenName: rewardTokenName(tokenSymbol),
-      formattedAmount: formatNumber(amount, { maxDecimals: 2 }),
-      amountUsd: USD_PEGGED.has(tokenSymbol) ? amount : undefined
-    }));
+    return (
+      Array.from(totals)
+        // Largest first, whatever order the markets are listed in.
+        .sort(([symbolA, a], [symbolB, b]) => b - a || symbolA.localeCompare(symbolB))
+        .map(([tokenSymbol, amount]): RewardsClaimTableRow => ({
+          id: tokenSymbol,
+          tokenSymbol,
+          tokenName: rewardTokenName(tokenSymbol),
+          formattedAmount: formatNumber(amount, { maxDecimals: 2 }),
+          amountUsd: USD_PEGGED.has(tokenSymbol.toUpperCase()) ? amount : undefined
+        }))
+    );
   }, [rewardsByMarket]);
 
   return (

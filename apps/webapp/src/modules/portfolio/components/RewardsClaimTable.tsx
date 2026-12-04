@@ -64,9 +64,9 @@ function amountCell(reward: RewardsClaimTableRow, className?: string) {
 }
 
 /**
- * The claimable-rewards table shared by the Portfolio's Ecosystem and Merkl
- * reward sections (Figma Table / Idle 1036:190247): a row per reward token with
- * a Claim CTA.
+ * The claimable-rewards table shared by the Portfolio's reward sections (Figma
+ * Table / Idle 1036:190247): a row per reward token with a Claim CTA, or the
+ * section's own row action.
  *
  * `ctaVariant` follows the section's row count — with a "Claim all" in the
  * heading the row buttons step down to secondary; as the only action in a

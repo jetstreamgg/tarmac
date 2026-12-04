@@ -6,7 +6,7 @@ import type { ClaimableReward } from '@/modules/claim';
 import { RewardsClaimTable, type RewardsClaimTableRow } from './RewardsClaimTable';
 
 // Each rewards section carries its own top margin rather than leaning on a
-// wrapper: both self-hide when empty, and a wrapper would leave a stray gap
+// wrapper: each self-hides when empty, and a wrapper would leave a stray gap
 // behind a section that renders null. Same 48/80 section rhythm the rest of
 // the Portfolio page uses (APP-443 item 5).
 const SECTION = 'mt-12 flex flex-col gap-5 md:mt-20';
