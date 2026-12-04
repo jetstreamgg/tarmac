@@ -12,6 +12,16 @@ export type RateBreakdownRow = {
   value: string;
 };
 
+type RateBreakdownTooltipProps = {
+  netRate?: string;
+  rows?: RateBreakdownRow[];
+  /** Which edge of the trigger the tooltip lines up with: `end` suits a right-aligned value cell. */
+  align?: 'start' | 'end';
+  className?: string;
+  testId?: string;
+  children: ReactNode;
+};
+
 /**
  * The DS stars mark that tags an incentive-boosted rate (Icons/Custom/
  * stars-filled). 12px wherever the comps draw it — beside the supply card's
@@ -37,15 +47,7 @@ export function RateBreakdownTooltip({
   className,
   testId,
   children
-}: {
-  netRate?: string;
-  rows?: RateBreakdownRow[];
-  /** Which edge of the trigger the tooltip lines up with: `end` suits a right-aligned value cell. */
-  align?: 'start' | 'end';
-  className?: string;
-  testId?: string;
-  children: ReactNode;
-}) {
+}: RateBreakdownTooltipProps) {
   if (!rows || netRate === undefined) {
     return <span className={cn('inline-flex items-center gap-1.5', className)}>{children}</span>;
   }
