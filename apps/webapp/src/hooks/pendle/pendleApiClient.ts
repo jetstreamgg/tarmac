@@ -87,17 +87,19 @@ export async function fetchPendleMarketsByIds(
 }
 
 /**
- * GET /v1/portal-campaigns?chainId=<id>
+ * GET /v1/portal-campaigns?chainId=<id>&marketAddress=<market>
  *
- * Partner incentive campaigns that are funded and distributing, for every
- * market on the chain (1 compute unit). The source of the PT buyer boost
- * (APP-717); callers narrow to PENDLE_MARKETS and the `PT_BUYERS` type. A
- * campaign awaiting funds is not listed, so a boost appears here a little
- * after Pendle's own app starts showing it.
+ * Partner incentive campaigns on one market that are funded and distributing
+ * (1 compute unit). The source of the PT buyer boost (APP-717); callers narrow
+ * to the `PT_BUYERS` type. A campaign awaiting funds is not listed, so a boost
+ * appears here a little after Pendle's own app starts showing it.
  */
-export async function fetchPendlePortalCampaigns(chainId: number): Promise<PendlePortalCampaignRaw[]> {
+export async function fetchPendlePortalCampaigns(
+  chainId: number,
+  marketAddress: string
+): Promise<PendlePortalCampaignRaw[]> {
   const apiChainId = resolveApiChainId(chainId);
-  const url = `${PENDLE_API_BASE_URL}/v1/portal-campaigns?chainId=${apiChainId}`;
+  const url = `${PENDLE_API_BASE_URL}/v1/portal-campaigns?chainId=${apiChainId}&marketAddress=${marketAddress.toLowerCase()}`;
 
   const response = await fetch(url);
   if (!response.ok) {
