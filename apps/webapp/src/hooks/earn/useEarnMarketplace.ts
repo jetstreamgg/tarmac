@@ -364,7 +364,7 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
             // While a boost campaign runs the row's rate is the net rate, with
             // the split alongside for the breakdown tooltip (APP-717).
             const market = product.address ? getPendleMarketByAddress(product.address) : undefined;
-            const rateBreakdown = market && getPendleRateBreakdown(market, stats?.impliedApy);
+            const rateBreakdown = market && getPendleRateBreakdown(market, stats?.boost, stats?.impliedApy);
             return {
               ...product,
               rate: toRate(rateBreakdown?.netRate ?? stats?.impliedApy),

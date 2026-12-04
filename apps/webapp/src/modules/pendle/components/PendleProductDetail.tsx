@@ -63,7 +63,7 @@ export function PendleProductDetail({ market }: PendleProductDetailProps) {
   // Set only while a boost campaign runs: the row then reads "Rate" and shows
   // the net figure with its breakdown (APP-717). Otherwise it is the plain
   // Fixed APY row.
-  const breakdown = getPendleRateBreakdown(market, stats?.impliedApy, nowMs);
+  const breakdown = getPendleRateBreakdown(market, stats?.boost, stats?.impliedApy, nowMs);
 
   const allDetails: ProductDetailRow[] = [
     {

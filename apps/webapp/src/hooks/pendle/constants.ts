@@ -412,17 +412,7 @@ export const PENDLE_MARKETS: PendleMarketConfig[] = [
       '0xa3931d71877C0E7a3148CB7Eb4463524FEc27fbD'
     ],
     expiry: 1811376000, // Thu May 27 2027 00:00:00 UTC
-    usdsEquivalence: 'pegged',
-    // Pendle's "Campaign Boost for PT": +1.50% fixed APR in USDS, weekly epoch
-    // Thu 3 Dec - Wed 9 Dec 2026 (copied from the Pendle app on 2026-12-03).
-    // Extend `endsAt` if Pendle renews the campaign; past it the boost is
-    // dropped from the UI without a release.
-    boost: {
-      apr: 0.015,
-      rewardSymbol: 'USDS',
-      startsAt: 1796256000, // Thu Dec 03 2026 00:00:00 UTC
-      endsAt: 1796860800 // Thu Dec 10 2026 00:00:00 UTC
-    }
+    usdsEquivalence: 'pegged'
   },
   {
     // PT-sUSDS-26NOV2026 — the previous market, kept so holders can claim.

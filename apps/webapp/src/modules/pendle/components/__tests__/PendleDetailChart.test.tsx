@@ -27,12 +27,10 @@ const NOW_SEC = MARKET.expiry - 30 * DAY;
 
 // A week-long boost campaign; the boosted cases move the clock inside it.
 const BOOST_START = MARKET.expiry - 20 * DAY;
-const BOOSTED_MARKET: PendleMarketConfig = {
-  ...MARKET,
-  boost: { apr: 0.015, rewardSymbol: 'USDS', startsAt: BOOST_START, endsAt: BOOST_START + 7 * DAY }
-};
+const BOOST = { apr: 0.015, rewardSymbol: 'USDS', startsAt: BOOST_START, endsAt: BOOST_START + 7 * DAY };
 
 const hoisted = vi.hoisted(() => ({
+  boost: undefined as Record<string, unknown> | undefined,
   chartProps: undefined as Record<string, unknown> | undefined,
   chartPoints: undefined as Array<Record<string, number | undefined>> | undefined
 }));
@@ -42,7 +40,9 @@ vi.mock('@/hooks', async importOriginal => {
   return {
     ...actual,
     usePendleMarketsApiData: () => ({
-      data: { [MARKET.marketAddress]: { impliedApy: 0.0486, liquidity: 1_650_000_000 } },
+      data: {
+        [MARKET.marketAddress]: { impliedApy: 0.0486, liquidity: 1_650_000_000, boost: hoisted.boost }
+      },
       isLoading: false,
       error: undefined,
       mutate: () => undefined,
@@ -170,10 +170,14 @@ describe('PendleDetailChart', () => {
   describe('while a boost campaign runs (APP-717)', () => {
     beforeEach(() => {
       vi.setSystemTime((BOOST_START + DAY) * 1000);
+      hoisted.boost = BOOST;
+    });
+    afterEach(() => {
+      hoisted.boost = undefined;
     });
 
     it('headlines the net rate with the breakdown mark', () => {
-      renderChart(BOOSTED_MARKET);
+      renderChart(MARKET);
 
       // 4.86% fixed + 1.50% boost.
       expect(hoisted.chartProps?.displayValue).toBeCloseTo(6.36);
@@ -181,7 +185,7 @@ describe('PendleDetailChart', () => {
     });
 
     it('labels the headline Rate and the plotted series Fixed rate', () => {
-      renderChart(BOOSTED_MARKET);
+      renderChart(MARKET);
 
       expect(textOf(hoisted.chartProps?.label)).toBe('Rate');
       expect(textOf(hoisted.chartProps?.tooltipLabel)).toBe('Fixed rate');
@@ -189,7 +193,7 @@ describe('PendleDetailChart', () => {
 
     it('still plots the fixed rate alone', () => {
       hoisted.chartPoints = [{ timestampSec: BOOST_START, impliedApy: 0.045 }];
-      renderChart(BOOSTED_MARKET);
+      renderChart(MARKET);
 
       const data = hoisted.chartProps?.data as Array<{ value: number }>;
       expect(data.map(point => point.value)).toEqual([4.5]);
@@ -197,7 +201,7 @@ describe('PendleDetailChart', () => {
 
     it('drops back to the Fixed APY headline once the campaign ends', () => {
       vi.setSystemTime((BOOST_START + 7 * DAY) * 1000);
-      renderChart(BOOSTED_MARKET);
+      renderChart(MARKET);
 
       expect(textOf(hoisted.chartProps?.label)).toBe('Fixed APY');
       expect(textOf(hoisted.chartProps?.tooltipLabel)).toBe('Rate');

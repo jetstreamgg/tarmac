@@ -63,28 +63,23 @@ export type PendleMarketConfig = {
    *   - undefined → no USDS conversion; display in underlying token symbol
    */
   usdsEquivalence?: 'pegged' | 'sUSDS';
-  /**
-   * A time-boxed incentive paid on top of the fixed rate (a Pendle PT buyer
-   * campaign). Read through `getPendleRateBreakdown`, which only reports it
-   * inside its window, so the UI drops back to the bare fixed rate by itself
-   * once the campaign ends.
-   */
-  boost?: PendleBoostConfig;
 };
 
 /**
- * A hardcoded incentive campaign on a market. Pendle only serves the figures
- * from its UI-only API (`/bff/v1/buyer-incentive`), so they are copied from
- * the Pendle app until its public API lists the campaign (APP-717).
+ * An incentive campaign paying PT buyers on top of a market's fixed rate
+ * (Pendle's "Campaign Boost for PT", APP-717), from Pendle's public
+ * `/v1/portal-campaigns`. Read through `getPendleRateBreakdown`, which only
+ * reports it inside its window, so the UI drops back to the bare fixed rate
+ * once the campaign ends or stops being listed.
  */
 export type PendleBoostConfig = {
-  /** Boost APR as a decimal (0.015 = 1.50%), fixed for the campaign. */
+  /** Boost APR as a decimal (0.015 = 1.50%), as last priced by Pendle. */
   apr: number;
   /** Symbol of the token the boost is paid in (e.g. "USDS"). */
   rewardSymbol: string;
-  /** Campaign start as a UNIX timestamp in seconds (inclusive). */
+  /** Start of the campaign's reward window, as a UNIX timestamp in seconds (inclusive). */
   startsAt: number;
-  /** Campaign end as a UNIX timestamp in seconds (exclusive). */
+  /** End of the campaign's reward window, as a UNIX timestamp in seconds (exclusive). */
   endsAt: number;
 };
 
@@ -225,6 +220,8 @@ export type PendleMarketStats = {
   expirySec?: number;
   /** Market deployment timestamp in seconds (start of the maturity window) */
   startTimestampSec?: number;
+  /** A PT buyer campaign Pendle lists for the market, if any (see `getPendleRateBreakdown`). */
+  boost?: PendleBoostConfig;
 };
 
 /**
@@ -340,6 +337,25 @@ export type PendleMarketSummaryRaw = {
   timestamp?: string;
   categoryIds?: string[];
   isVolatile?: boolean;
+};
+
+/**
+ * One entry of /v1/portal-campaigns: a partner campaign that is funded and
+ * distributing. Only the fields we read are typed.
+ */
+export type PendlePortalCampaignRaw = {
+  chainId: number;
+  marketAddress: string;
+  /** Which holders the campaign pays, e.g. "PT_BUYERS", "YT_HOLDERS", "LP_HOLDERS". */
+  receiverType: string;
+  /** Reward tokens and their budgets. */
+  tokens?: Array<{ chainId: number; address: string; amount?: number }>;
+  /** Start of the reward window (ISO timestamp). */
+  epochStart: string;
+  /** End of the reward window (ISO timestamp). */
+  epochEnd: string;
+  /** Last computed APR as a decimal; absent or null until the campaign is priced. */
+  apr?: number | null;
 };
 
 export type PendleMarketsAllResponseRaw = {

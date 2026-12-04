@@ -32,7 +32,8 @@ const h = vi.hoisted(() => ({
   // The API's expiry stat — display-only (dates, progress). The matured
   // branch keys on the registry's market.expiry, so these specs reach it by
   // rendering a market config with a past expiry instead.
-  expirySec: undefined as number | undefined
+  expirySec: undefined as number | undefined,
+  boost: undefined as Record<string, unknown> | undefined
 }));
 
 const openSupply = vi.fn();
@@ -69,7 +70,7 @@ vi.mock('@/hooks', async importOriginal => {
       dataSources: []
     }),
     usePendleMarketsApiData: () => ({
-      data: { [MARKET.marketAddress]: { impliedApy: 0.0486, expirySec: h.expirySec } },
+      data: { [MARKET.marketAddress]: { impliedApy: 0.0486, expirySec: h.expirySec, boost: h.boost } },
       isLoading: false,
       error: undefined,
       mutate: () => undefined,
@@ -158,6 +159,7 @@ describe('PendlePositionCard', () => {
     h.ptBalance = 0n;
     h.walletBalance = 0n;
     h.expirySec = undefined;
+    h.boost = undefined;
   });
 
   it('shows the supply CTA card with the current rate when the user has no position', () => {
@@ -168,6 +170,22 @@ describe('PendlePositionCard', () => {
     expect(card.textContent).toContain('4.86%');
     expect(card.textContent).toContain('30,000');
     expect(screen.queryByTestId('pendle-position-card')).toBeNull();
+  });
+
+  it('headlines the net rate and keeps the blurb on the fixed rate while a boost runs (APP-717)', () => {
+    h.boost = {
+      apr: 0.015,
+      rewardSymbol: 'USDS',
+      startsAt: BEFORE_EXPIRY_MS / 1000 - 86_400,
+      endsAt: BEFORE_EXPIRY_MS / 1000 + 86_400
+    };
+    renderCard();
+
+    const text = screen.getByTestId('pendle-supply-card').textContent ?? '';
+    // 4.86% fixed + 1.50% boost, with no "APY" on the sum.
+    expect(text).toMatch(/at 6\.36%(?! APY)/);
+    expect(text).toContain('4.86% APY');
+    expect(screen.getByTestId('fixed-yield-rate-breakdown').textContent).toBe('6.36%');
   });
 
   it.each(Object.entries(forkChainId))(

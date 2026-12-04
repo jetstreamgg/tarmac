@@ -84,8 +84,9 @@ function PendleSupplyCard({
   });
 
   const rate = fixedApy !== undefined ? formatDecimalPercentage(fixedApy) : NO_VALUE;
-  // The headline and blurb promise a rate fixed to maturity, so they keep the
-  // fixed part alone; only the Current Rate stat adds the boost.
+  // While a boost runs the headline and the Current Rate stat show the net
+  // rate (without "APY": it adds an APR to an APY). The blurb keeps the fixed
+  // part alone, since that is the rate held to maturity.
   const currentRate = rateBreakdown ? formatDecimalPercentage(rateBreakdown.netRate) : rate;
   const idleBalance = formatIdleBalance(
     isConnected && balance ? parseFloat(formatUnits(balance.value, 18)) : undefined
@@ -110,9 +111,15 @@ function PendleSupplyCard({
         </div>
       }
       title={
-        <Trans>
-          Supply {usdsLabel} / {usdcLabel} at {rate} APY
-        </Trans>
+        rateBreakdown ? (
+          <Trans>
+            Supply {usdsLabel} / {usdcLabel} at {currentRate}
+          </Trans>
+        ) : (
+          <Trans>
+            Supply {usdsLabel} / {usdcLabel} at {rate} APY
+          </Trans>
+        )
       }
       description={
         <>
@@ -378,7 +385,7 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
       <PendleSupplyCard
         market={market}
         fixedApy={stats?.impliedApy}
-        rateBreakdown={getPendleRateBreakdown(market, stats?.impliedApy, nowMs)}
+        rateBreakdown={getPendleRateBreakdown(market, stats?.boost, stats?.impliedApy, nowMs)}
         remainingDays={remainingDays}
         onSupply={() => openSupply(market)}
       />

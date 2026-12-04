@@ -390,7 +390,7 @@ export function PendleModalForm({
   // While a boost campaign runs, the supply grids add the boost and the net
   // rate under the fixed one (APP-717), on the same rate the row above shows.
   const rateBreakdown = isSupply
-    ? getPendleRateBreakdown(market, quote ? quote.effectiveApy : impliedApy, nowMs)
+    ? getPendleRateBreakdown(market, stats?.boost, quote ? quote.effectiveApy : impliedApy, nowMs)
     : undefined;
   // Memoized on the figures: the review grid below is memoized on this value.
   const boostApr = rateBreakdown?.boostApr;

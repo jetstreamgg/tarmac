@@ -11,7 +11,8 @@ import type {
   PendlePnlGainedPositionRaw,
   PendlePnlGainedPositionsResponseRaw,
   PendlePnlTransactionRaw,
-  PendlePnlTransactionsResponseRaw
+  PendlePnlTransactionsResponseRaw,
+  PendlePortalCampaignRaw
 } from './pendle';
 
 /**
@@ -83,6 +84,27 @@ export async function fetchPendleMarketsByIds(
   }
   const json = (await response.json()) as PendleMarketsAllResponseRaw;
   return json.results || [];
+}
+
+/**
+ * GET /v1/portal-campaigns?chainId=<id>
+ *
+ * Partner incentive campaigns that are funded and distributing, for every
+ * market on the chain (1 compute unit). The source of the PT buyer boost
+ * (APP-717); callers narrow to PENDLE_MARKETS and the `PT_BUYERS` type. A
+ * campaign awaiting funds is not listed, so a boost appears here a little
+ * after Pendle's own app starts showing it.
+ */
+export async function fetchPendlePortalCampaigns(chainId: number): Promise<PendlePortalCampaignRaw[]> {
+  const apiChainId = resolveApiChainId(chainId);
+  const url = `${PENDLE_API_BASE_URL}/v1/portal-campaigns?chainId=${apiChainId}`;
+
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Pendle /portal-campaigns ${response.status}`);
+  }
+  const json = (await response.json()) as PendlePortalCampaignRaw[];
+  return Array.isArray(json) ? json : [];
 }
 
 /**

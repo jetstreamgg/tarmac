@@ -63,7 +63,7 @@ export function PendleDetailChart({ market }: { market: PendleMarketConfig }) {
   // under a plain "Rate" label, with the stars mark and breakdown tooltip
   // (APP-717). The series below it is still the fixed rate alone — Pendle
   // serves no boost history — so its hover label says so.
-  const breakdown = getPendleRateBreakdown(market, stats?.impliedApy, nowMs);
+  const breakdown = getPendleRateBreakdown(market, stats?.boost, stats?.impliedApy, nowMs);
 
   // Headline reads the canonical current figure (matching the Details grid),
   // not the last historic bucket.

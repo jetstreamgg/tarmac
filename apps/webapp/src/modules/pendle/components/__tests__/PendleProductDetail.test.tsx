@@ -2,7 +2,7 @@ import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
 import { render, screen, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PendleMarketConfig } from '@/hooks/pendle/pendle';
+import type { PendleBoostConfig, PendleMarketConfig } from '@/hooks/pendle/pendle';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 i18n.load('en', {});
@@ -27,7 +27,14 @@ const h = vi.hoisted(() => ({
   stats: undefined as
     | Record<
         string,
-        { impliedApy: number; underlyingApy?: number; tvl?: number; liquidity?: number; expirySec?: number }
+        {
+          impliedApy: number;
+          underlyingApy?: number;
+          tvl?: number;
+          liquidity?: number;
+          expirySec?: number;
+          boost?: PendleBoostConfig;
+        }
       >
     | undefined
 }));
@@ -135,19 +142,16 @@ describe('PendleProductDetail', () => {
 
   describe('while a boost campaign runs (APP-717)', () => {
     const DAY_MS = 86_400_000;
-    const boosted: PendleMarketConfig = {
-      ...MARKET,
-      boost: {
-        apr: 0.015,
-        rewardSymbol: 'USDS',
-        startsAt: (BEFORE_EXPIRY_MS - DAY_MS) / 1000,
-        endsAt: (BEFORE_EXPIRY_MS + DAY_MS) / 1000
-      }
+    const boost = {
+      apr: 0.015,
+      rewardSymbol: 'USDS',
+      startsAt: (BEFORE_EXPIRY_MS - DAY_MS) / 1000,
+      endsAt: (BEFORE_EXPIRY_MS + DAY_MS) / 1000
     };
 
     it('shows the net rate under a Rate label, with the breakdown trigger', () => {
-      h.stats = { [MARKET.marketAddress]: { impliedApy: 0.0486 } };
-      renderDetail(boosted);
+      h.stats = { [MARKET.marketAddress]: { impliedApy: 0.0486, boost } };
+      renderDetail();
 
       const details = screen.getByTestId('product-detail-details');
       expect(details.textContent).toContain('Rate6.36%'); // 4.86% fixed + 1.50% boost
@@ -157,8 +161,8 @@ describe('PendleProductDetail', () => {
 
     it('drops back to the Fixed APY row once the campaign ends', () => {
       vi.setSystemTime(BEFORE_EXPIRY_MS + DAY_MS);
-      h.stats = { [MARKET.marketAddress]: { impliedApy: 0.0486 } };
-      renderDetail(boosted);
+      h.stats = { [MARKET.marketAddress]: { impliedApy: 0.0486, boost } };
+      renderDetail();
 
       const details = screen.getByTestId('product-detail-details');
       expect(details.textContent).toContain('Fixed APY4.86%');
