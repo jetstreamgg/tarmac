@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { cn } from '@/lib/cn';
 import { BP, useBreakpointIndex } from '@/hooks';
@@ -10,11 +11,23 @@ import { TokenIcon } from '@/modules/ui/components/TokenIcon';
 import type { ClaimableReward } from '@/modules/claim';
 
 /**
+ * What the table draws of a reward. Every claim engine's `ClaimableReward`
+ * fits; a reward claimed outside the app (Pendle's boost) needs no more.
+ */
+export type RewardsClaimTableRow = Pick<
+  ClaimableReward,
+  'id' | 'tokenSymbol' | 'tokenName' | 'formattedAmount'
+> & {
+  /** Omitted when the app has no price for the token: the USD line is then left out. */
+  amountUsd?: number;
+};
+
+/**
  * Token cell (Figma 1036:190238): the 28px logo in its 36px ring, the symbol,
  * and the token's full name underneath — the same Token Idle cell the idle
  * stablecoins table uses, since the comp reuses that Table / Idle component.
  */
-function tokenCell(reward: ClaimableReward) {
+function tokenCell(reward: RewardsClaimTableRow) {
   return (
     <CellTokenIdle
       icon={
@@ -32,7 +45,7 @@ function tokenCell(reward: ClaimableReward) {
 }
 
 /** Available-to-claim cell: 12px logo + amount over the USD value, right-aligned in the table (Figma 1036:190247). */
-function amountCell(reward: ClaimableReward, className?: string) {
+function amountCell(reward: RewardsClaimTableRow, className?: string) {
   return (
     <CellAmount
       className={className}
@@ -45,7 +58,7 @@ function amountCell(reward: ClaimableReward, className?: string) {
         />
       }
       amount={reward.formattedAmount}
-      usd={formatUsd(reward.amountUsd)}
+      usd={reward.amountUsd !== undefined ? formatUsd(reward.amountUsd) : undefined}
     />
   );
 }
@@ -60,33 +73,40 @@ function amountCell(reward: ClaimableReward, className?: string) {
  * one-row section the row button is the primary. Below the md tier each row
  * becomes a TransactionCard, matching the idle table (no reward-specific mobile
  * comp exists).
+ *
+ * `renderCta` replaces the Claim button for rewards that are not claimed in
+ * the app, such as a link out.
  */
-export function RewardsClaimTable({
+export function RewardsClaimTable<T extends RewardsClaimTableRow = ClaimableReward>({
   rewards,
   ctaVariant,
   onClaim,
+  renderCta,
   testId
 }: {
-  rewards: ClaimableReward[];
+  rewards: T[];
   ctaVariant: 'primary' | 'secondary';
   /** Omitted when no claim target is available; the row CTA then hides. */
-  onClaim?: (reward: ClaimableReward) => void;
+  onClaim?: (reward: T) => void;
+  renderCta?: (reward: T, variant: 'primary' | 'secondary') => ReactNode;
   testId: string;
 }) {
   const { bpi } = useBreakpointIndex();
 
-  const claimButton = (reward: ClaimableReward) =>
-    onClaim && (
-      <Button
-        variant={ctaVariant}
-        size="m"
-        className="w-full"
-        onClick={() => onClaim?.(reward)}
-        data-testid="reward-claim-button"
-      >
-        <Trans>Claim</Trans>
-      </Button>
-    );
+  const claimButton = (reward: T) =>
+    renderCta
+      ? renderCta(reward, ctaVariant)
+      : onClaim && (
+          <Button
+            variant={ctaVariant}
+            size="m"
+            className="w-full"
+            onClick={() => onClaim?.(reward)}
+            data-testid="reward-claim-button"
+          >
+            <Trans>Claim</Trans>
+          </Button>
+        );
 
   if (bpi < BP.md) {
     return (

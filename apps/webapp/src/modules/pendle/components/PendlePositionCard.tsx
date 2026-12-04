@@ -6,7 +6,6 @@ import { Trans } from '@lingui/react/macro';
 import {
   getPendleRateBreakdown,
   isMarketMatured,
-  PENDLE_DASHBOARD_URL,
   TOKENS,
   useNow,
   usePendleClaimableRewards,
@@ -17,7 +16,7 @@ import {
   type PendleMarketConfig,
   type PendleRateBreakdown
 } from '@/hooks';
-import { LinkExternal } from '@/modules/icons';
+import { ClaimOnPendleButton } from './ClaimOnPendleButton';
 import { FixedYieldRateBreakdown } from '@/components/product/FixedYieldRateBreakdown';
 import { familyMainnetId, formatDecimalPercentage, formatNumber } from '@/utils';
 import { Button } from '@/components/ui/button';
@@ -269,28 +268,6 @@ function ClaimableRewardsStat({ reward }: { reward?: PendleClaimableReward }) {
 }
 
 /**
- * Where the Morpho card has "Claim rewards". Boost rewards are claimed on
- * Pendle's dashboard for now, so this is a link out, not a transaction.
- */
-function ClaimOnPendleButton() {
-  return (
-    <Button asChild variant="secondary" size="l" className="flex-1">
-      <a href={PENDLE_DASHBOARD_URL} target="_blank" rel="noreferrer" data-testid="pendle-position-claim">
-        <span>
-          <Trans>Claim on Pendle</Trans>
-        </span>
-        {/* Wrapped so the button recipe's edge-icon inset (svg:last-child -mr-2)
-            doesn't apply: next to the text-only Withdraw, the label has to sit
-            centred. A small, quiet glyph marks it as a link out. */}
-        <span className="text-fgSecondary flex shrink-0">
-          <LinkExternal boxSize={12} />
-        </span>
-      </a>
-    </Button>
-  );
-}
-
-/**
  * Matured-position card for the detail page. Mirrors the live position card
  * below, so a holder sees the same figures either side of maturity: the PT
  * balance, Accrued to date / You'll claim, Claim date / Fixed rate (now
@@ -384,7 +361,7 @@ function PendleMaturedCard({
           </ProductActions>
           {reward && (
             <ProductActions>
-              <ClaimOnPendleButton />
+              <ClaimOnPendleButton className="flex-1" testId="pendle-position-claim" />
             </ProductActions>
           )}
           {switchBlocked && (
@@ -552,7 +529,7 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
           <div className="flex flex-col gap-2">
             <ProductActions>{supplyButton}</ProductActions>
             <ProductActions>
-              <ClaimOnPendleButton />
+              <ClaimOnPendleButton className="flex-1" testId="pendle-position-claim" />
               {withdrawButton}
             </ProductActions>
           </div>

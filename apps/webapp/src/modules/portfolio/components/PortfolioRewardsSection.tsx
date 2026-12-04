@@ -3,7 +3,7 @@ import { Trans } from '@lingui/react/macro';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ClaimableReward } from '@/modules/claim';
-import { RewardsClaimTable } from './RewardsClaimTable';
+import { RewardsClaimTable, type RewardsClaimTableRow } from './RewardsClaimTable';
 
 // Each rewards section carries its own top margin rather than leaning on a
 // wrapper: both self-hide when empty, and a wrapper would leave a stray gap
@@ -29,23 +29,29 @@ const SECTION = 'mt-12 flex flex-col gap-5 md:mt-20';
  * skeleton of the same shape — heading row with a button-sized pill plus one
  * table-height bar — so the section doesn't jump. A settled section with no
  * rewards renders nothing.
+ *
+ * A section whose rewards are claimed outside the app passes `renderCta` for
+ * the row action and leaves the claim handlers out; it has no "Claim all".
  */
-export function PortfolioRewardsSection({
+export function PortfolioRewardsSection<T extends RewardsClaimTableRow = ClaimableReward>({
   title,
   rewards,
   isLoading,
   onClaim,
   onClaimAll,
-  canClaimAll = true,
+  canClaimAll = !!onClaimAll,
+  renderCta,
   testId
 }: {
   title: ReactNode;
-  rewards: ClaimableReward[];
+  rewards: T[];
   isLoading: boolean;
-  onClaim: (reward: ClaimableReward) => void;
-  onClaimAll: () => void;
+  onClaim?: (reward: T) => void;
+  onClaimAll?: () => void;
   /** False where claiming the whole section isn't a single transaction. */
   canClaimAll?: boolean;
+  /** Row action in place of the Claim button, given the variant the row count calls for. */
+  renderCta?: (reward: T, variant: 'primary' | 'secondary') => ReactNode;
   testId: string;
 }) {
   if (isLoading && rewards.length === 0) {
@@ -91,6 +97,7 @@ export function PortfolioRewardsSection({
         rewards={rewards}
         ctaVariant={multiple ? 'secondary' : 'primary'}
         onClaim={onClaim}
+        renderCta={renderCta}
         testId={`${testId}-table`}
       />
     </section>
