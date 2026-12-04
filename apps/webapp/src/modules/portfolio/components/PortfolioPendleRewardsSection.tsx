@@ -1,14 +1,11 @@
 import { useMemo } from 'react';
 import { Trans } from '@lingui/react/macro';
-import { usePendleClaimableRewards } from '@/hooks';
+import { usePendleClaimableRewards, usePrices } from '@/hooks';
 import { formatNumber } from '@/utils';
 import { rewardTokenName } from '@/modules/claim/tokenNames';
 import { ClaimOnPendleButton } from '@/modules/pendle/components/ClaimOnPendleButton';
 import { PortfolioRewardsSection } from './PortfolioRewardsSection';
 import type { RewardsClaimTableRow } from './RewardsClaimTable';
-
-/** Reward tokens worth one dollar each, the only ones the section can price. */
-const USD_PEGGED = new Set(['USDS', 'DAI', 'USDC', 'USDT']);
 
 /**
  * The Portfolio's "Pendle Rewards" section (APP-717): the boost rewards Pendle
@@ -25,6 +22,9 @@ const USD_PEGGED = new Set(['USDS', 'DAI', 'USDC', 'USDT']);
  */
 export function PortfolioPendleRewardsSection() {
   const { data: rewardsByMarket } = usePendleClaimableRewards();
+  // The app's price feed, as the other reward sections use. A token it does
+  // not cover shows its amount without a dollar line.
+  const { data: prices } = usePrices();
 
   const rewards = useMemo(() => {
     const totals = new Map<string, number>();
@@ -37,15 +37,18 @@ export function PortfolioPendleRewardsSection() {
       Array.from(totals)
         // Largest first, whatever order the markets are listed in.
         .sort(([symbolA, a], [symbolB, b]) => b - a || symbolA.localeCompare(symbolB))
-        .map(([tokenSymbol, amount]): RewardsClaimTableRow => ({
-          id: tokenSymbol,
-          tokenSymbol,
-          tokenName: rewardTokenName(tokenSymbol),
-          formattedAmount: formatNumber(amount, { maxDecimals: 2 }),
-          amountUsd: USD_PEGGED.has(tokenSymbol.toUpperCase()) ? amount : undefined
-        }))
+        .map(([tokenSymbol, amount]): RewardsClaimTableRow => {
+          const price = parseFloat(prices?.[tokenSymbol]?.price ?? '');
+          return {
+            id: tokenSymbol,
+            tokenSymbol,
+            tokenName: rewardTokenName(tokenSymbol),
+            formattedAmount: formatNumber(amount, { maxDecimals: 2 }),
+            amountUsd: Number.isFinite(price) ? amount * price : undefined
+          };
+        })
     );
-  }, [rewardsByMarket]);
+  }, [rewardsByMarket, prices]);
 
   return (
     <PortfolioRewardsSection

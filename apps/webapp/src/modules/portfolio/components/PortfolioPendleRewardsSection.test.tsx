@@ -5,12 +5,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PendleClaimableReward } from '@/hooks';
 
 const h = vi.hoisted(() => ({
-  rewards: undefined as Record<string, PendleClaimableReward[]> | undefined
+  rewards: undefined as Record<string, PendleClaimableReward[]> | undefined,
+  prices: undefined as Record<string, { price: string }> | undefined
 }));
 
 vi.mock('@/hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/hooks')>()),
-  usePendleClaimableRewards: () => ({ data: h.rewards })
+  usePendleClaimableRewards: () => ({ data: h.rewards }),
+  usePrices: () => ({ data: h.prices })
 }));
 vi.mock('@/modules/ui/components/TokenIcon', () => ({ TokenIcon: () => null }));
 
@@ -35,6 +37,7 @@ const usds = (amount: number): PendleClaimableReward => ({
 describe('PortfolioPendleRewardsSection (APP-717)', () => {
   afterEach(() => {
     h.rewards = undefined;
+    h.prices = undefined;
     cleanup();
   });
 
@@ -51,6 +54,7 @@ describe('PortfolioPendleRewardsSection (APP-717)', () => {
 
   it('lists a claimable reward with a link out to Pendle and no in-app claim', () => {
     h.rewards = { '0xmarket': [usds(12.34)] };
+    h.prices = { USDS: { price: '0.9997' } };
     renderSection();
 
     const section = within(screen.getByTestId('portfolio-pendle-rewards'));
@@ -58,7 +62,7 @@ describe('PortfolioPendleRewardsSection (APP-717)', () => {
     expect(section.getAllByTestId('reward-row')).toHaveLength(1);
     expect(section.getByText('Sky USD')).toBeTruthy();
     expect(section.getByText('12.34')).toBeTruthy();
-    // A dollar-pegged token is priced at its amount.
+    // Valued through the app's price feed: 12.34 × 0.9997.
     expect(section.getByText('$12.34')).toBeTruthy();
 
     const link = section.getByTestId('portfolio-pendle-rewards-claim');
@@ -88,8 +92,9 @@ describe('PortfolioPendleRewardsSection (APP-717)', () => {
     expect(rows.map(row => within(row).getByText(/^(USDS|SKY)$/).textContent)).toEqual(['USDS', 'SKY']);
   });
 
-  it('leaves the dollar line off a token the section cannot price', () => {
+  it('leaves the dollar line off a token the price feed does not cover', () => {
     h.rewards = { '0xmarket': [{ tokenSymbol: 'SKY', amount: 40, formattedAmount: '40.00' }] };
+    h.prices = { USDS: { price: '0.9997' } };
     renderSection();
 
     const section = within(screen.getByTestId('portfolio-pendle-rewards'));
