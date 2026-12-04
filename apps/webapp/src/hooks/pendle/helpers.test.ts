@@ -116,6 +116,15 @@ describe('pendle helpers', () => {
       expect(parsePendleClaimableRewards([twoWeeks], MARKET)[0].amount).toBe(3.5);
     });
 
+    it('lists the largest reward first when several tokens are claimable', () => {
+      const SKY = '0x56072c95faa701256059aa122697b133aded9279';
+      const sky = { ...entry, token: SKY, claimable: [ptRow('1000000000000000')] };
+      expect(parsePendleClaimableRewards([sky, entry], MARKET).map(reward => reward.tokenSymbol)).toEqual([
+        'USDS',
+        'SKY'
+      ]);
+    });
+
     it('is empty before the first payout: accruing rewards are not claimable', () => {
       const accruing = { ...entry, claimable: [], unrealized: [ptRow('1879235382398603715')] };
       expect(parsePendleClaimableRewards([accruing], MARKET)).toEqual([]);

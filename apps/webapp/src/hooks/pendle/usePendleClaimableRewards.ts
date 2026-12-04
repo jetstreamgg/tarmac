@@ -14,12 +14,14 @@ export type PendleClaimableRewardsByMarket = Record<string, PendleClaimableRewar
  * PENDLE_MARKETS (APP-717), from one call to Pendle's merkle rewards endpoint.
  * Read-only: the claim happens on Pendle's dashboard.
  *
- * Pendle pays the campaign out weekly, so the amount moves at most once a
- * week from our side; the long stale time reflects that. A wallet that claims
- * on Pendle and comes back sees the old amount until the next refetch.
+ * The claim happens in another tab, so the read refetches every time this one
+ * regains focus: a wallet that has just claimed on Pendle should come back to
+ * an updated amount. Pendle's own indexing can still lag the claim by a while.
  *
- * A failed read leaves `data` undefined and callers show nothing: the reward
- * is an extra on the position card, never a reason to show an error.
+ * `data` stays undefined until the read resolves and after a failed one.
+ * Callers then show no rewards at all, not a dash: the reward is an extra on
+ * the position card, never a reason to show an error or to imply there is
+ * nothing to claim.
  */
 export function usePendleClaimableRewards(): { data: PendleClaimableRewardsByMarket | undefined } {
   const { address } = useConnection();
@@ -27,7 +29,8 @@ export function usePendleClaimableRewards(): { data: PendleClaimableRewardsByMar
     queryKey: ['pendle-merkle-rewards', address?.toLowerCase()],
     queryFn: () => fetchPendleMerkleRewards(address!),
     enabled: !!address,
-    staleTime: 5 * 60_000
+    staleTime: 60_000,
+    refetchOnWindowFocus: 'always'
   });
 
   const data = useMemo(() => {

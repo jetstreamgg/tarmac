@@ -90,13 +90,17 @@ export function parsePendleClaimableRewards(
       totals.set(token.symbol, total);
     }
   }
-  return Array.from(totals.values())
-    .filter(total => total.raw > 0n)
-    .map(total => ({
-      tokenSymbol: total.symbol,
-      amount: parseFloat(formatUnits(total.raw, total.decimals)),
-      formattedAmount: formatBigInt(total.raw, { unit: total.decimals, maxDecimals: 2 })
-    }));
+  return (
+    Array.from(totals.values())
+      .filter(total => total.raw > 0n)
+      .map(total => ({
+        tokenSymbol: total.symbol,
+        amount: parseFloat(formatUnits(total.raw, total.decimals)),
+        formattedAmount: formatBigInt(total.raw, { unit: total.decimals, maxDecimals: 2 })
+      }))
+      // Largest first, so callers that show one token show the same one each time.
+      .sort((a, b) => b.amount - a.amount || a.tokenSymbol.localeCompare(b.tokenSymbol))
+  );
 }
 
 /**

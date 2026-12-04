@@ -472,9 +472,11 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
 
   const fixedRate = stats?.impliedApy !== undefined ? formatDecimalPercentage(stats.impliedApy) : NO_VALUE;
   // The rewards row shows while a boost runs (a dash until the first weekly
-  // payout) and for as long as anything is left to claim afterwards.
+  // payout) and for as long as this position has anything left to claim. Not
+  // before the rewards read resolves, or after it fails: a dash there would
+  // read as "nothing to claim".
   const boostRunning = !!getPendleRateBreakdown(market, stats?.boost, stats?.impliedApy, nowMs);
-  const showRewards = boostRunning || !!reward;
+  const showRewards = !!reward || (boostRunning && claimableRewards !== undefined);
 
   const supplyButton = (
     <Button
@@ -542,7 +544,7 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
         reward ? (
           /* With rewards to claim, the Morpho card's layout: Supply full width
              over a secondary pair. */
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2">
             <ProductActions>{supplyButton}</ProductActions>
             <ProductActions>
               <ClaimOnPendleButton />

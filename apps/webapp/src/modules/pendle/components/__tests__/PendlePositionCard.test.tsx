@@ -302,10 +302,12 @@ describe('PendlePositionCard', () => {
       );
     });
 
-    it('shows no link when the rewards read has not resolved', () => {
+    it('shows no rewards row or link when the rewards read has not resolved or failed', () => {
       h.boost = runningBoost();
       renderCard();
 
+      // No dash either: it would read as "nothing to claim".
+      expect(screen.getByTestId('pendle-position-card').textContent).not.toContain('Claimable rewards');
       expect(screen.queryByTestId('pendle-position-claim')).toBeNull();
     });
 
