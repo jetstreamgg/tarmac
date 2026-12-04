@@ -127,8 +127,8 @@ export async function fetchPendlePortalCampaigns(
  * one entry per market and reward token (4 compute units). The source of the
  * claimable boost rewards (APP-717): Pendle pays the PT buyer campaign weekly
  * through its own distributor, and a paid-out window is listed under
- * `claimable` until the wallet claims it on Pendle's dashboard. The endpoint
- * carries no proof, so the claim itself cannot be made from here.
+ * `claimable` until the wallet claims it on Pendle's dashboard. Amounts only:
+ * the proof a claim needs comes from a separate endpoint the app does not use.
  */
 export async function fetchPendleMerkleRewards(
   userAddress: `0x${string}`

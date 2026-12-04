@@ -389,20 +389,11 @@ export function PendleModalForm({
 
   // While a boost campaign runs, the supply grids show the net rate in place
   // of the fixed one (APP-717), built on the same rate this order locks.
-  const liveBreakdown = isSupply
-    ? getPendleRateBreakdown(market, stats?.boost, quote ? quote.effectiveApy : impliedApy, nowMs)
-    : undefined;
-  // Memoized on the figures: the review grid below is memoized on this value.
-  const netRate = liveBreakdown?.netRate;
-  const fixedApy = liveBreakdown?.fixedApy;
-  const boostApr = liveBreakdown?.boostApr;
-  const rewardSymbol = liveBreakdown?.rewardSymbol;
+  const orderApy = quote ? quote.effectiveApy : impliedApy;
+  // Memoized: the review grid below is memoized on this value.
   const rateBreakdown = useMemo(
-    () =>
-      netRate !== undefined && fixedApy !== undefined && boostApr !== undefined && rewardSymbol !== undefined
-        ? { netRate, fixedApy, boostApr, rewardSymbol }
-        : undefined,
-    [netRate, fixedApy, boostApr, rewardSymbol]
+    () => (isSupply ? getPendleRateBreakdown(market, stats?.boost, orderApy, nowMs) : undefined),
+    [isSupply, market, stats?.boost, orderApy, nowMs]
   );
 
   // Supply: this order's value at maturity is the quoted PT out; earnings are

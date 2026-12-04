@@ -62,22 +62,14 @@ type SupplyEconomicsInput = {
  */
 const supplyEconomicsRows = (input: SupplyEconomicsInput): PendleModalGridRow[] => [
   [
-    input.rateBreakdown
-      ? {
-          kind: 'single',
-          label: 'Rate',
-          value: formatDecimalPercentage(input.rateBreakdown.netRate),
-          rateAccent: 'savings',
-          rateInfo: 'fixedYield',
-          fixedYieldBreakdown: input.rateBreakdown
-        }
-      : {
-          kind: 'single',
-          label: 'Fixed rate',
-          value: input.rate,
-          rateAccent: 'savings',
-          rateInfo: 'fixedYield'
-        },
+    {
+      kind: 'single',
+      label: input.rateBreakdown ? 'Rate' : 'Fixed rate',
+      value: input.rateBreakdown ? formatDecimalPercentage(input.rateBreakdown.netRate) : input.rate,
+      rateAccent: 'savings',
+      rateInfo: 'fixedYield',
+      fixedYieldBreakdown: input.rateBreakdown
+    },
     { kind: 'single', label: 'Claim date', value: input.claimDate }
   ],
   [

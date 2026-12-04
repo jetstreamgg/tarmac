@@ -40,7 +40,7 @@ export function parsePendleBoost(
     const startsAt = Math.floor(Date.parse(campaign.epochStart) / 1000);
     const endsAt = Math.floor(Date.parse(campaign.epochEnd) / 1000);
     // A campaign can pay several tokens; the boost is labelled with the first one the app knows.
-    const rewardSymbol = campaign.tokens?.map(token => mainnetTokenSymbol(token.address)).find(Boolean);
+    const rewardSymbol = campaign.tokens?.map(token => mainnetToken(token.address)?.symbol).find(Boolean);
     if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || !rewardSymbol) continue;
     boosts.push({ apr: campaign.apr, rewardSymbol, startsAt, endsAt });
   }
@@ -57,11 +57,6 @@ function mainnetToken(address: string | undefined) {
   if (!address) return undefined;
   const lower = address.toLowerCase();
   return Object.values(TOKENS).find(token => token.address[mainnet.id]?.toLowerCase() === lower);
-}
-
-/** Symbol of an app-known token by its mainnet address. */
-function mainnetTokenSymbol(address: string | undefined): string | undefined {
-  return mainnetToken(address)?.symbol;
 }
 
 /**
@@ -81,10 +76,9 @@ export function parsePendleClaimableRewards(
     if (entry.chainId !== mainnet.id || entry.assetId?.toLowerCase() !== assetId) continue;
     const token = mainnetToken(entry.token);
     if (!token) continue;
+    const decimals = typeof token.decimals === 'number' ? token.decimals : (token.decimals[mainnet.id] ?? 18);
     for (const row of entry.claimable ?? []) {
       if (row.source?.position !== 'PT' || !/^\d+$/.test(row.amount)) continue;
-      const decimals =
-        typeof token.decimals === 'number' ? token.decimals : (token.decimals[mainnet.id] ?? 18);
       const total = totals.get(token.symbol) ?? { symbol: token.symbol, decimals, raw: 0n };
       total.raw += BigInt(row.amount);
       totals.set(token.symbol, total);

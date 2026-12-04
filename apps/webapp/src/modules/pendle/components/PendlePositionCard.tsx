@@ -269,9 +269,8 @@ function ClaimableRewardsStat({ reward }: { reward?: PendleClaimableReward }) {
 }
 
 /**
- * Where the Morpho card has "Claim rewards". Boost rewards can only be claimed
- * on Pendle's dashboard (its API serves no proof to claim with), so this is a
- * link out, not a transaction.
+ * Where the Morpho card has "Claim rewards". Boost rewards are claimed on
+ * Pendle's dashboard for now, so this is a link out, not a transaction.
  */
 function ClaimOnPendleButton() {
   return (
@@ -417,6 +416,8 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
 
   const expirySec = stats?.expirySec ?? market.expiry;
   const nowMs = useNow();
+  // Set only while a boost campaign runs on the market (APP-717).
+  const rateBreakdown = getPendleRateBreakdown(market, stats?.boost, stats?.impliedApy, nowMs);
   const remainingDays = remainingDaysToMaturity(expirySec, nowMs);
   const claimDateLabel = formatMaturity(expirySec);
 
@@ -460,7 +461,7 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
       <PendleSupplyCard
         market={market}
         fixedApy={stats?.impliedApy}
-        rateBreakdown={getPendleRateBreakdown(market, stats?.boost, stats?.impliedApy, nowMs)}
+        rateBreakdown={rateBreakdown}
         remainingDays={remainingDays}
         onSupply={() => openSupply(market)}
       />
@@ -480,8 +481,7 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
   // payout) and for as long as this position has anything left to claim. Not
   // before the rewards read resolves, or after it fails: a dash there would
   // read as "nothing to claim".
-  const boostRunning = !!getPendleRateBreakdown(market, stats?.boost, stats?.impliedApy, nowMs);
-  const showRewards = !!reward || (boostRunning && claimableRewards !== undefined);
+  const showRewards = !!reward || (!!rateBreakdown && claimableRewards !== undefined);
 
   const supplyButton = (
     <Button
