@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { usePendleClaimableRewards, usePrices } from '@/hooks';
 import { formatNumber } from '@/utils';
 import {
   pendleAdapter,
   useClaimRewardsModal,
+  useMarkPendleRewardsClaimed,
   usePendleClaimStatus,
   type ClaimableReward,
   type ClaimScope
@@ -36,8 +37,15 @@ const PENDLE_SCOPE: ClaimScope = { kind: 'pendle' };
  */
 export function PortfolioPendleRewardsSection() {
   const status = usePendleClaimStatus();
-  const { rewards, refresh } = pendleAdapter.useClaimable(PENDLE_SCOPE);
-  const { openClaim } = useClaimRewardsModal({ onSuccess: refresh });
+  const { rewards } = pendleAdapter.useClaimable(PENDLE_SCOPE);
+  // What the open claim covers (one row or all of them), for when it succeeds.
+  const claiming = useRef<ClaimableReward[]>([]);
+  const markClaimed = useMarkPendleRewardsClaimed();
+  const { openClaim } = useClaimRewardsModal({ onSuccess: () => markClaimed(claiming.current) });
+  const claim = (covered: ClaimableReward[], scope: ClaimScope) => {
+    claiming.current = covered;
+    openClaim(scope);
+  };
   const listedRewards = useListedRewards();
 
   const title = <Trans>Pendle Rewards</Trans>;
@@ -50,9 +58,9 @@ export function PortfolioPendleRewardsSection() {
         rewards={rewards}
         isLoading={false}
         onClaim={(reward: ClaimableReward) =>
-          openClaim({ kind: 'pendle-token', tokenAddress: reward.tokenAddress! })
+          claim([reward], { kind: 'pendle-token', tokenAddress: reward.tokenAddress! })
         }
-        onClaimAll={() => openClaim(PENDLE_SCOPE)}
+        onClaimAll={() => claim(rewards, PENDLE_SCOPE)}
         testId={testId}
       />
     );

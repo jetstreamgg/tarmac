@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useChainId, useConnection } from 'wagmi';
 import { formatUnits, type Call } from 'viem';
 import { mainnet } from 'viem/chains';
@@ -66,6 +66,8 @@ function usePendleClaimable(scope: ClaimScope): ClaimableResult {
   const relevant = useClaimableHere() && isPendleScope(scope);
   const { data, status, mutate } = usePendleRewardClaims({ enabled: relevant });
   const { data: prices, isLoading: pricesLoading } = usePrices();
+  // Wrapped: callers hand `refresh` to callbacks that pass their own arguments.
+  const refresh = useCallback(() => mutate(), [mutate]);
   return useMemo(
     () => ({
       rewards: claimsInScope(relevant ? data : [], scope).map((claim): ClaimableReward => {
@@ -94,9 +96,9 @@ function usePendleClaimable(scope: ClaimScope): ClaimableResult {
       }),
       // Prices too: the claim's dollar value feeds the screening threshold.
       isLoading: relevant && (status === 'loading' || pricesLoading),
-      refresh: mutate
+      refresh
     }),
-    [relevant, data, scope, prices, pricesLoading, status, mutate]
+    [relevant, data, scope, prices, pricesLoading, status, refresh]
   );
 }
 
@@ -137,6 +139,19 @@ function usePendleClaimCalls(selected: ClaimableReward[]): ClaimCallsResult {
     ];
     return { calls, prepared: true };
   }, [claimableHere, status, data, selectedIds, address, distributor]);
+}
+
+/**
+ * For a surface's claim `onSuccess`: records the rewards that claim covered and
+ * refreshes the reads. The rewards stay hidden for a few minutes whatever the
+ * next read says, so one that lags the claim cannot offer them again.
+ */
+export function useMarkPendleRewardsClaimed(): (claimed: Pick<ClaimableReward, 'tokenAddress'>[]) => void {
+  const { mutate } = usePendleRewardClaims({ enabled: useClaimableHere() });
+  return useCallback(
+    claimed => mutate(claimed.flatMap(reward => (reward.tokenAddress ? [reward.tokenAddress] : []))),
+    [mutate]
+  );
 }
 
 /**

@@ -1,10 +1,11 @@
 import { useCallback, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { mainnet } from 'viem/chains';
 import { useChainId, useChains, useConnection, useReadContracts } from 'wagmi';
 import { familyMainnetId } from '@/utils';
 import { pendleMerkleDistributorAddress, pendleMerkleDistributorImplementationAbi } from '../generated';
-import { resolvePendleRewardClaims } from './helpers';
+import { useNow } from '../ui/useNow';
+import { resolvePendleRewardClaims, withoutRecentlyClaimed } from './helpers';
 import type { PendleRewardClaim } from './pendle';
 import { fetchPendleMerkleProof } from './pendleApiClient';
 import { usePendleClaimableRewards } from './usePendleClaimableRewards';
@@ -24,8 +25,12 @@ export type PendleRewardClaimsStatus = 'loading' | 'ready' | 'unavailable';
 export type PendleRewardClaimsHook = {
   data: PendleRewardClaim[];
   status: PendleRewardClaimsStatus;
-  /** Refetches the proof and the distributor reads; call it after a claim. */
-  mutate: () => void;
+  /**
+   * Refetches the proof and the distributor reads; call it after a claim, with
+   * the tokens that claim covered. Those stay hidden for a few minutes, so a
+   * read that lags the claim cannot offer them again.
+   */
+  mutate: (claimedTokens?: readonly string[]) => void;
 };
 
 const NO_CLAIMS: PendleRewardClaim[] = [];
@@ -58,6 +63,19 @@ export function usePendleRewardClaims({
   const readChainConfigured = useChains().some(chain => chain.id === readChainId);
   const distributor =
     pendleMerkleDistributorAddress[readChainId as keyof typeof pendleMerkleDistributorAddress];
+
+  // When this wallet last claimed each token from the app. Held in the query
+  // cache so every caller of the hook sees the same record; never fetched.
+  const queryClient = useQueryClient();
+  const recentClaimsKey = useMemo(() => ['pendle-recent-claims', address?.toLowerCase()], [address]);
+  const { data: recentClaims } = useQuery<Record<string, number>>({
+    queryKey: recentClaimsKey,
+    queryFn: () => ({}),
+    enabled: false,
+    gcTime: 10 * 60 * 1000
+  });
+  // A minute tick is fine for a window that is minutes wide.
+  const now = useNow();
 
   const { data: rewardsByMarket, isError: listFailed } = usePendleClaimableRewards();
   const tokens = useMemo(
@@ -146,8 +164,9 @@ export function usePendleRewardClaims({
           : undefined,
       claimedByToken: reads || readsFailed ? claimedByToken : undefined
     });
+    const data = withoutRecentlyClaimed(resolved.data, recentClaims, now);
     // One empty list for every empty result, so consumers' memos hold.
-    return resolved.data.length === 0 ? { data: NO_CLAIMS, status: resolved.status } : resolved;
+    return { data: data.length === 0 ? NO_CLAIMS : data, status: resolved.status };
   }, [
     canRead,
     rewardsByMarket,
@@ -157,13 +176,25 @@ export function usePendleRewardClaims({
     proofError,
     reads,
     readsError,
-    tokens
+    tokens,
+    recentClaims,
+    now
   ]);
 
-  const mutate = useCallback(() => {
-    void refetchProof();
-    void refetchReads();
-  }, [refetchProof, refetchReads]);
+  const mutate = useCallback(
+    (claimedTokens?: readonly string[]) => {
+      if (claimedTokens?.length) {
+        const at = Date.now();
+        queryClient.setQueryData<Record<string, number>>(recentClaimsKey, previous => ({
+          ...previous,
+          ...Object.fromEntries(claimedTokens.map(token => [token.toLowerCase(), at]))
+        }));
+      }
+      void refetchProof();
+      void refetchReads();
+    },
+    [queryClient, recentClaimsKey, refetchProof, refetchReads]
+  );
 
   return { ...result, mutate };
 }

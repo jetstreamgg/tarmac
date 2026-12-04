@@ -2,7 +2,13 @@ import { useMemo, type ReactNode } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { usePendleClaimableRewards, type PendleMarketConfig } from '@/hooks';
 import { Button } from '@/components/ui/button';
-import { pendleAdapter, useClaimRewardsModal, usePendleClaimStatus, type ClaimScope } from '@/modules/claim';
+import {
+  pendleAdapter,
+  useClaimRewardsModal,
+  useMarkPendleRewardsClaimed,
+  usePendleClaimStatus,
+  type ClaimScope
+} from '@/modules/claim';
 import { ClaimOnPendleButton } from '../components/ClaimOnPendleButton';
 
 export type PendleMarketRewards = {
@@ -32,9 +38,11 @@ export function usePendleMarketRewards(market: PendleMarketConfig): PendleMarket
     [market.marketAddress]
   );
   const status = usePendleClaimStatus();
-  const { rewards, refresh } = pendleAdapter.useClaimable(scope);
+  const { rewards } = pendleAdapter.useClaimable(scope);
   const { data: listedRewards } = usePendleClaimableRewards();
-  const { openClaim } = useClaimRewardsModal({ onSuccess: refresh });
+  // The claim covers every reward in the market's scope.
+  const markClaimed = useMarkPendleRewardsClaimed();
+  const { openClaim } = useClaimRewardsModal({ onSuccess: () => markClaimed(rewards) });
 
   if (status === 'ready') {
     const reward = rewards[0];

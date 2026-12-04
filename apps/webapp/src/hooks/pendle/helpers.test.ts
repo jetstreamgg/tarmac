@@ -6,7 +6,9 @@ import {
   parsePendleBoost,
   parsePendleClaimableRewards,
   buildPendleRewardClaims,
-  resolvePendleRewardClaims
+  resolvePendleRewardClaims,
+  withoutRecentlyClaimed,
+  PENDLE_RECENT_CLAIM_MS
 } from './helpers';
 
 describe('pendle helpers', () => {
@@ -364,6 +366,39 @@ describe('pendle helpers', () => {
       // Dropping the token instead would read as "nothing to claim".
       expect(status({ proof: { result: { ...proofResult, proof: [] }, failed: false } })).toBe('unavailable');
       expect(status({ claimedByToken: {} })).toBe('unavailable');
+    });
+  });
+
+  describe('withoutRecentlyClaimed', () => {
+    const USDS = '0xdC035D45d973E3EC169d2276DDab16f1e407384F' as const;
+    const SKY = '0x56072C95FAA701256059aa122697B133aDEd9279' as const;
+    const claim = (tokenSymbol: string, tokenAddress: `0x${string}`) => ({
+      tokenAddress,
+      tokenSymbol,
+      tokenDecimals: 18,
+      totalAccrued: 2n,
+      claimable: 1n,
+      formattedClaimable: '0.00',
+      proof: [],
+      marketAddresses: []
+    });
+    const claims = [claim('USDS', USDS), claim('SKY', SKY)];
+    const NOW = 1_800_000_000_000;
+
+    it('hides a token the app just claimed, even if the read still offers it', () => {
+      const kept = withoutRecentlyClaimed(claims, { [USDS.toLowerCase()]: NOW - 60_000 }, NOW);
+      expect(kept.map(c => c.tokenSymbol)).toEqual(['SKY']);
+    });
+
+    it('offers it again once the window has passed', () => {
+      expect(
+        withoutRecentlyClaimed(claims, { [USDS.toLowerCase()]: NOW - PENDLE_RECENT_CLAIM_MS }, NOW)
+      ).toBe(claims);
+    });
+
+    it('returns the same list when nothing was claimed', () => {
+      expect(withoutRecentlyClaimed(claims, undefined, NOW)).toBe(claims);
+      expect(withoutRecentlyClaimed(claims, {}, NOW)).toBe(claims);
     });
   });
 });

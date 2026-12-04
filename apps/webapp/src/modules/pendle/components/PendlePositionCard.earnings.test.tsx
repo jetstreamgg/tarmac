@@ -37,6 +37,7 @@ vi.mock('@/hooks', async importOriginal => {
 vi.mock('@/modules/claim', () => ({
   usePendleClaimStatus: () => 'unavailable',
   pendleAdapter: { useClaimable: () => ({ rewards: [], isLoading: false, refresh: () => undefined }) },
+  useMarkPendleRewardsClaimed: () => () => undefined,
   useClaimRewardsModal: () => ({ openClaim: () => undefined })
 }));
 

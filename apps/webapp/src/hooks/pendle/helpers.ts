@@ -157,6 +157,34 @@ export function buildPendleRewardClaims(
   );
 }
 
+/** How long a reward token stays hidden after the app claims it. */
+export const PENDLE_RECENT_CLAIM_MS = 5 * 60 * 1000;
+
+/**
+ * Drops the reward tokens the app claimed in the last few minutes (APP-717).
+ *
+ * The amount comes from the distributor's `claimed` figure, so it normally
+ * drops to zero on the first read after a claim. This covers the read that
+ * lags or fails: the old figure would offer the reward again, and a second
+ * claim would spend gas to be paid nothing. Merkl's list has the same guard,
+ * from a claim timestamp its distributor stores; Pendle's stores none, so the
+ * app keeps its own.
+ *
+ * `claimedAt` is keyed by lower-case token address, in epoch milliseconds.
+ */
+export function withoutRecentlyClaimed(
+  claims: PendleRewardClaim[],
+  claimedAt: Record<string, number> | undefined,
+  nowMs: number
+): PendleRewardClaim[] {
+  if (!claimedAt) return claims;
+  const kept = claims.filter(claim => {
+    const at = claimedAt[claim.tokenAddress.toLowerCase()];
+    return at === undefined || nowMs - at >= PENDLE_RECENT_CLAIM_MS;
+  });
+  return kept.length === claims.length ? claims : kept;
+}
+
 /**
  * Whether a wallet's boost rewards can be claimed from the app, from the three
  * reads behind `usePendleRewardClaims` (APP-717). A read that is still out

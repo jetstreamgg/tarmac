@@ -47,6 +47,7 @@ const h = vi.hoisted(() => ({
   address: undefined as string | undefined,
   chainId: 1,
   enabledSeen: [] as (boolean | undefined)[],
+  mutate: vi.fn(),
   prices: undefined as Record<string, { price: string }> | undefined,
   pricesLoading: false
 }));
@@ -59,7 +60,7 @@ vi.mock('wagmi', () => ({
 vi.mock('@/hooks', () => ({
   usePendleRewardClaims: ({ enabled }: { enabled?: boolean } = {}) => {
     h.enabledSeen.push(enabled);
-    return { data: h.claims, status: h.status, mutate: () => undefined };
+    return { data: h.claims, status: h.status, mutate: h.mutate };
   },
   usePrices: () => ({ data: h.prices, isLoading: h.pricesLoading }),
   // Real getWriteContractCall is an identity cast — mirror it so the test asserts on the args.
@@ -68,7 +69,7 @@ vi.mock('@/hooks', () => ({
 
 vi.mock('@/modules/ui/components/TokenIcon', () => ({ TokenIcon: () => null }));
 
-import { pendleAdapter, usePendleClaimStatus } from './pendleAdapter';
+import { pendleAdapter, useMarkPendleRewardsClaimed, usePendleClaimStatus } from './pendleAdapter';
 
 const claimable = (scope: ClaimScope) => renderHook(() => pendleAdapter.useClaimable(scope)).result.current;
 const callsFor = (selected: ClaimableReward[]) =>
@@ -83,6 +84,7 @@ describe('pendleAdapter (APP-717)', () => {
     h.enabledSeen = [];
     h.prices = undefined;
     h.pricesLoading = false;
+    h.mutate.mockClear();
   });
 
   describe('useClaimable', () => {
@@ -212,6 +214,22 @@ describe('pendleAdapter (APP-717)', () => {
       h.status = 'unavailable';
       expect(callsFor(selected)).toEqual({ calls: [], prepared: false });
     });
+  });
+
+  it('refresh refetches without marking anything claimed, whatever the caller passes it', () => {
+    const { refresh } = claimable({ kind: 'pendle' });
+    (refresh as (...args: unknown[]) => void)('0xtxhash');
+    expect(h.mutate).toHaveBeenCalledWith();
+  });
+
+  it('useMarkPendleRewardsClaimed records the claimed tokens with the refresh', () => {
+    h.claims = [usds, sky];
+    const rewards = claimable({ kind: 'pendle' }).rewards;
+    h.mutate.mockClear();
+
+    renderHook(() => useMarkPendleRewardsClaimed()).result.current([rewards[0]]);
+
+    expect(h.mutate).toHaveBeenCalledWith([USDS]);
   });
 
   it('usePendleClaimStatus passes the status through, with the same chain gate', () => {

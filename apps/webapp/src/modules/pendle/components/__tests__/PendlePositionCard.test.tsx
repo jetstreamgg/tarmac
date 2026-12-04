@@ -46,11 +46,17 @@ const openSupply = vi.fn();
 const openWithdraw = vi.fn();
 const openRedeemModal = vi.fn();
 const openClaim = vi.fn();
+const markClaimed = vi.fn();
+const claimModal = { onSuccess: undefined as (() => void) | undefined };
 
 vi.mock('@/modules/claim', () => ({
   usePendleClaimStatus: () => h.claimStatus,
   pendleAdapter: { useClaimable: () => ({ rewards: h.claims, isLoading: false, refresh: () => undefined }) },
-  useClaimRewardsModal: () => ({ openClaim })
+  useMarkPendleRewardsClaimed: () => markClaimed,
+  useClaimRewardsModal: ({ onSuccess }: { onSuccess?: () => void }) => {
+    claimModal.onSuccess = onSuccess;
+    return { openClaim };
+  }
 }));
 
 vi.mock('posthog-js/react', async () => {
@@ -180,6 +186,7 @@ describe('PendlePositionCard', () => {
     h.claimStatus = 'unavailable';
     h.claims = [];
     openClaim.mockClear();
+    markClaimed.mockClear();
   });
 
   it('shows the supply CTA card with the current rate when the user has no position', () => {
@@ -357,6 +364,10 @@ describe('PendlePositionCard', () => {
           kind: 'pendle-market',
           marketAddress: MARKET.marketAddress
         });
+
+        // A successful claim records what it covered, so a lagging read cannot offer it again.
+        claimModal.onSuccess?.();
+        expect(markClaimed).toHaveBeenCalledWith(h.claims);
       });
 
       it('shows a dash and no button once everything has been claimed, whatever the list still says', () => {
