@@ -354,6 +354,8 @@ export type PendlePortalCampaignRaw = {
   epochStart: string;
   /** End of the reward window (ISO timestamp). */
   epochEnd: string;
+  /** "READY" for a funded, distributing campaign: the only kind the endpoint lists. */
+  status?: string;
   /** Last computed APR as a decimal; absent or null until the campaign is priced. */
   apr?: number | null;
 };

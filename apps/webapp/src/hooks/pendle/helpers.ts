@@ -16,23 +16,37 @@ export function isMarketMatured(expiry: number): boolean {
 /**
  * The PT buyer campaign Pendle lists for a market, as a boost config, or
  * undefined when there is none we can show: no `PT_BUYERS` campaign, one not
- * priced yet, or one paid in a token the app does not know.
+ * priced yet, or one paid only in tokens the app does not know.
+ *
+ * The campaign renews weekly, so the list can hold more than one window for a
+ * market. The one running now wins, then the next to start, then the last to
+ * have ended; `getPendleRateBreakdown` decides whether it is shown.
  */
 export function parsePendleBoost(
   campaigns: PendlePortalCampaignRaw[],
-  marketAddress: string
+  marketAddress: string,
+  nowMs: number = Date.now()
 ): PendleBoostConfig | undefined {
   const market = marketAddress.toLowerCase();
+  const nowSec = Math.floor(nowMs / 1000);
+  const boosts: PendleBoostConfig[] = [];
   for (const campaign of campaigns) {
     if (campaign.receiverType !== 'PT_BUYERS' || campaign.marketAddress?.toLowerCase() !== market) continue;
+    if (campaign.status !== undefined && campaign.status !== 'READY') continue;
     if (typeof campaign.apr !== 'number' || !Number.isFinite(campaign.apr) || campaign.apr <= 0) continue;
     const startsAt = Math.floor(Date.parse(campaign.epochStart) / 1000);
     const endsAt = Math.floor(Date.parse(campaign.epochEnd) / 1000);
-    const rewardSymbol = mainnetTokenSymbol(campaign.tokens?.[0]?.address);
+    // A campaign can pay several tokens; the boost is labelled with the first one the app knows.
+    const rewardSymbol = campaign.tokens?.map(token => mainnetTokenSymbol(token.address)).find(Boolean);
     if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || !rewardSymbol) continue;
-    return { apr: campaign.apr, rewardSymbol, startsAt, endsAt };
+    boosts.push({ apr: campaign.apr, rewardSymbol, startsAt, endsAt });
   }
-  return undefined;
+  const byStart = boosts.sort((a, b) => a.startsAt - b.startsAt);
+  return (
+    byStart.find(boost => nowSec >= boost.startsAt && nowSec < boost.endsAt) ??
+    byStart.find(boost => boost.startsAt > nowSec) ??
+    byStart.at(-1)
+  );
 }
 
 /** Symbol of an app-known token by its mainnet address. */

@@ -33,13 +33,44 @@ describe('pendle helpers', () => {
       apr: 0.015
     };
 
+    const NOW = Date.parse('2026-12-04T00:00:00Z');
+
     it('reads the rate, reward token and window of a PT buyer campaign', () => {
-      expect(parsePendleBoost([campaign], MARKET.toUpperCase().replace('0X', '0x'))).toEqual({
+      expect(parsePendleBoost([campaign], MARKET.toUpperCase().replace('0X', '0x'), NOW)).toEqual({
         apr: 0.015,
         rewardSymbol: 'USDS',
         startsAt: 1796256000,
         endsAt: 1796860800
       });
+    });
+
+    it('picks the window running now when the weekly campaign is listed more than once', () => {
+      const lastWeek = {
+        ...campaign,
+        epochStart: '2026-11-26T00:00:00.000Z',
+        epochEnd: '2026-12-03T00:00:00.000Z'
+      };
+      const nextWeek = {
+        ...campaign,
+        apr: 0.02,
+        epochStart: '2026-12-10T00:00:00.000Z',
+        epochEnd: '2026-12-17T00:00:00.000Z'
+      };
+      const list = [lastWeek, nextWeek, campaign];
+      const at = (iso: string) => parsePendleBoost(list, MARKET, Date.parse(iso));
+
+      expect(at('2026-12-05T12:00:00Z')?.startsAt).toBe(1796256000);
+      expect(at('2026-12-11T00:00:00Z')?.apr).toBe(0.02);
+      // Past every window: the last one, which getPendleRateBreakdown then hides.
+      expect(at('2027-01-01T00:00:00Z')?.endsAt).toBe(Date.parse(nextWeek.epochEnd) / 1000);
+    });
+
+    it('skips a campaign that is not ready and reads the first reward token the app knows', () => {
+      expect(parsePendleBoost([{ ...campaign, status: 'PAUSED' }], MARKET)).toBeUndefined();
+      const unknown = { chainId: 1, address: '0x0000000000000000000000000000000000000001' };
+      expect(
+        parsePendleBoost([{ ...campaign, tokens: [unknown, ...campaign.tokens] }], MARKET)?.rewardSymbol
+      ).toBe('USDS');
     });
 
     it('ignores campaigns for other markets and other receivers', () => {
