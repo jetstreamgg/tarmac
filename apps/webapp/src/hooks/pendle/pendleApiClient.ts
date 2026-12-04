@@ -86,6 +86,8 @@ export async function fetchPendleMarketsByIds(
   return json.results || [];
 }
 
+const PORTAL_CAMPAIGNS_TIMEOUT_MS = 5_000;
+
 /**
  * GET /v1/portal-campaigns?chainId=<id>&marketAddress=<market>
  *
@@ -101,7 +103,8 @@ export async function fetchPendlePortalCampaigns(
   const apiChainId = resolveApiChainId(chainId);
   const url = `${PENDLE_API_BASE_URL}/v1/portal-campaigns?chainId=${apiChainId}&marketAddress=${marketAddress.toLowerCase()}`;
 
-  const response = await fetch(url);
+  // Bounded: the boost is an extra, and callers must not wait on it for the market stats.
+  const response = await fetch(url, { signal: AbortSignal.timeout(PORTAL_CAMPAIGNS_TIMEOUT_MS) });
   if (!response.ok) {
     throw new Error(`Pendle /portal-campaigns ${response.status}`);
   }
