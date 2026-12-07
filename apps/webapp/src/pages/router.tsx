@@ -125,6 +125,12 @@ export const createAppRouter = (history?: RouterHistory, queryClient: QueryClien
 
 export const router = createAppRouter();
 
+// Device tests navigate stake overlays without a reload. Safari does not adopt a
+// raw history.pushState into this router, so the mock build exposes it.
+if (import.meta.env.VITE_USE_MOCK_WALLET === 'true' && typeof window !== 'undefined') {
+  (window as Window & { __APP_ROUTER__?: typeof router }).__APP_ROUTER__ = router;
+}
+
 declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router;

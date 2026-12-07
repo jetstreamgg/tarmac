@@ -8,9 +8,11 @@
  */
 import {
   decodeFunctionData,
+  encodeErrorResult,
   encodeFunctionResult,
   multicall3Abi,
   numberToHex,
+  parseAbi,
   type Address,
   type Hex
 } from 'viem';
@@ -70,6 +72,11 @@ type RpcConfig = {
   callStubs?: { url: string; calls: CallStub[] }[];
   /** Arbitrum fork whose NodeInterface estimate and synthesized ticket receipts this page answers. */
   arbitrumShimUrl?: string;
+  /**
+   * What to do with the batch pre-send `eth_call` (the one that carries a state override).
+   * Unset lets the fork answer it. `unsupported` is an RPC that rejects the override.
+   */
+  batchSimulation?: { action: 'revert'; reason: string } | { action: 'unsupported' } | null;
 };
 
 type JsonRpc = {
@@ -101,6 +108,10 @@ type Shim = {
   stubHits: number;
   logHits: number;
   failUrlHits: number;
+  /** `extendedMock request` methods, in order. A bundle and a sequential send differ only here. */
+  walletMethods: string[];
+  /** Batch pre-send simulations seen. The state-override `eth_call` is the only one. */
+  batchSimulations: number;
 };
 
 const MULTICALL3 = '0xcA11bde05977b3631167028862bE2a173976CA11';
@@ -169,6 +180,42 @@ async function aggregateAnswer(
   );
   return encodeFunctionResult({ abi: multicall3Abi, functionName: 'aggregate3', result: results });
 }
+
+const BATCH_SIMULATION_ABI = parseAbi([
+  'struct Call3 { address target; bool allowFailure; bytes callData; }',
+  'struct Call3Value { address target; bool allowFailure; uint256 value; bytes callData; }',
+  'struct Result { bool success; bytes returnData; }',
+  'function aggregate3(Call3[] calls) payable returns (Result[] returnData)',
+  'function aggregate3Value(Call3Value[] calls) payable returns (Result[] returnData)',
+  'error Error(string)'
+]);
+
+/** The batch pre-send call is the only `eth_call` that carries a state override. */
+const isBatchSimulation = (request: JsonRpc) => {
+  const override = request.params?.[2];
+  return typeof override === 'object' && override !== null;
+};
+
+/**
+ * A simulated revert comes back as a successful multicall whose sub-calls each
+ * report the reason. An error on the call itself would mean the RPC ignored the override.
+ */
+const revertedBatchResult = (request: JsonRpc, reason: string): Hex | undefined => {
+  const tx = request.params?.[0] as { data?: string } | undefined;
+  if (!tx?.data) return undefined;
+  try {
+    const decoded = decodeFunctionData({ abi: BATCH_SIMULATION_ABI, data: tx.data as Hex });
+    if (decoded.functionName !== 'aggregate3' && decoded.functionName !== 'aggregate3Value') return undefined;
+    const revert = encodeErrorResult({ abi: BATCH_SIMULATION_ABI, errorName: 'Error', args: [reason] });
+    return encodeFunctionResult({
+      abi: BATCH_SIMULATION_ABI,
+      functionName: decoded.functionName,
+      result: decoded.args[0].map(() => ({ success: false, returnData: revert }))
+    });
+  } catch {
+    return undefined;
+  }
+};
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -241,12 +288,17 @@ export function installBrowserRpcShim() {
     heldReceipts: new Set(),
     stubHits: 0,
     logHits: 0,
-    failUrlHits: 0
+    failUrlHits: 0,
+    walletMethods: [],
+    batchSimulations: 0
   };
 
   const origLog = console.log.bind(console);
   console.log = (...args: unknown[]) => {
-    if (args[0] === 'extendedMock request:' && args[1] === 'wallet_sendCalls') shim.bundles += 1;
+    if (args[0] === 'extendedMock request:' && typeof args[1] === 'string') {
+      shim.walletMethods.push(args[1]);
+      if (args[1] === 'wallet_sendCalls') shim.bundles += 1;
+    }
     origLog(...args);
   };
 
@@ -326,6 +378,20 @@ export function installBrowserRpcShim() {
         parsed.result = { ...parsed.result, timestamp: numberToHex(shifted) };
       }
       return json({ ...parsed, id: request.id });
+    }
+    if (request.method === 'eth_call' && isBatchSimulation(request)) {
+      shim.batchSimulations += 1;
+      if (cfg.batchSimulation?.action === 'unsupported') {
+        return json({
+          jsonrpc: '2.0',
+          id: request.id,
+          error: { code: -32602, message: 'invalid params' }
+        });
+      }
+      if (cfg.batchSimulation?.action === 'revert') {
+        const result = revertedBatchResult(request, cfg.batchSimulation.reason);
+        if (result) return json({ jsonrpc: '2.0', id: request.id, result });
+      }
     }
     if (request.method === 'eth_call' && cfg.callStubs?.length) {
       const tx = (request.params?.[0] ?? {}) as { to?: string; data?: string; input?: string };
@@ -512,3 +578,125 @@ export function installBrowserRpcShim() {
 
   window.__rpcShim = shim as Window['__rpcShim'];
 }
+
+/** The stake page reads delegates, reward farms, and liquidation barks from the indexer. */
+export const STAKE_INDEXER_KEY = '__STAKE_INDEXER_ANSWERS__';
+
+export type StakeIndexerAnswers = {
+  rewards?: { address: string }[];
+  delegates?: {
+    address: string;
+    blockTimestamp: string;
+    ownerAddress: string;
+    delegators: number;
+    totalDelegated: string;
+  }[];
+  stakingUrns?: unknown[];
+};
+
+/**
+ * Answers stake indexer queries from sessionStorage. The device origin is
+ * 127.0.0.1, which the indexer refuses, and a reload drops any fetch wrapper
+ * installed after the page has booted. The mock build installs this one.
+ */
+export function installStakeIndexerShim() {
+  if (typeof window === 'undefined') return;
+  const view = window as Window & { __stakeIndexerShim?: boolean };
+  if (view.__stakeIndexerShim) return;
+  view.__stakeIndexerShim = true;
+  const original = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : null;
+    const url = request?.url ?? (typeof input === 'string' ? input : input instanceof URL ? input.href : '');
+    if (!url.includes('/indexer/')) return original(input, init);
+    let body = typeof init?.body === 'string' ? init.body : '';
+    if (!body && request) {
+      try {
+        body = await request.clone().text();
+      } catch {
+        body = '';
+      }
+    }
+    const answers = readStakeAnswers();
+    if (answers && body.includes('rewards: Reward(') && answers.rewards) {
+      return json({ data: { rewards: answers.rewards } });
+    }
+    if (answers && body.includes('delegates: Delegate') && answers.delegates) {
+      const listed = body.includes('delegations(') ? [] : answers.delegates;
+      return json({ data: { delegates: listed } });
+    }
+    if (answers && body.includes('StakingUrn(') && answers.stakingUrns) {
+      return json({ data: { stakingUrns: answers.stakingUrns } });
+    }
+    return original(input, init);
+  };
+}
+
+/**
+ * Withdraw tests report this much vault liquidity. Morpho's live figure is what
+ * gates Review, and a fully lent-out vault leaves it at zero.
+ */
+export const MORPHO_LIQUIDITY_KEY = '__MORPHO_VAULT_LIQUIDITY__';
+/** 1e12 base units, the figure Playwright reports so a withdraw can clear Review. */
+export const AMPLE_VAULT_LIQUIDITY = '1000000000000';
+
+/**
+ * Rewrites Morpho `VaultMarketData` liquidity from sessionStorage. The device
+ * page cannot route the API the way Playwright does, and a reload drops a
+ * wrapper installed after boot. The mock build installs this one.
+ */
+export function installMorphoLiquidityShim() {
+  if (typeof window === 'undefined') return;
+  const view = window as Window & { __morphoLiquidityShim?: boolean };
+  if (view.__morphoLiquidityShim) return;
+  view.__morphoLiquidityShim = true;
+  const original = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : null;
+    const url = request?.url ?? (typeof input === 'string' ? input : input instanceof URL ? input.href : '');
+    if (!url.includes('api.morpho.org/graphql')) return original(input, init);
+    let body = typeof init?.body === 'string' ? init.body : '';
+    if (!body && request) {
+      try {
+        body = await request.clone().text();
+      } catch {
+        body = '';
+      }
+    }
+    const liquidity = readMorphoLiquidity();
+    if (!liquidity || !body.includes('VaultMarketData')) return original(input, init);
+    const response = await original(input, init);
+    try {
+      const parsed = (await response.clone().json()) as {
+        data?: { vaultV2ByAddress?: { liquidity?: string } | null };
+      };
+      if (parsed?.data?.vaultV2ByAddress) {
+        parsed.data.vaultV2ByAddress.liquidity = liquidity;
+        return json(parsed);
+      }
+    } catch {
+      // The live body is not the market query. Hand it back unchanged.
+    }
+    return response;
+  };
+}
+
+const readMorphoLiquidity = (): string | null => {
+  try {
+    const raw = sessionStorage.getItem(MORPHO_LIQUIDITY_KEY);
+    return raw && /^\d+$/.test(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+};
+
+const readStakeAnswers = (): StakeIndexerAnswers | null => {
+  try {
+    const raw = sessionStorage.getItem(STAKE_INDEXER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StakeIndexerAnswers;
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+};

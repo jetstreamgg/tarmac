@@ -5,6 +5,7 @@ import {
   MOCK_SAFE_STORAGE_KEY,
   PAGE_CLOCK_OFFSET_KEY
 } from '../e2e/utils/mockStorage';
+import { MORPHO_LIQUIDITY_KEY, STAKE_INDEXER_KEY } from '../e2e/utils/browserRpcShim';
 import { APPIUM_TEST_ACCOUNT_KEY } from '../e2e/utils/testWallets';
 import { addInitScript } from './pendingStore';
 
@@ -38,18 +39,31 @@ export async function claimTestAccount(title: string, baseUrl: string) {
 
   const publish = () =>
     browser.execute(
-      (key: string, value: string, keepKey: string, clockKey: string, safeKey: string) => {
+      (
+        key: string,
+        value: string,
+        keepKey: string,
+        clockKey: string,
+        safeKey: string,
+        indexerKey: string,
+        liquidityKey: string
+      ) => {
         sessionStorage.setItem(key, value);
-        // One browser session covers the file. Drop the previous test's reload hooks.
+        // One browser session covers the file. Drop the previous test's reload hooks
+        // and any stake indexer or vault-liquidity answer left by an earlier spec.
         sessionStorage.removeItem(keepKey);
         sessionStorage.removeItem(clockKey);
         sessionStorage.removeItem(safeKey);
+        sessionStorage.removeItem(indexerKey);
+        sessionStorage.removeItem(liquidityKey);
       },
       STORAGE_KEY,
       account,
       KEEP_PENDING_BRIDGES_KEY,
       PAGE_CLOCK_OFFSET_KEY,
-      MOCK_SAFE_STORAGE_KEY
+      MOCK_SAFE_STORAGE_KEY,
+      STAKE_INDEXER_KEY,
+      MORPHO_LIQUIDITY_KEY
     );
 
   try {

@@ -49,6 +49,10 @@ type RpcShim = {
   heldReceipts?: Set<string>;
   logHits?: number;
   failUrlHits?: number;
+  /** `extendedMock request` methods, in order. */
+  walletMethods?: string[];
+  /** Batch pre-send simulations seen. */
+  batchSimulations?: number;
 };
 
 declare global {
@@ -90,6 +94,8 @@ type RpcConfig = {
   callStubs: { url: string; calls: CallStub[] }[];
   /** Arbitrum fork URL whose ticket estimates and synthesized receipts the page shim answers. */
   arbitrumShimUrl: string;
+  /** Answer for the batch pre-send simulation. Null lets the fork run it. */
+  batchSimulation: { action: 'revert'; reason: string } | { action: 'unsupported' } | null;
 };
 
 /**
@@ -209,7 +215,8 @@ const emptyConfig = (): RpcConfig => ({
   failUrlIncludes: '',
   countLogsIncluding: '',
   callStubs: [],
-  arbitrumShimUrl: ''
+  arbitrumShimUrl: '',
+  batchSimulation: null
 });
 
 let config: RpcConfig = emptyConfig();
@@ -261,6 +268,8 @@ export async function resetRpcShim() {
       if (!shim) return;
       shim.sent = [];
       shim.bundles = 0;
+      shim.walletMethods = [];
+      shim.batchSimulations = 0;
       shim.stubHits = 0;
       shim.logHits = 0;
       shim.failUrlHits = 0;
@@ -278,6 +287,23 @@ export async function resetRpcShim() {
 
 export async function setSendRules(rules: SendRule[]) {
   await writeConfig({ rules });
+}
+
+/** How the batch pre-send simulation is answered. `null` lets the fork run it. */
+export async function setBatchSimulation(
+  batchSimulation: { action: 'revert'; reason: string } | { action: 'unsupported' } | null
+) {
+  await writeConfig({ batchSimulation });
+}
+
+/** Batch pre-send simulations this page has seen. */
+export async function batchSimulationCount() {
+  return browser.execute(() => window.__rpcShim?.batchSimulations ?? 0);
+}
+
+/** Mock-wallet methods this page was asked for, in order. */
+export async function walletMethods() {
+  return browser.execute(() => window.__rpcShim?.walletMethods ?? []);
 }
 
 export async function setStubPrices(stubPrices: boolean) {
