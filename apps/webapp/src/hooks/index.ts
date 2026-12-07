@@ -70,6 +70,7 @@ export {
 export {
   PENDLE_DEFAULT_SLIPPAGE,
   PENDLE_ROUTER_V4_ADDRESS,
+  PENDLE_DASHBOARD_URL,
   PENDLE_MARKETS,
   getPendleMarketByAddress,
   getPendleMarketBySlug,
@@ -78,6 +79,7 @@ export {
 } from './pendle/constants';
 export {
   isMarketMatured,
+  getPendleRateBreakdown,
   maturedPendleMarketName,
   isPendleChain,
   formatPendleAggregatorName
@@ -87,11 +89,17 @@ export { usePendleMarketChartData } from './pendle/usePendleMarketChartData';
 export { usePendleUserPtBalances } from './pendle/usePendleUserPtBalances';
 export { usePendleSyLimits } from './pendle/usePendleSyLimits';
 export { maxPendleSupplyInput, type PendleSyLimits } from './pendle/computePendleSyLimits';
+export { usePendleClaimableRewards } from './pendle/usePendleClaimableRewards';
 export { usePendleMarketHistory } from './pendle/usePendleMarketHistory';
 export { useAllPendleMarketsHistory } from './pendle/useAllPendleMarketsHistory';
 export { useQuotePendleConvert } from './pendle/useQuotePendleConvert';
 export { useBatchPendleConvert } from './pendle/useBatchPendleConvert';
-export type { PendleMarketConfig, PendleConvertQuote } from './pendle/pendle';
+export type {
+  PendleMarketConfig,
+  PendleConvertQuote,
+  PendleRateBreakdown,
+  PendleClaimableReward
+} from './pendle/pendle';
 
 // Authentication
 export {

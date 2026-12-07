@@ -12,6 +12,7 @@ import {
   PENDLE_ROUTER_V4_ADDRESS,
   PendleConvertSide,
   useBatchPendleConvert,
+  getPendleRateBreakdown,
   useIsBatchSupported,
   useNow,
   usePendleMarketsApiData,
@@ -414,6 +415,15 @@ export function PendleModalForm({
       ? formatDecimalPercentage(impliedApy)
       : NO_VALUE;
 
+  // While a boost campaign runs, the supply grids show the net rate in place
+  // of the fixed one (APP-717), built on the same rate this order locks.
+  const orderApy = quote ? quote.effectiveApy : impliedApy;
+  // Memoized: the review grid below is memoized on this value.
+  const rateBreakdown = useMemo(
+    () => (isSupply ? getPendleRateBreakdown(market, stats?.boost, orderApy, nowMs) : undefined),
+    [isSupply, market, stats?.boost, orderApy, nowMs]
+  );
+
   // Supply: this order's value at maturity is the quoted PT out; earnings are
   // that maturity value less today's cost, both legs through the USD source.
   const claimAtMaturity = isSupply && outFloat !== undefined ? fmt(outFloat) : NO_VALUE;
@@ -468,6 +478,7 @@ export function PendleModalForm({
   const entryRows = isSupply
     ? buildPendleSupplyEntryRows({
         rate,
+        rateBreakdown,
         claimDate,
         displaySymbol,
         claimAtMaturity,
@@ -572,6 +583,7 @@ export function PendleModalForm({
               estEarnings,
               daysToMaturity,
               rate,
+              rateBreakdown,
               withdrawalAmount: amountDisplay,
               ptSymbol,
               receiveSymbol: selectedSymbol,
@@ -599,6 +611,7 @@ export function PendleModalForm({
     [
       flow,
       isSupply,
+      rateBreakdown,
       transactionScreenContent,
       displaySymbol,
       claimAtMaturity,
