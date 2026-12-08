@@ -1,4 +1,4 @@
-import { maxUint256 } from 'viem';
+import { maxUint256, parseUnits } from 'viem';
 import { math, WAD } from '@/utils';
 import { sharesToAssets } from '../vaults/sharesToAssets';
 
@@ -97,16 +97,50 @@ export function computePendleSyLimits({
 }
 
 /**
+ * What one PT costs in the vault's asset at the market's implied rate, 1e18-scaled,
+ * or `undefined` without a rate. Never above one asset.
+ */
+export function pendlePtPrice(impliedApy: number | undefined, daysToMaturity: number): bigint | undefined {
+  if (impliedApy === undefined || !Number.isFinite(impliedApy) || impliedApy <= -1) return undefined;
+  const price = Math.min(1, (1 + impliedApy) ** (-Math.max(0, daysToMaturity) / 365));
+  return parseUnits(price.toFixed(18), 18);
+}
+
+/**
+ * The most PT a supply may return under the supply cap, or `undefined` when
+ * the SY is uncapped.
+ *
+ * A supply can mint more SY than the deposit: when Pendle fills part of it
+ * from a limit order, the maker's side is deposited into the same SY. Deposit
+ * and maker together never mint more SY than the PT returned is worth, so a
+ * supply fits the cap whenever its PT, each at one asset, fits the room left.
+ */
+export function maxPendleSupplyPt(
+  limits: PendleSyLimits | undefined,
+  pt: { decimals: number; assetDecimals: number }
+): bigint | undefined {
+  if (!limits?.maxSupply) return undefined;
+  return math.scaleToBaseDecimals(limits.maxSupply.assets, pt.assetDecimals, pt.decimals);
+}
+
+/**
  * The supply cap as an amount of the chosen input token, or `undefined` when
  * the SY is uncapped. The vault token mints shares 1:1; anything else is
  * treated as the vault's asset at par (USDS and DAI are; USDC arrives through
  * an aggregator within a few basis points of it).
+ *
+ * With `ptPrice` the figure is what buys the PT of {@link maxPendleSupplyPt}:
+ * the room left, less the PT's discount and a 0.5% margin. A limit-order fill
+ * can price PT at the implied rate itself, and that rate moves between its
+ * read and the order, so the bare price would sit right on the cap.
  */
 export function maxPendleSupplyInput(
   limits: PendleSyLimits | undefined,
-  input: { isVaultToken: boolean; decimals: number; assetDecimals: number }
+  input: { isVaultToken: boolean; decimals: number; assetDecimals: number; ptPrice?: bigint }
 ): bigint | undefined {
   if (!limits?.maxSupply) return undefined;
-  if (input.isVaultToken) return limits.maxSupply.shares;
-  return math.scaleToBaseDecimals(limits.maxSupply.assets, input.assetDecimals, input.decimals);
+  const room = input.isVaultToken
+    ? limits.maxSupply.shares
+    : math.scaleToBaseDecimals(limits.maxSupply.assets, input.assetDecimals, input.decimals);
+  return input.ptPrice === undefined ? room : (room * input.ptPrice * 995n) / (WAD * 1000n);
 }

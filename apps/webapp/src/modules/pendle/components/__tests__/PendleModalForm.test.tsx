@@ -368,15 +368,32 @@ describe('PendleModalForm', () => {
       };
       const view = renderForm('supply');
 
-      // The wallet balance stays on show; Max stops at the cap (in shares: the
-      // default input is the SY's own vault token).
+      // The wallet balance stays on show; Max stops under the cap (in shares:
+      // the default input is the SY's own vault token), by the PT's discount
+      // and the margin.
       expect(view.container.textContent).toContain('Balance: 1,000');
       fireEvent.click(screen.getByTestId('pendle-modal-max'));
-      expect(amountInput().value).toBe('300');
+      expect(amountInput().value).toBe('296.621745');
       expect(lastEntryUpdate()?.entry?.confirmDisabled).toBe(false);
 
       typeAmount('400');
-      expect(screen.getByTestId('pendle-modal-over-limit').textContent).toContain('Maximum available is 300');
+      expect(screen.getByTestId('pendle-modal-over-limit').textContent).toContain(
+        'Maximum available is 296.62'
+      );
+      expect(lastEntryUpdate()?.entry?.confirmDisabled).toBe(true);
+    });
+
+    it('holds a supply whose quote returns more PT than the room left', () => {
+      // The quote returns 102 PT; only 90 fit under the cap.
+      hoisted.syLimits = {
+        maxSupply: { shares: parseUnits('82', 6), assets: parseUnits('90', 6), capAssets: SUPPLY_CAP }
+      };
+      renderForm('supply');
+
+      typeAmount('80');
+      expect(screen.getByTestId('pendle-modal-over-limit').textContent).toContain(
+        'Maximum available is 70.51'
+      );
       expect(lastEntryUpdate()?.entry?.confirmDisabled).toBe(true);
     });
 

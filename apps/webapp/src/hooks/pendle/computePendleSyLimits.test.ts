@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   computePendleSyLimits,
   maxPendleSupplyInput,
+  maxPendleSupplyPt,
+  pendlePtPrice,
   type PendleSyLimitsInput
 } from './computePendleSyLimits';
 
@@ -131,5 +133,47 @@ describe('maxPendleSupplyInput', () => {
     expect(maxPendleSupplyInput(limits, { isVaultToken: false, decimals: 6, assetDecimals: 18 })).toBe(
       110_000_000n
     );
+  });
+
+  it("takes the PT's discount and a 0.5% margin off the room left", () => {
+    const ptPrice = (E18 * 98n) / 100n;
+    expect(
+      maxPendleSupplyInput(limits, { isVaultToken: true, decimals: 18, assetDecimals: 18, ptPrice })
+    ).toBe((98n * E18 * 995n) / 1000n);
+    expect(
+      maxPendleSupplyInput(limits, { isVaultToken: false, decimals: 18, assetDecimals: 18, ptPrice })
+    ).toBe((110n * E18 * 98n * 995n) / 100_000n);
+  });
+});
+
+describe('maxPendleSupplyPt', () => {
+  const limits = { maxSupply: { shares: 100n * E18, assets: 110n * E18, capAssets: 550n * E18 } };
+
+  it('is the room left, each PT at one asset', () => {
+    expect(maxPendleSupplyPt(limits, { decimals: 18, assetDecimals: 18 })).toBe(110n * E18);
+    expect(maxPendleSupplyPt(limits, { decimals: 6, assetDecimals: 18 })).toBe(110_000_000n);
+  });
+
+  it('is undefined without a cap', () => {
+    expect(maxPendleSupplyPt({}, { decimals: 18, assetDecimals: 18 })).toBeUndefined();
+  });
+});
+
+describe('pendlePtPrice', () => {
+  it('discounts one asset at the implied rate over the time left', () => {
+    expect(Number(pendlePtPrice(0.05, 365)) / 1e18).toBeCloseTo(1 / 1.05, 12);
+    expect(Number(pendlePtPrice(0.05, 182)) / 1e18).toBeCloseTo(1.05 ** (-182 / 365), 12);
+  });
+
+  it('is one asset at or after maturity and never above it', () => {
+    expect(pendlePtPrice(0.05, 0)).toBe(E18);
+    expect(pendlePtPrice(0.05, -3)).toBe(E18);
+    expect(pendlePtPrice(-0.02, 100)).toBe(E18);
+  });
+
+  it('is undefined without a usable rate', () => {
+    expect(pendlePtPrice(undefined, 100)).toBeUndefined();
+    expect(pendlePtPrice(Number.NaN, 100)).toBeUndefined();
+    expect(pendlePtPrice(-1, 100)).toBeUndefined();
   });
 });

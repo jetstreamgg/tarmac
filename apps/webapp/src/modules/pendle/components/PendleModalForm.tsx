@@ -9,6 +9,8 @@ import {
   getTokenDecimals,
   isMarketMatured,
   maxPendleSupplyInput,
+  maxPendleSupplyPt,
+  pendlePtPrice,
   PENDLE_ROUTER_V4_ADDRESS,
   PendleConvertSide,
   useBatchPendleConvert,
@@ -142,23 +144,6 @@ export function PendleModalForm({
   // cap), an early withdrawal burns it (rate limit). Undefined on a market
   // without either, or while Pendle has them switched off.
   const { data: syLimits, mutate: mutateSyLimits } = usePendleSyLimits(market);
-  const syLimit = isSupply
-    ? maxPendleSupplyInput(syLimits, {
-        isVaultToken: selectedAddress.toLowerCase() === market.underlyingToken.toLowerCase(),
-        decimals: selectedDecimals,
-        assetDecimals: market.underlyingDecimals
-      })
-    : syLimits?.withdraw?.maxPt;
-
-  // Never validate against the unresolved balance's 0n fallback.
-  const balanceKnown = isSupply ? walletBalance !== undefined : ptBalances !== undefined;
-  // The SY's limit only shows once it bites: when it sits below the balance.
-  const limited = balanceKnown && syLimit !== undefined && syLimit < balance;
-  const available = limited ? syLimit : balance;
-  const insufficient = balanceKnown && amount > balance;
-  const overLimit = limited && !insufficient && amount > available;
-  const amountReady =
-    isConnected && amount > 0n && balanceKnown && !insufficient && !overLimit && !debouncePending;
 
   const { slippage, slippageDisplay, slippageMode, slippageAction } = usePendleSlippageCell(
     isSupply ? PendleFlow.BUY : PendleFlow.WITHDRAW
@@ -226,6 +211,48 @@ export function PendleModalForm({
   // A disabled query keeps its last data, so a modal left open across expiry
   // would otherwise keep showing that quote as a live order.
   const quote = matured ? undefined : liveQuote;
+
+  const { data: marketsApi } = usePendleMarketsApiData();
+  const stats = marketsApi?.[market.marketAddress];
+  const impliedApy = stats?.impliedApy;
+  const expirySec = stats?.expirySec ?? market.expiry;
+  const daysToMaturity = remainingDaysToMaturity(expirySec, nowMs);
+
+  // The supply cap bounds the PT a supply returns, not the deposit (see
+  // maxPendleSupplyPt). The input figure comes from the market's PT price, so
+  // Max lands under the cap before any quote; a quote that still returns more
+  // PT than the room left pulls the figure down to what that quote allows.
+  const supplyRoomPt = isSupply
+    ? maxPendleSupplyPt(syLimits, { decimals: ptDecimals, assetDecimals: market.underlyingDecimals })
+    : undefined;
+  const supplyInputCap = isSupply
+    ? maxPendleSupplyInput(syLimits, {
+        isVaultToken: selectedAddress.toLowerCase() === market.underlyingToken.toLowerCase(),
+        decimals: selectedDecimals,
+        assetDecimals: market.underlyingDecimals,
+        ptPrice: pendlePtPrice(impliedApy, daysToMaturity)
+      })
+    : undefined;
+  const quotedSupplyCap =
+    supplyRoomPt !== undefined && quote && quote.amountOut > supplyRoomPt
+      ? // A smaller order gets a slightly better price; leave it 0.1% of room.
+        (debouncedAmount * supplyRoomPt * 999n) / (quote.amountOut * 1000n)
+      : undefined;
+  const syLimit = isSupply
+    ? quotedSupplyCap !== undefined && supplyInputCap !== undefined && quotedSupplyCap < supplyInputCap
+      ? quotedSupplyCap
+      : supplyInputCap
+    : syLimits?.withdraw?.maxPt;
+
+  // Never validate against the unresolved balance's 0n fallback.
+  const balanceKnown = isSupply ? walletBalance !== undefined : ptBalances !== undefined;
+  // The SY's limit only shows once it bites: when it sits below the balance.
+  const limited = balanceKnown && syLimit !== undefined && syLimit < balance;
+  const available = limited ? syLimit : balance;
+  const insufficient = balanceKnown && amount > balance;
+  const overLimit = limited && !insufficient && amount > available;
+  const amountReady =
+    isConnected && amount > 0n && balanceKnown && !insufficient && !overLimit && !debouncePending;
 
   // --- Analytics: the legacy PendleWidget event set, with live amounts. ---
   const onAnalyticsEvent = useWidgetAnalytics('fixed', chainId);
@@ -390,12 +417,6 @@ export function PendleModalForm({
   const confirmDisabled = matured || !amountReady || !writeHook.prepared || isFetchingQuote;
 
   // --- Grid economics (see the component doc for the per-order model). ---
-  const { data: marketsApi } = usePendleMarketsApiData();
-  const stats = marketsApi?.[market.marketAddress];
-  const impliedApy = stats?.impliedApy;
-
-  const expirySec = stats?.expirySec ?? market.expiry;
-  const daysToMaturity = remainingDaysToMaturity(expirySec, nowMs);
   const claimDate = formatMaturity(expirySec);
 
   // Pegged markets (1 PT → 1 USDS at expiry) display position values as USDS.
