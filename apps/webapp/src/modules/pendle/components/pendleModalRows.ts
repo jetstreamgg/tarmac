@@ -10,6 +10,8 @@
  */
 
 import type { ReactNode } from 'react';
+import type { PendleRateBreakdown } from '@/hooks';
+import { formatDecimalPercentage } from '@/utils';
 import type { ModalGridCell } from '@/components/product/ModalGridCells';
 import { networkCell, networkFeeCell, productCell } from '@/components/product/ModalGridCells';
 
@@ -36,6 +38,7 @@ const slippageCell = ({ slippage, slippageMode, slippageAction }: SlippageInput)
 
 type SupplyEconomicsInput = {
   rate: string;
+  rateBreakdown?: PendleRateBreakdown;
   claimDate: string;
   displaySymbol: string;
   claimAtMaturity: string;
@@ -49,10 +52,24 @@ type SupplyEconomicsInput = {
  * The supply screens' shared economics rows — the comps draw the entry
  * (2193:73513) and review (2193:73734) grids opening identically:
  * [Fixed rate | Claim date], [Claim at maturity | Est. ND yield].
+ *
+ * While a boost campaign runs, the first cell is the net rate under "Rate"
+ * (it adds an APR to an APY, so it is no longer the fixed rate), tagged with
+ * the stars mark and hoverable for the split — one figure, as the product
+ * page and the vault modals show a boosted rate (APP-717). The maturity cells
+ * stay on the fixed rate alone: the boost is paid out separately, and only
+ * for as long as the campaign lasts.
  */
 const supplyEconomicsRows = (input: SupplyEconomicsInput): PendleModalGridRow[] => [
   [
-    { kind: 'single', label: 'Fixed rate', value: input.rate, rateAccent: 'savings', rateInfo: 'fixedYield' },
+    {
+      kind: 'single',
+      label: input.rateBreakdown ? 'Rate' : 'Fixed rate',
+      value: input.rateBreakdown ? formatDecimalPercentage(input.rateBreakdown.netRate) : input.rate,
+      rateAccent: 'savings',
+      rateInfo: 'fixedYield',
+      fixedYieldBreakdown: input.rateBreakdown
+    },
     { kind: 'single', label: 'Claim date', value: input.claimDate }
   ],
   [
@@ -76,6 +93,8 @@ const supplyEconomicsRows = (input: SupplyEconomicsInput): PendleModalGridRow[] 
 export type PendleSupplyEntryRowInput = {
   /** Rate this order locks — the quote's effective APY, the market implied rate before an amount. */
   rate: string;
+  /** Set while a boost campaign runs on the market: the cell then shows its net rate. */
+  rateBreakdown?: PendleRateBreakdown;
   /** Market expiry, formatted (e.g. "18 Jun 2026"). */
   claimDate: string;
   /** Display symbol for the 12px value icons — USDS on pegged markets. */
@@ -273,6 +292,8 @@ export type PendleReviewRowInput = {
   daysToMaturity: number;
   /** Supply: rate this order locks, formatted. */
   rate: string;
+  /** Supply: set while a boost campaign runs on the market. */
+  rateBreakdown?: PendleRateBreakdown;
   /** Withdraw: the PT amount being sold, formatted. */
   withdrawalAmount: string;
   /** The market's PT symbol (e.g. "PT-sUSDS") — the Withdrawal amount / supply Min. received icon. */
