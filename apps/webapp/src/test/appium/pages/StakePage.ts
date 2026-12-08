@@ -31,6 +31,22 @@ const clickVisibleButton = async (label: string) => {
   if (!clicked) throw new Error(`No visible button "${label}"`);
 };
 
+/**
+ * Search keys the stake page keeps. It deletes the rest on arrival, including
+ * the retired input_amount, linked_action, and reward. Listed here so this
+ * process does not import the app module that reads Vite's env.
+ */
+const retainedSearch = new Set([
+  'flow',
+  'urn_index',
+  'stake_tab',
+  'tab',
+  'network',
+  'lang',
+  'geo_module_stake',
+  'geo_country'
+]);
+
 /** Chrome or Safari on a phone, for /stake. Selectors stay here. */
 export class StakePage {
   async open() {
@@ -169,36 +185,42 @@ export class StakePage {
     // Safari that clear can land after this navigation and wipe it, so keep
     // putting the requested params back until they survive a beat.
     if (search) {
-      const wanted = [...new URLSearchParams(search)];
-      let stable = false;
-      let url = '';
-      await browser
-        .waitUntil(
-          async () => {
-            url = await browser.getUrl();
-            let current = new URLSearchParams();
-            try {
-              current = new URL(url).searchParams;
-            } catch {
-              current = new URLSearchParams();
-            }
-            const stuck = wanted.every(([key, value]) => current.get(key) === value);
-            if (!stuck) {
-              stable = false;
-              await apply();
-              return false;
-            }
-            if (!stable) {
-              stable = true;
-              return false;
-            }
-            return true;
-          },
-          { timeout: 20_000, interval: 400 }
-        )
-        .catch(() => {
-          throw new Error(`Stake link did not stay on the requested flow (${url})`);
-        });
+      // Retired keys (input_amount, linked_action, reward) are applied and then
+      // deleted. Waiting for them to stay would time out on a URL that is correct.
+      const wanted = [...new URLSearchParams(search)].filter(([key]) => retainedSearch.has(key));
+      if (wanted.length === 0) {
+        await apply();
+      } else {
+        let stable = false;
+        let url = '';
+        await browser
+          .waitUntil(
+            async () => {
+              url = await browser.getUrl();
+              let current = new URLSearchParams();
+              try {
+                current = new URL(url).searchParams;
+              } catch {
+                current = new URLSearchParams();
+              }
+              const stuck = wanted.every(([key, value]) => current.get(key) === value);
+              if (!stuck) {
+                stable = false;
+                await apply();
+                return false;
+              }
+              if (!stable) {
+                stable = true;
+                return false;
+              }
+              return true;
+            },
+            { timeout: 20_000, interval: 400 }
+          )
+          .catch(() => {
+            throw new Error(`Stake link did not stay on the requested flow (${url})`);
+          });
+      }
     } else {
       await apply();
     }

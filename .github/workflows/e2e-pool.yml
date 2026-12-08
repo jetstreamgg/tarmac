@@ -163,8 +163,11 @@ jobs:
             exit 1
           fi
 
-  # Run tests in shards
+  # Run tests in shards. Paused: the device job is the CI run for now.
+  # Drop the `if` to run Playwright again. The device job still waits on this one,
+  # so the two cannot share the forks.
   test-shards:
+    if: false
     needs: setup-pool
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -299,6 +302,8 @@ jobs:
 
           if [ "${{ needs.test-shards.result }}" == "success" ]; then
             echo "### All shards passed" >> $GITHUB_STEP_SUMMARY
+          elif [ "${{ needs.test-shards.result }}" == "skipped" ]; then
+            echo "### Playwright shards are paused" >> $GITHUB_STEP_SUMMARY
           else
             echo "### Some shards failed" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
