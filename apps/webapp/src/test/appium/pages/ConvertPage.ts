@@ -1,5 +1,6 @@
 import { browser, $ } from '@wdio/globals';
 import { resetRpcShim } from '../pageRpc';
+import { visit } from '../visit';
 
 /** Clicks by test id inside the page, so a control at the screen edge is still reached. */
 const clickInPage = async (testId: string) => {
@@ -35,7 +36,7 @@ const clickVisibleButton = async (label: string, options?: { enabled?: boolean }
 export class ConvertPage {
   async open() {
     const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
-    await browser.url(new URL('/convert', base).href);
+    await visit(new URL('/convert', base).href);
     let detail = '';
     await browser.waitUntil(
       async () => {

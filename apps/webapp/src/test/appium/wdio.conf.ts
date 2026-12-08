@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { browser } from '@wdio/globals';
 import type {} from '@wdio/types';
+import { visit } from './visit';
 
 const baseUrl = process.env.APPIUM_BASE_URL ?? 'http://127.0.0.1:3000';
 const platform = (process.env.APPIUM_PLATFORM ?? 'android').toLowerCase();
@@ -66,7 +67,20 @@ const androidChrome = () => {
     ...(process.env.CI ? { 'appium:ignoreHiddenApiPolicyError': true, 'appium:adbExecTimeout': 60_000 } : {}),
     'appium:chromeOptions': {
       w3c: true,
-      args: ['--disable-fre', '--no-first-run', '--disable-notifications']
+      args: [
+        '--disable-fre',
+        '--no-first-run',
+        '--disable-notifications',
+        // The API 34 image's Chrome 113 isolates sites into extra renderers. The
+        // emulator kills one while the dev app loads, and the DevTools socket dies.
+        ...(process.env.CI
+          ? [
+              '--disable-site-isolation-trials',
+              '--disable-features=IsolateOrigins,site-per-process',
+              '--renderer-process-limit=1'
+            ]
+          : [])
+      ]
     }
   };
 };
@@ -159,7 +173,7 @@ export const config: WebdriverIO.Config = {
       console.warn(`iOS session has no init script: ${error instanceof Error ? error.message : error}`);
     }
     // Land on the app origin before any spec writes sessionStorage. A blank tab denies it.
-    await browser.url(baseUrl);
+    await visit(baseUrl);
   },
   beforeTest: async test => {
     const { claimTestAccount } = await import('./testAccount');

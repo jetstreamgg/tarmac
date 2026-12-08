@@ -59,23 +59,37 @@ export async function shiftPageClock(offsetMs: number) {
   }
 }
 
-/** Runs before every document in this session, including the next navigation. */
-export async function addInitScript(source: string) {
+const cdp = async (cmd: string, params: Record<string, unknown>) => {
   const base = `http://${browser.options.hostname}:${browser.options.port}/session/${browser.sessionId}`;
-  const body = JSON.stringify({ cmd: 'Page.addScriptToEvaluateOnNewDocument', params: { source } });
-  // Chromedriver answers the first. Appium proxies it for a Chrome session.
   const paths = ['/goog/cdp/execute', '/chromium/send_command_and_get_result'];
   const errors: string[] = [];
   for (const path of paths) {
     const response = await fetch(base + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body
+      body: JSON.stringify({ cmd, params })
     });
-    if (response.ok) return;
+    if (response.ok) return response.json() as Promise<unknown>;
     errors.push(`${path} ${response.status}: ${await response.text()}`);
   }
-  throw new Error(`Could not install an init script. ${errors.join(' | ')}`);
+  throw new Error(`Chrome DevTools ${cmd} failed. ${errors.join(' | ')}`);
+};
+
+const scriptIdentifier = (body: unknown): string | undefined => {
+  if (!body || typeof body !== 'object') return undefined;
+  const record = body as { identifier?: unknown; value?: { identifier?: unknown } };
+  const identifier = record.value?.identifier ?? record.identifier;
+  return typeof identifier === 'string' ? identifier : undefined;
+};
+
+/** Runs before every document in this session, including the next navigation. */
+export async function addInitScript(source: string) {
+  return scriptIdentifier(await cdp('Page.addScriptToEvaluateOnNewDocument', { source }));
+}
+
+/** Drops a script installed for one recovery load, so later tests wipe storage again. */
+export async function removeInitScript(identifier: string) {
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
 }
 
 /** Source tx hashes of the pending bridges to `to`, newest first. */

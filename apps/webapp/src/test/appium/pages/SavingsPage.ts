@@ -1,5 +1,6 @@
 import { browser, $ } from '@wdio/globals';
 import { resetRpcShim } from '../pageRpc';
+import { visit } from '../visit';
 
 /** Clicks by test id inside the page, so a control at the screen edge is still reached. */
 const clickInPage = async (testId: string) => {
@@ -49,7 +50,7 @@ export class SavingsPage {
           try {
             const url = await browser.getUrl();
             if (!url.includes('/earn/savings')) {
-              await browser.url(target);
+              await visit(target);
               detail = url;
               return false;
             }

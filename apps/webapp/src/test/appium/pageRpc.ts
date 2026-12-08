@@ -221,11 +221,22 @@ const emptyConfig = (): RpcConfig => ({
 
 let config: RpcConfig = emptyConfig();
 
+/** A reloaded Chrome session has none of the scripts installed on the previous one. */
+export function resetRpcInitScript() {
+  initScriptInstalled = false;
+}
+
 /** Registers the interceptor for every subsequent document in this session. */
 export async function installRpcInitScript() {
   if (initScriptInstalled) return;
   await addInitScript(SHIM_SOURCE);
   initScriptInstalled = true;
+}
+
+/** The rules live in this process. A new Chrome session needs them copied back. */
+export async function republishRpcConfig() {
+  if (JSON.stringify(config) === JSON.stringify(emptyConfig())) return;
+  await publishConfig(JSON.stringify({ ...config, nonce: SESSION_NONCE }));
 }
 
 /**

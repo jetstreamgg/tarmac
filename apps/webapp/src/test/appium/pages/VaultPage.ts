@@ -1,6 +1,7 @@
 import { browser, $ } from '@wdio/globals';
 import { AMPLE_VAULT_LIQUIDITY, MORPHO_LIQUIDITY_KEY } from '../../e2e/utils/browserRpcShim';
 import { resetRpcShim } from '../pageRpc';
+import { visit } from '../visit';
 
 /** Clicks by test id inside the page, so a control at the screen edge is still reached. */
 const clickInPage = async (testId: string) => {
@@ -87,7 +88,7 @@ export class VaultPage {
           try {
             const url = (await browser.getUrl()).toLowerCase();
             if (!url.includes(path)) {
-              await browser.url(target);
+              await visit(target);
               detail = url;
               return false;
             }

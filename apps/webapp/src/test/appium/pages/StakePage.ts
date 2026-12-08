@@ -4,6 +4,7 @@ import { URL_SKY_INDEXER } from '@/hooks/constants';
 import { STAKE_INDEXER_KEY, type StakeIndexerAnswers } from '../../e2e/utils/browserRpcShim';
 import { SKY_FARM, SPK_FARM, USDS_FARM } from '../../e2e/utils/stakeOnChain';
 import { resetRpcShim } from '../pageRpc';
+import { visit } from '../visit';
 
 /** Clicks by test id inside the page, so a control at the screen edge is still reached. */
 const clickInPage = async (testId: string) => {
@@ -45,7 +46,7 @@ export class StakePage {
           try {
             const url = await browser.getUrl();
             if (!url.includes('/stake')) {
-              await browser.url(target);
+              await visit(target);
               detail = url;
               return false;
             }
@@ -121,7 +122,7 @@ export class StakePage {
   async reloadConnected(stakingUrns?: unknown[]) {
     await this.publishIndexer(stakingUrns);
     const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
-    await browser.url(base);
+    await visit(base);
     await browser.pause(2_000);
     await this.open();
     await resetRpcShim();
@@ -568,6 +569,43 @@ export class StakePage {
   async fillManageStake(amount: string) {
     await this.waitEnabled('stake-manage-stake-amount', 30_000);
     await this.fill('stake-manage-stake-amount', amount);
+  }
+
+  /** A withdraw the position can take: no amount error, and Confirm is enabled. */
+  async expectManageWithdrawAllowed() {
+    await browser.waitUntil(
+      () =>
+        browser.execute(() => {
+          const error = document.querySelector('[data-testid="stake-manage-stake-amount-error"]');
+          const confirm = document.querySelector('[data-testid="stake-manage-confirm"]');
+          return !(error instanceof HTMLElement) && confirm instanceof HTMLButtonElement && !confirm.disabled;
+        }),
+      { timeout: 30_000, interval: 200, timeoutMsg: 'Withdraw confirm stayed disabled' }
+    );
+  }
+
+  /** The capped-OSM guard: the amount error names the liquidation, and Confirm stays off. */
+  async expectManageWithdrawBlocked(fragment: string) {
+    let text = '';
+    await browser
+      .waitUntil(
+        async () => {
+          const state = await browser.execute(() => {
+            const error = document.querySelector('[data-testid="stake-manage-stake-amount-error"]');
+            const confirm = document.querySelector('[data-testid="stake-manage-confirm"]');
+            return {
+              text: (error?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+              disabled: confirm instanceof HTMLButtonElement && confirm.disabled
+            };
+          });
+          text = state.text;
+          return state.disabled && state.text.includes(fragment);
+        },
+        { timeout: 30_000, interval: 200 }
+      )
+      .catch(() => {
+        throw new Error(`Withdraw was not blocked. Amount error was "${text}"`);
+      });
   }
 
   async withdrawMode() {

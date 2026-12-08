@@ -8,10 +8,29 @@ import {
 import { MORPHO_LIQUIDITY_KEY, STAKE_INDEXER_KEY } from '../e2e/utils/browserRpcShim';
 import { APPIUM_TEST_ACCOUNT_KEY } from '../e2e/utils/testWallets';
 import { addInitScript } from './pendingStore';
+import { dropKeepOnLoad, visit } from './visit';
 
 const STORAGE_KEY = APPIUM_TEST_ACCOUNT_KEY;
 
 let installed = false;
+let claimedAccount: string | undefined;
+
+/** A reloaded Chrome session has none of the scripts installed on the previous one. */
+export function resetTestAccountScript() {
+  installed = false;
+}
+
+/** The claimed address lives in this process. A new Chrome session needs it copied back. */
+export async function republishTestAccount() {
+  if (!claimedAccount) return;
+  await browser.execute(
+    (key: string, value: string) => {
+      sessionStorage.setItem(key, value);
+    },
+    STORAGE_KEY,
+    claimedAccount
+  );
+}
 
 /** Copies the claimed address onto `window.__TEST_ACCOUNT__` before the app creates the mock wallet. */
 export async function installTestAccountScript() {
@@ -28,6 +47,7 @@ export async function installTestAccountScript() {
  * `prepareAccounts.ts` has already funded it. The percent-button case is the only spec that rewrites a balance.
  */
 export async function claimTestAccount(title: string, baseUrl: string) {
+  await dropKeepOnLoad();
   const holderId =
     title
       .replace(/[^a-zA-Z0-9]+/g, '-')
@@ -35,6 +55,7 @@ export async function claimTestAccount(title: string, baseUrl: string) {
       .slice(0, 60) || 'appium';
   const accountIndex = await accountPool.claimAccount(holderId);
   const account = accountPool.getAccountAddress(accountIndex);
+  claimedAccount = account;
   console.log(`Appium test "${title}" claimed account ${accountIndex}: ${account}`);
 
   const publish = () =>
@@ -69,8 +90,8 @@ export async function claimTestAccount(title: string, baseUrl: string) {
   try {
     await publish();
   } catch {
-    await browser.url(baseUrl);
+    await visit(baseUrl);
     await publish();
   }
-  await browser.url(baseUrl);
+  await visit(baseUrl);
 }

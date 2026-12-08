@@ -5,6 +5,7 @@ import { TENDERLY_CHAIN_ID } from '@/data/wagmi/config/testTenderlyChain';
 import { NetworkName } from '../../e2e/utils/constants';
 import { getRpcUrlFromFile } from '../../e2e/utils/getRpcUrlFromFile';
 import { APPIUM_TEST_ACCOUNT_KEY } from '../../e2e/utils/testWallets';
+import { visit } from '../visit';
 
 // The pool account's mainnet funding. The same case as the Playwright suite, on
 // the device. SKY is only logged: its balance is funded far above the others.
@@ -36,7 +37,7 @@ describe('Verify funding', () => {
     console.log(`Verifying funding for account: ${account}`);
 
     const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
-    await browser.url(base);
+    await visit(base);
     await browser.waitUntil(
       async () => browser.execute(() => document.querySelector('#root') instanceof HTMLElement),
       { timeout: 30_000, timeoutMsg: 'App root did not appear' }

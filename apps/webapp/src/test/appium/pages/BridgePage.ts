@@ -1,5 +1,6 @@
 import { browser, $, $$ } from '@wdio/globals';
 import { isAddress, type Address } from 'viem';
+import { isDevtoolsDisconnect, recoverChrome, visit } from '../visit';
 
 export type CctpSource = {
   chainName: 'Tenderly Base' | 'Tenderly Arbitrum' | 'Tenderly Optimism' | 'Tenderly Unichain';
@@ -70,9 +71,11 @@ const clickVisibleButton = async (label: string, options?: { enabled?: boolean }
 
 /** Chrome on a phone, for /convert?tab=bridge. Selectors stay here. */
 export class BridgePage {
+  private chromeRestored = false;
+
   async open() {
     const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
-    await browser.url(new URL('/convert?tab=bridge', base).href);
+    await visit(new URL('/convert?tab=bridge', base).href);
     // The first Safari load of this route is slow. A dropped query leaves Bridge mounted on the
     // inactive tab, and a scripted click does not select it: the tab listens for a mouse press.
     let detail = '';
@@ -576,7 +579,7 @@ export class BridgePage {
   /** The claim link opens the lookup on that burn. The page stays disconnected until Connect. */
   async openClaimLink(txHash: string) {
     const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
-    await browser.url(
+    await visit(
       new URL(`/convert?tab=bridge&claim_network=base&claim_tx=${encodeURIComponent(txHash)}`, base).href
     );
     await browser.waitUntil(async () => (await this.fieldValue('bridge-claim-lookup-hash')).length > 0, {
@@ -684,17 +687,33 @@ export class BridgePage {
 
   async expectEthereumStatus(status: string, timeout: number) {
     let seen = '';
-    await browser
-      .waitUntil(
-        async () => {
-          seen = await this.ethereumStatus();
-          return seen === status;
-        },
-        { timeout, interval: 1_000 }
-      )
-      .catch(() => {
-        throw new Error(`Ethereum card did not become "${status}". Status was "${seen}"`);
-      });
+    const started = Date.now();
+    while (Date.now() - started < timeout) {
+      try {
+        seen = await this.ethereumStatus();
+      } catch (error) {
+        if (!isDevtoolsDisconnect(error)) throw error;
+        // The last read said Pending. Chrome had already died, so that read is stale.
+        await this.restoreBridgeAfterDisconnect();
+        seen = '';
+      }
+      if (seen === status) return;
+      await browser.pause(1_000);
+    }
+    throw new Error(`Ethereum card did not become "${status}". Status was "${seen}"`);
+  }
+
+  /**
+   * A new Chrome session, then the bridge again. The pending card is still in
+   * Chrome's localStorage, and the tracker can finish the attestation.
+   */
+  private async restoreBridgeAfterDisconnect() {
+    if (this.chromeRestored) throw new Error('Chrome lost DevTools again while reading the bridge card');
+    this.chromeRestored = true;
+    console.warn('Chrome lost DevTools while reading the bridge card. Starting a new session.');
+    await recoverChrome();
+    await this.open();
+    await this.connect();
   }
 
   async claim() {
