@@ -1,5 +1,5 @@
 import { browser } from '@wdio/globals';
-import { addInitScript } from './pendingStore';
+import { addInitScript, removeInitScript } from './pendingStore';
 
 /**
  * The mock wallet's viem client calls `fetch` on the Tenderly RPC. Playwright
@@ -221,6 +221,54 @@ const emptyConfig = (): RpcConfig => ({
 
 let config: RpcConfig = emptyConfig();
 
+type RpcGlobals = {
+  /** Shared across module copies. A recovered session reads this, not a stale import. */
+  __appiumRpcConfig?: RpcConfig;
+  __appiumRpcBootId?: string;
+};
+
+const rpcGlobals = () => globalThis as typeof globalThis & RpcGlobals;
+
+const storedConfig = () => rpcGlobals().__appiumRpcConfig ?? config;
+
+const rememberConfig = (next: RpcConfig) => {
+  config = next;
+  rpcGlobals().__appiumRpcConfig = next;
+};
+
+const configIsEmpty = (current: RpcConfig) => JSON.stringify(current) === JSON.stringify(emptyConfig());
+
+const configJson = (current: RpcConfig) => JSON.stringify({ ...current, nonce: SESSION_NONCE });
+
+/**
+ * Writes the current rules into sessionStorage before the document fetches.
+ * A restarted Chrome would otherwise read the fork's real PSM3 balance.
+ */
+export function rpcConfigBootSource(): string | undefined {
+  const current = storedConfig();
+  if (configIsEmpty(current)) return undefined;
+  const stored = configJson(current);
+  return `try { sessionStorage.setItem(${JSON.stringify(CONFIG_KEY)}, ${JSON.stringify(stored)}); } catch {}`;
+}
+
+export function setRpcConfigBootId(id: string | undefined) {
+  const globals = rpcGlobals();
+  if (id) globals.__appiumRpcBootId = id;
+  else delete globals.__appiumRpcBootId;
+}
+
+/** The next test publishes its own rules. Drop the copy baked in at recovery. */
+async function dropRpcConfigBoot() {
+  const id = rpcGlobals().__appiumRpcBootId;
+  setRpcConfigBootId(undefined);
+  if (!id) return;
+  try {
+    await removeInitScript(id);
+  } catch {
+    // The session that installed it is already gone.
+  }
+}
+
 /** A reloaded Chrome session has none of the scripts installed on the previous one. */
 export function resetRpcInitScript() {
   initScriptInstalled = false;
@@ -235,8 +283,9 @@ export async function installRpcInitScript() {
 
 /** The rules live in this process. A new Chrome session needs them copied back. */
 export async function republishRpcConfig() {
-  if (JSON.stringify(config) === JSON.stringify(emptyConfig())) return;
-  await publishConfig(JSON.stringify({ ...config, nonce: SESSION_NONCE }));
+  const current = storedConfig();
+  if (configIsEmpty(current)) return;
+  await publishConfig(configJson(current));
 }
 
 /**
@@ -265,13 +314,14 @@ async function publishConfig(value: string | null) {
 
 async function writeConfig(patch: Partial<RpcConfig>) {
   await ensureRpcInterceptor();
-  config = { ...config, ...patch };
-  await publishConfig(JSON.stringify({ ...config, nonce: SESSION_NONCE }));
+  rememberConfig({ ...storedConfig(), ...patch });
+  await publishConfig(configJson(storedConfig()));
 }
 
 export async function resetRpcShim() {
+  await dropRpcConfigBoot();
   await ensureRpcInterceptor();
-  config = emptyConfig();
+  rememberConfig(emptyConfig());
   await publishConfig(null);
   try {
     await browser.execute(() => {

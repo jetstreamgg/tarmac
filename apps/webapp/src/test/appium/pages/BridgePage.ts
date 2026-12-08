@@ -33,6 +33,25 @@ const clickInPage = async (testId: string) => {
 };
 
 /**
+ * A coordinate click on the card's action is intercepted by whatever sits on
+ * top of it, and the retry reports success without firing the handler. The
+ * page click reaches the button either way.
+ */
+const clickCardActionInPage = async (label: string) => {
+  const result = await browser.execute((wanted: string) => {
+    const cards = [...document.querySelectorAll('[data-testid="pending-bridge-card"]')];
+    const card = cards.find(el => (el.textContent ?? '').includes(wanted));
+    if (!card) return 'missing-card';
+    const button = card.querySelector('[data-testid="pending-bridge-action"]');
+    if (!(button instanceof HTMLButtonElement)) return 'missing-action';
+    if (button.disabled) return 'disabled';
+    button.click();
+    return 'clicked';
+  }, label);
+  if (result !== 'clicked') throw new Error(`Could not click the ${label} card action (${result})`);
+};
+
+/**
  * A scripted click fires `click` only. Radix selects a tab on `mousedown`, so the
  * Activity trigger needs the press a real click sends.
  */
@@ -450,9 +469,7 @@ export class BridgePage {
   }
 
   async clickCardAction(label: string) {
-    const card = await this.card(label);
-    if (!card) throw new Error(`No card for ${label}`);
-    await card.$('[data-testid="pending-bridge-action"]').click();
+    await clickCardActionInPage(label);
   }
 
   async expectCardStatus(label: string, status: string, timeout: number) {
@@ -721,9 +738,7 @@ export class BridgePage {
       timeout: 15_000,
       timeoutMsg: 'Claim action did not appear'
     });
-    const card = await this.ethereumCard();
-    if (!card) throw new Error('Ethereum card disappeared before Claim');
-    await card.$('[data-testid="pending-bridge-action"]').click();
+    await clickCardActionInPage('Ethereum');
   }
 
   async expectEthereumCardGone(timeout = 60_000) {

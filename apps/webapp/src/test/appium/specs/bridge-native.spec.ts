@@ -38,6 +38,14 @@ const L1_ONLY_CONTRACT = '0x35D1b3F3D7966A1DFe207aa4514C12a259A0492B';
 const REJECTED = { action: 'error' as const, code: 4001, message: 'User rejected the request.' };
 
 describe('Bridge: Ethereum to L2 native deposits', () => {
+  // A case that fails after arming a wallet refusal must not leave that refusal for the next case.
+  afterEach(async () => {
+    try {
+      await setSendRules([]);
+    } catch {
+      // The session is already gone, so there is nothing left to clear.
+    }
+  });
   it('Base: review, confirm, then the card follows the relay to Arrived', async () => {
     await resetRpcShim();
     await setStubPrices(true);
@@ -400,6 +408,7 @@ describe('Bridge: Ethereum to L2 native deposits', () => {
   });
 
   it('A bridge closed after the deposit is sent still delivers it: the L2 side never checks isOpen', async () => {
+    await resetRpcShim();
     const bridge = new BridgePage();
     await bridge.gotoConnected({ batch: true });
     await bridge.selectDestination('unichain');

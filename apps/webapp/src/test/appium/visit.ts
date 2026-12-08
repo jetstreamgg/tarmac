@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { browser } from '@wdio/globals';
 import { KEEP_PENDING_BRIDGES_KEY } from '../e2e/utils/mockStorage';
 import { addInitScript, removeInitScript } from './pendingStore';
+import { rpcConfigBootSource, setRpcConfigBootId } from './pageRpc';
 
 export const isDevtoolsDisconnect = (error: unknown) => {
   const message = error instanceof Error ? error.message : String(error);
@@ -60,6 +61,10 @@ export const recoverChrome = async () => {
   keepScriptId = await addInitScript(
     `try { sessionStorage.setItem(${JSON.stringify(KEEP_PENDING_BRIDGES_KEY)}, '1'); } catch {}`
   );
+  // Before the first document. Republish runs after that load, which is too late
+  // for a gate read the page makes while it boots.
+  const boot = rpcConfigBootSource();
+  if (boot) setRpcConfigBootId(await addInitScript(boot));
   const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
   try {
     await browser.url(base);
