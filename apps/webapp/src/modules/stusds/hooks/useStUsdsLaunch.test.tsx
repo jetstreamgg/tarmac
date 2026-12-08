@@ -286,6 +286,17 @@ describe('useStUsdsLaunch — Curve supply calldata parity', () => {
     const orch = captureOrchestratorCalls(params);
     expect(orch.map(c => c.functionName)).toEqual(['exchange']);
   });
+
+  it("applies the user's slippage tolerance to min_dy when one is set (APP-719)", () => {
+    const orch = captureOrchestratorCalls({ ...params, slippageBps: 120 });
+    expect(orch[1].args).toEqual([
+      0n,
+      1n,
+      AMOUNT,
+      calculateMinOutputWithSlippage(SUPPLY_QUOTE_OUT, 120),
+      TEST_ADDRESS
+    ]);
+  });
 });
 
 describe('useStUsdsLaunch — Curve withdraw calldata parity', () => {

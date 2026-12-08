@@ -10,7 +10,11 @@ export const STUSDS_PREMIUM_WARNING_THRESHOLD = 2; // Yellow warning above 2%
 export const STUSDS_PREMIUM_HIGH_THRESHOLD = 10; // Red/high premium above 10%
 
 // Price impact thresholds (basis points)
-export const MAX_PRICE_IMPACT_BPS_WITHOUT_WARNING = 200; // 2% - requires user confirmation
+// A Curve route this far (or further) from the protocol price, or with this much
+// price impact, needs the user's explicit acceptance (APP-719: down from 2%).
+export const MAX_PRICE_IMPACT_BPS_WITHOUT_WARNING = 50; // 0.5%
+// How far the price may drift past what the user accepted before they are asked again.
+export const PRICE_ACKNOWLEDGEMENT_TOLERANCE_BPS = 10; // 0.1%
 export const PRICE_IMPACT_WARNING_THRESHOLD_BPS = 500; // 5% - amber warning color
 export const PRICE_IMPACT_HIGH_THRESHOLD_BPS = 3000; // 30% - red error color
 
