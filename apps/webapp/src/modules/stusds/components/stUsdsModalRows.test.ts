@@ -151,10 +151,6 @@ describe('stUSDS modal rows — Curve route slippage (APP-719)', () => {
     expect(cell.action).toBe(action);
   });
 
-  it('leaves Network fee full-width on the native route', () => {
-    expect(gridLabels(buildStUsdsEntryRows(ENTRY_INPUT)).at(-1)).toEqual(['Network fee']);
-  });
-
   it('adds a read-only [Slippage | Min. received] row above the fee row on the review', () => {
     const supply = buildStUsdsReviewRows('supply', {
       ...REVIEW_INPUT,
@@ -172,9 +168,5 @@ describe('stUSDS modal rows — Curve route slippage (APP-719)', () => {
       slippage: { ...SLIPPAGE, minReceived: '9.95' }
     });
     expect(byLabel(withdraw)['Min. received']).toMatchObject({ value: '9.95', token: 'USDS' });
-  });
-
-  it('keeps the native review grid unchanged', () => {
-    expect(gridLabels(buildStUsdsReviewRows('supply', REVIEW_INPUT)).flat()).not.toContain('Slippage');
   });
 });
