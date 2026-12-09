@@ -205,5 +205,5 @@ export type StUsdsRateComparisonConfig = {
    * Default slippage tolerance for swaps (basis points).
    * Slippage = deviation from quoted price during execution due to price movement.
    */
-  maxSlippageBps: number;
+  defaultSlippageBps: number;
 };

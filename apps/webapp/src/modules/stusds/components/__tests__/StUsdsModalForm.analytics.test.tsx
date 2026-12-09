@@ -60,9 +60,8 @@ vi.mock('../../hooks/useStUsdsTransactionForm', async importOriginal => {
         allProvidersBlocked: false
       },
       acknowledgedPremiumBps: undefined,
-      needsImpactAcknowledgement: false,
-      impactAccepted: false,
-      setImpactAccepted: () => {},
+      priceAccepted: false,
+      setPriceAccepted: () => {},
       needsRiskAcknowledgement: false,
       riskAccepted: false,
       acceptRisk: () => {},

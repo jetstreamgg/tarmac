@@ -296,7 +296,7 @@ describe('useCurveStUsdsProvider', () => {
       );
 
       expect(result.current.data?.quote?.rateInfo.estimatedSlippageBps).toBe(
-        STUSDS_PROVIDER_CONFIG.maxSlippageBps
+        STUSDS_PROVIDER_CONFIG.defaultSlippageBps
       );
     });
 

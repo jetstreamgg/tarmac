@@ -25,7 +25,7 @@ import { signedAmount } from '@/modules/analytics/constants';
 import { useStUsdsLaunch, type StUsdsLaunchFlow } from '../hooks/useStUsdsLaunch';
 import { useStUsdsTransactionForm, type StUsdsModalPreset } from '../hooks/useStUsdsTransactionForm';
 import { stUsdsPrepareErrorMessage } from '../lib/prepareErrorMessage';
-import { PRICE_IMPACT_HIGH_THRESHOLD_BPS, PRICE_IMPACT_WARNING_THRESHOLD_BPS } from '../lib/providerNotice';
+import { STUSDS_PREMIUM_HIGH_THRESHOLD, STUSDS_PREMIUM_WARNING_THRESHOLD } from '../lib/providerNotice';
 import { StUsdsProviderNotice } from './StUsdsProviderNotice';
 import { buildStUsdsEntryRows, buildStUsdsReviewRows } from './stUsdsModalRows';
 import { NO_VALUE, USER_RISKS_STUSDS_URL } from '@/lib/constants';
@@ -103,9 +103,8 @@ export function StUsdsModalForm({
     engineParams,
     providerSelection,
     acknowledgedPremiumBps,
-    needsImpactAcknowledgement,
-    impactAccepted,
-    setImpactAccepted,
+    priceAccepted,
+    setPriceAccepted,
     needsRiskAcknowledgement,
     riskAccepted,
     acceptRisk,
@@ -135,10 +134,10 @@ export function StUsdsModalForm({
     !amountReady ||
     !prepared ||
     providerSelection.isLoading ||
-    (needsImpactAcknowledgement && !impactAccepted) ||
+    (acknowledgedPremiumBps !== undefined && !priceAccepted) ||
     (needsRiskAcknowledgement && !riskAccepted);
 
-  const impactCheckboxId = useId();
+  const priceCheckboxId = useId();
   const riskCheckboxId = useId();
 
   const networkName = useNetworkName(chainId);
@@ -184,7 +183,7 @@ export function StUsdsModalForm({
   // A checked acknowledgement lapses if the price moves past what was accepted
   // while the user sits on review (the checkbox lives on the entry screen) —
   // this line explains the disabled confirm in place.
-  const impactLapsed = needsImpactAcknowledgement && !impactAccepted;
+  const priceLapsed = acknowledgedPremiumBps !== undefined && !priceAccepted;
   // Curve route: the tolerance set on the entry and the floor it puts under the
   // swap (stUSDS on a supply, USDS on a withdraw) — the same figure the engine
   // sends as the exchange's min-output.
@@ -234,10 +233,10 @@ export function StUsdsModalForm({
             )}
             dividerClassName="h-6"
           />
-          {impactLapsed && (
+          {priceLapsed && (
             <Text
               className="text-fgSecondary text-xs leading-[18px]"
-              data-testid="stusds-modal-review-impact-lapsed"
+              data-testid="stusds-modal-review-price-lapsed"
             >
               <Trans>
                 The price has moved since you accepted it. Go back to accept the new price before confirming.
@@ -257,7 +256,7 @@ export function StUsdsModalForm({
       isCurveRoute,
       networkName,
       feeCell,
-      impactLapsed,
+      priceLapsed,
       slippageValue,
       slippageMode,
       minReceivedDisplay,
@@ -307,11 +306,12 @@ export function StUsdsModalForm({
 
   const prepareErrorMessage = useMemo(() => stUsdsPrepareErrorMessage(error), [error]);
 
-  const acknowledgedBps = acknowledgedPremiumBps ?? 0;
-  const impactColor =
-    acknowledgedBps > PRICE_IMPACT_HIGH_THRESHOLD_BPS
+  // Same scale as the route notice colours the premium on.
+  const acknowledgedPremiumPercent = (acknowledgedPremiumBps ?? 0) / 100;
+  const priceColor =
+    acknowledgedPremiumPercent > STUSDS_PREMIUM_HIGH_THRESHOLD
       ? 'text-error'
-      : acknowledgedBps > PRICE_IMPACT_WARNING_THRESHOLD_BPS
+      : acknowledgedPremiumPercent > STUSDS_PREMIUM_WARNING_THRESHOLD
         ? 'text-statusWarning'
         : 'text-fgSecondary';
 
@@ -362,16 +362,16 @@ export function StUsdsModalForm({
 
         <ModalSummaryGrid rows={toGridCells(rows, 'stusds-modal-row', feeCell)} dividerClassName="h-8" />
 
-        {needsImpactAcknowledgement && (
-          <div className="flex items-start gap-2 pt-1" data-testid="stusds-modal-impact-acknowledgement">
+        {acknowledgedPremiumBps !== undefined && (
+          <div className="flex items-start gap-2 pt-1" data-testid="stusds-modal-price-acknowledgement">
             <Checkbox
-              id={impactCheckboxId}
-              checked={impactAccepted}
-              onCheckedChange={checked => setImpactAccepted(checked === true)}
+              id={priceCheckboxId}
+              checked={priceAccepted}
+              onCheckedChange={checked => setPriceAccepted(checked === true)}
               className="mt-0.5"
             />
-            <label htmlFor={impactCheckboxId} className="cursor-pointer">
-              <Text className={`font-graphik text-xs leading-[18px] ${impactColor}`}>
+            <label htmlFor={priceCheckboxId} className="cursor-pointer">
+              <Text className={`font-graphik text-xs leading-[18px] ${priceColor}`}>
                 {isSupply ? (
                   <Trans>
                     I understand that I’m buying stUSDS on the market {acknowledgedPercent}% above the

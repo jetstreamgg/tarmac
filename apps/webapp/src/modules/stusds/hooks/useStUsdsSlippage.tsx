@@ -5,7 +5,7 @@ import { formatNumber } from '@/utils';
 import { SlippageMenu } from '@/components/ui/SlippageMenu';
 
 const BPS = 10_000;
-const DEFAULT_SLIPPAGE = STUSDS_PROVIDER_CONFIG.maxSlippageBps / BPS;
+const DEFAULT_SLIPPAGE = STUSDS_PROVIDER_CONFIG.defaultSlippageBps / BPS;
 /** Upper bound of the custom input, in percent. */
 const MAX_SLIPPAGE_PERCENT = 5;
 
@@ -29,7 +29,7 @@ export function useStUsdsSlippage(): { slippageBps: number; slippageCell: StUsds
   const [slippage, setSlippage] = useState(DEFAULT_SLIPPAGE);
   // The menu reports 0 while its custom input is empty: the swap keeps the default
   // rather than a zero tolerance, which any pool movement would revert.
-  const slippageBps = slippage > 0 ? Math.round(slippage * BPS) : STUSDS_PROVIDER_CONFIG.maxSlippageBps;
+  const slippageBps = slippage > 0 ? Math.round(slippage * BPS) : STUSDS_PROVIDER_CONFIG.defaultSlippageBps;
 
   const action = useMemo(
     () => (
@@ -50,7 +50,7 @@ export function useStUsdsSlippage(): { slippageBps: number; slippageCell: StUsds
     slippageBps,
     slippageCell: {
       value: `${formatNumber(slippageBps / 100, { maxDecimals: 2 })}%`,
-      mode: slippageBps === STUSDS_PROVIDER_CONFIG.maxSlippageBps ? t`Auto` : t`Custom`,
+      mode: slippageBps === STUSDS_PROVIDER_CONFIG.defaultSlippageBps ? t`Auto` : t`Custom`,
       action
     }
   };

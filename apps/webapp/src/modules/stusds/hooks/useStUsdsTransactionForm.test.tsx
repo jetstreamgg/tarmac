@@ -235,21 +235,20 @@ describe('useStUsdsTransactionForm flag-driven max withdraw (APP-507)', () => {
     const { result, rerender } = renderForm();
 
     act(() => result.current.setMaxAmount());
-    expect(result.current.needsImpactAcknowledgement).toBe(true);
     expect(result.current.acknowledgedPremiumBps).toBe(350);
-    act(() => result.current.setImpactAccepted(true));
-    expect(result.current.impactAccepted).toBe(true);
+    act(() => result.current.setPriceAccepted(true));
+    expect(result.current.priceAccepted).toBe(true);
 
     // Amount drift within the tolerance — no re-check treadmill.
     setState({ curveMaxWithdraw: parseUnits('1010', 18), withdrawProvider: 'curve' });
     h.rateDifferencePercent = -3.58;
     rerender();
-    expect(result.current.impactAccepted).toBe(true);
+    expect(result.current.priceAccepted).toBe(true);
 
     // An improving price also holds — the user accepted worse.
     h.rateDifferencePercent = -2.5;
     rerender();
-    expect(result.current.impactAccepted).toBe(true);
+    expect(result.current.priceAccepted).toBe(true);
   });
 
   it('price acknowledgement lapses when the price moves past the tolerance', () => {
@@ -260,14 +259,14 @@ describe('useStUsdsTransactionForm flag-driven max withdraw (APP-507)', () => {
     const { result, rerender } = renderForm();
 
     act(() => result.current.setMaxAmount());
-    act(() => result.current.setImpactAccepted(true));
-    expect(result.current.impactAccepted).toBe(true);
+    act(() => result.current.setPriceAccepted(true));
+    expect(result.current.priceAccepted).toBe(true);
 
     // 3.5% → 3.7%: past the 0.1% tolerance — re-gate.
     h.rateDifferencePercent = -3.7;
     rerender();
-    expect(result.current.impactAccepted).toBe(false);
-    expect(result.current.needsImpactAcknowledgement).toBe(true);
+    expect(result.current.priceAccepted).toBe(false);
+    expect(result.current.acknowledgedPremiumBps).toBeDefined();
   });
 
   it('supply Max fills the wallet balance once and never follows (max is withdraw-only)', () => {
@@ -317,11 +316,10 @@ describe('useStUsdsTransactionForm Curve route gates (APP-719)', () => {
     h.rateDifferencePercent = -0.49;
     const { result, rerender } = renderForm('supply');
     act(() => result.current.onInput('100'));
-    expect(result.current.needsImpactAcknowledgement).toBe(false);
+    expect(result.current.acknowledgedPremiumBps).toBeUndefined();
 
     h.rateDifferencePercent = -0.5;
     rerender();
-    expect(result.current.needsImpactAcknowledgement).toBe(true);
     expect(result.current.acknowledgedPremiumBps).toBe(50);
   });
 
@@ -331,7 +329,7 @@ describe('useStUsdsTransactionForm Curve route gates (APP-719)', () => {
     h.selectionQuote = curveQuote(300);
     const { result } = renderForm('supply');
     act(() => result.current.onInput('100'));
-    expect(result.current.needsImpactAcknowledgement).toBe(false);
+    expect(result.current.acknowledgedPremiumBps).toBeUndefined();
   });
 
   it('asks nothing on the native route, whatever the rate difference', () => {
@@ -339,7 +337,7 @@ describe('useStUsdsTransactionForm Curve route gates (APP-719)', () => {
     h.rateDifferencePercent = -5;
     const { result } = renderForm('supply');
     act(() => result.current.onInput('100'));
-    expect(result.current.needsImpactAcknowledgement).toBe(false);
+    expect(result.current.acknowledgedPremiumBps).toBeUndefined();
     expect(result.current.slippageCell).toBeUndefined();
   });
 

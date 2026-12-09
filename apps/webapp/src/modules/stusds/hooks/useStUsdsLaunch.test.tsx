@@ -277,7 +277,10 @@ describe('useStUsdsLaunch — Curve supply calldata parity', () => {
 
     // exchange(i=USDS, j=stUSDS, dx=amount, min_dy=quote−0.05%, receiver) — the
     // engine applies the config-default slippage; the orchestrator passes none.
-    const minOutput = calculateMinOutputWithSlippage(SUPPLY_QUOTE_OUT, STUSDS_PROVIDER_CONFIG.maxSlippageBps);
+    const minOutput = calculateMinOutputWithSlippage(
+      SUPPLY_QUOTE_OUT,
+      STUSDS_PROVIDER_CONFIG.defaultSlippageBps
+    );
     expect(orch[1].args).toEqual([0n, 1n, AMOUNT, minOutput, TEST_ADDRESS]);
   });
 
@@ -334,7 +337,7 @@ describe('useStUsdsLaunch — Curve withdraw calldata parity', () => {
     expect(orch.map(c => c.functionName)).toEqual(['approve', 'exchange']);
 
     // exchange(i=stUSDS, j=USDS, dx=quoted stUSDS, min_dy=desired USDS−0.05%, receiver)
-    const minOutput = calculateMinOutputWithSlippage(AMOUNT, STUSDS_PROVIDER_CONFIG.maxSlippageBps);
+    const minOutput = calculateMinOutputWithSlippage(AMOUNT, STUSDS_PROVIDER_CONFIG.defaultSlippageBps);
     expect(orch[1].args).toEqual([1n, 0n, WITHDRAW_STUSDS_IN, minOutput, TEST_ADDRESS]);
   });
 
@@ -369,7 +372,7 @@ describe('useStUsdsLaunch — Curve withdraw slippage baseline', () => {
       stUsdsAmount: WITHDRAW_STUSDS_IN
     });
 
-    const minOutput = calculateMinOutputWithSlippage(QUOTE_OUT, STUSDS_PROVIDER_CONFIG.maxSlippageBps);
+    const minOutput = calculateMinOutputWithSlippage(QUOTE_OUT, STUSDS_PROVIDER_CONFIG.defaultSlippageBps);
     expect(orch.find(c => c.functionName === 'exchange')?.args).toEqual([
       1n,
       0n,

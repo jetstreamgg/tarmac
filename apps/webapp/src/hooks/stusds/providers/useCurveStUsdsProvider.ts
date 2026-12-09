@@ -164,7 +164,7 @@ export function useCurveStUsdsProvider(
       outputAmount,
       effectiveRate: quoteData.effectiveRate,
       feeAmount: 0n, // Fees included in quote
-      estimatedSlippageBps: STUSDS_PROVIDER_CONFIG.maxSlippageBps,
+      estimatedSlippageBps: STUSDS_PROVIDER_CONFIG.defaultSlippageBps,
       priceImpactBps: quoteData.priceImpactBps
     };
 

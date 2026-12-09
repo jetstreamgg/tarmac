@@ -66,13 +66,12 @@ export interface StUsdsTransactionForm {
   providerSelection: StUsdsProviderSelectionResult;
   /**
    * How far the Curve route is from the protocol price (bps) — above it on a
-   * supply, below it on a withdraw — when that needs accepting.
+   * supply, below it on a withdraw — when it is 0.5% or more, so the confirm
+   * requires the explicit checkbox. Undefined when nothing needs accepting.
    */
   acknowledgedPremiumBps: number | undefined;
-  /** Curve route ≥0.5% worse than the protocol price — confirm requires the explicit checkbox. */
-  needsImpactAcknowledgement: boolean;
-  impactAccepted: boolean;
-  setImpactAccepted: (checked: boolean) => void;
+  priceAccepted: boolean;
+  setPriceAccepted: (checked: boolean) => void;
   /** The expert-module risks must be acknowledged on a first supply, and on every supply through Curve. */
   needsRiskAcknowledgement: boolean;
   riskAccepted: boolean;
@@ -198,13 +197,12 @@ export function useStUsdsTransactionForm({
       ? premiumBps
       : undefined;
   const [acceptedPremiumBps, setAcceptedPremiumBps] = useState<number | null>(null);
-  const impactAccepted =
+  const priceAccepted =
     acceptedPremiumBps !== null &&
     acknowledgedPremiumBps !== undefined &&
     acknowledgedPremiumBps <= acceptedPremiumBps + PRICE_ACKNOWLEDGEMENT_TOLERANCE_BPS;
-  const setImpactAccepted = (checked: boolean) =>
+  const setPriceAccepted = (checked: boolean) =>
     setAcceptedPremiumBps(checked ? (acknowledgedPremiumBps ?? null) : null);
-  const needsImpactAcknowledgement = acknowledgedPremiumBps !== undefined;
 
   const { slippageBps, slippageCell } = useStUsdsSlippage();
 
@@ -249,13 +247,13 @@ export function useStUsdsTransactionForm({
     setValue(next);
     // Any amount change invalidates a previous price acknowledgement
     // (widget behavior — the price is amount-specific).
-    setImpactAccepted(false);
+    setPriceAccepted(false);
   };
   const setMaxAmount = () => {
     setValue(formatUnits(available, DECIMALS));
     // On withdraw, Max redeems the whole share balance; supply just fills the amount.
     setMax(!isSupply);
-    setImpactAccepted(false);
+    setPriceAccepted(false);
   };
   // The 25/50/100% chips — 100% routes through Max so the withdraw keeps the
   // whole-share-balance redemption (no dust) the old Max link wired.
@@ -263,7 +261,7 @@ export function useStUsdsTransactionForm({
     if (pct >= 100) return setMaxAmount();
     setMax(false);
     setValue(formatUnits((available * BigInt(pct)) / 100n, DECIMALS));
-    setImpactAccepted(false);
+    setPriceAccepted(false);
   };
 
   const runActive = useTransactionRunActive();
@@ -318,9 +316,8 @@ export function useStUsdsTransactionForm({
     engineParams,
     providerSelection,
     acknowledgedPremiumBps,
-    needsImpactAcknowledgement,
-    impactAccepted,
-    setImpactAccepted,
+    priceAccepted,
+    setPriceAccepted,
     needsRiskAcknowledgement,
     riskAccepted,
     acceptRisk,
