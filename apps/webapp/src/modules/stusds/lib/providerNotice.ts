@@ -67,7 +67,7 @@ export function getProviderMessage(
         case StUsdsBlockedReason.SUPPLY_CAPACITY_REACHED: {
           if (rateDifferencePercent < 0) {
             return i18n._(
-              msg`Routing through Curve with a ${rateText}% premium, as the supply capacity is reached`
+              msg`Protocol supply capacity is reached. Showing supply via Curve pool, which is currently ${rateText}% above the protocol price.`
             );
           } else if (rateDifferencePercent > 0) {
             return `${i18n._(msg`Routing through Curve for a better rate`)} (+${rateText}%)`;
@@ -83,12 +83,12 @@ export function getProviderMessage(
           }
           if (nativeMaxAmount === undefined) {
             return i18n._(
-              msg`Routing through Curve with a ${rateText}% premium, as the supply capacity is reached`
+              msg`Protocol supply capacity is reached. Showing supply via Curve pool, which is currently ${rateText}% above the protocol price.`
             );
           }
           const maxAmountText = formatBigInt(nativeMaxAmount, { compact: true });
           return i18n._(
-            msg`Routing through Curve with a ${rateText}% premium. Avoid the premium by supplying ${maxAmountText} USDS (the remaining native capacity) or less.`
+            msg`Showing supply via Curve pool, which is currently ${rateText}% above the protocol price. Avoid this by supplying ${maxAmountText} USDS (the remaining native capacity) or less.`
           );
         }
 
@@ -96,7 +96,7 @@ export function getProviderMessage(
         case StUsdsBlockedReason.LIQUIDITY_EXHAUSTED: {
           if (rateDifferencePercent < 0) {
             return i18n._(
-              msg`Routing through Curve with a ${rateText}% premium, as the liquidity is exhausted`
+              msg`Protocol liquidity is exhausted. Showing withdrawal via Curve pool, which is currently ${rateText}% below the protocol price.`
             );
           } else if (rateDifferencePercent > 0) {
             return `${i18n._(msg`Routing through Curve for a better rate`)} (+${rateText}%)`;
@@ -112,12 +112,12 @@ export function getProviderMessage(
           }
           if (nativeMaxAmount === undefined) {
             return i18n._(
-              msg`Routing through Curve with a ${rateText}% premium, as the liquidity is exhausted`
+              msg`Protocol liquidity is exhausted. Showing withdrawal via Curve pool, which is currently ${rateText}% below the protocol price.`
             );
           }
           const maxAmountText = formatBigInt(nativeMaxAmount, { compact: true });
           return i18n._(
-            msg`Routing through Curve with a ${rateText}% premium. Avoid the premium by withdrawing ${maxAmountText} USDS (the available native liquidity) or less.`
+            msg`Showing withdrawal via Curve pool, which is currently ${rateText}% below the protocol price. Avoid this by withdrawing ${maxAmountText} USDS (the available native liquidity) or less.`
           );
         }
 
