@@ -11,7 +11,7 @@ const MAX_SLIPPAGE_PERCENT = 5;
 
 /** What the modal grids draw for the slippage tolerance of a Curve route. */
 export type StUsdsSlippageCell = {
-  /** Formatted tolerance (e.g. "0.50%"). */
+  /** Formatted tolerance (e.g. "0.05%"). */
   value: string;
   /** "Auto" at the default, "Custom" otherwise. */
   mode: string;

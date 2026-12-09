@@ -27,7 +27,7 @@ const stUsdsRateCell = (rate: string) => rateCell('Rate', rate, undefined, 'stus
 
 /** The Curve route's slippage tolerance, as the grids draw it. */
 export type StUsdsSlippageInput = {
-  /** Current tolerance, formatted (e.g. "0.5%"). */
+  /** Current tolerance, formatted (e.g. "0.05%"). */
   value: string;
   /** Mode badge text — "Auto" at the default, "Custom" otherwise. */
   mode: string;

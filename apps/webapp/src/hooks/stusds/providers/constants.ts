@@ -16,7 +16,7 @@ export const STUSDS_PROVIDER_CONFIG: StUsdsRateComparisonConfig = {
    * in the stUSDS modal. Slippage is the acceptable deviation from the quoted price
    * during execution due to price movement between quote and transaction confirmation.
    */
-  maxSlippageBps: 50 // 0.5%
+  maxSlippageBps: 5 // 0.05%
 } as const;
 
 /**

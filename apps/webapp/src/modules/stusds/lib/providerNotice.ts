@@ -9,10 +9,10 @@ import type { StUsdsLaunchFlow } from '../hooks/useStUsdsLaunch';
 export const STUSDS_PREMIUM_WARNING_THRESHOLD = 2; // Yellow warning above 2%
 export const STUSDS_PREMIUM_HIGH_THRESHOLD = 10; // Red/high premium above 10%
 
-// Price impact thresholds (basis points)
-// A Curve route this far (or further) from the protocol price, or with this much
-// price impact, needs the user's explicit acceptance (APP-719: down from 2%).
-export const MAX_PRICE_IMPACT_BPS_WITHOUT_WARNING = 50; // 0.5%
+// Premium thresholds (basis points)
+// A Curve route this much (or more) worse than the protocol price needs the
+// user's explicit acceptance (APP-719: down from 2%).
+export const MAX_PREMIUM_BPS_WITHOUT_ACKNOWLEDGEMENT = 50; // 0.5%
 // How far the price may drift past what the user accepted before they are asked again.
 export const PRICE_ACKNOWLEDGEMENT_TOLERANCE_BPS = 10; // 0.1%
 export const PRICE_IMPACT_WARNING_THRESHOLD_BPS = 500; // 5% - amber warning color

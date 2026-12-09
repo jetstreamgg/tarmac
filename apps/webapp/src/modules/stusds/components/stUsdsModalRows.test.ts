@@ -140,14 +140,14 @@ describe('buildStUsdsReviewRows — vault-template review grids', () => {
 });
 
 describe('stUSDS modal rows — Curve route slippage (APP-719)', () => {
-  const SLIPPAGE = { value: '0.5%', mode: 'Auto' } as const;
+  const SLIPPAGE = { value: '0.05%', mode: 'Auto' } as const;
 
   it('pairs the Slippage cell and its gear with Network fee on the entry', () => {
     const action = { gear: true } as unknown as React.ReactNode;
     const rows = buildStUsdsEntryRows({ ...ENTRY_INPUT, slippage: { ...SLIPPAGE, action } });
     expect(gridLabels(rows).at(-1)).toEqual(['Slippage', 'Network fee']);
     const cell = byLabel(rows)['Slippage'];
-    expect(cell).toMatchObject({ kind: 'single', labelBadge: 'Auto', value: '0.5%' });
+    expect(cell).toMatchObject({ kind: 'single', labelBadge: 'Auto', value: '0.05%' });
     expect(cell.action).toBe(action);
   });
 

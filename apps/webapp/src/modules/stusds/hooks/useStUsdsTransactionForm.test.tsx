@@ -230,23 +230,24 @@ describe('useStUsdsTransactionForm flag-driven max withdraw (APP-507)', () => {
   it('price acknowledgement holds while the max drifts within the tolerance (or improves)', () => {
     setState({ curveMaxWithdraw: parseUnits('1005', 18), withdrawProvider: 'curve' });
     h.selectedProvider = 'curve';
-    h.selectionQuote = { rateInfo: { priceImpactBps: 350 }, outputAmount: 0n, inputAmount: 0n };
+    h.selectionQuote = { rateInfo: { priceImpactBps: 0 }, outputAmount: 0n, inputAmount: 0n };
+    h.rateDifferencePercent = -3.5;
     const { result, rerender } = renderForm();
 
     act(() => result.current.setMaxAmount());
     expect(result.current.needsImpactAcknowledgement).toBe(true);
-    expect(result.current.priceAcknowledgement).toEqual({ kind: 'impact', bps: 350 });
+    expect(result.current.acknowledgedPremiumBps).toBe(350);
     act(() => result.current.setImpactAccepted(true));
     expect(result.current.impactAccepted).toBe(true);
 
     // Amount drift within the tolerance — no re-check treadmill.
     setState({ curveMaxWithdraw: parseUnits('1010', 18), withdrawProvider: 'curve' });
-    h.selectionQuote = { rateInfo: { priceImpactBps: 358 }, outputAmount: 0n, inputAmount: 0n };
+    h.rateDifferencePercent = -3.58;
     rerender();
     expect(result.current.impactAccepted).toBe(true);
 
     // An improving price also holds — the user accepted worse.
-    h.selectionQuote = { rateInfo: { priceImpactBps: 250 }, outputAmount: 0n, inputAmount: 0n };
+    h.rateDifferencePercent = -2.5;
     rerender();
     expect(result.current.impactAccepted).toBe(true);
   });
@@ -254,7 +255,8 @@ describe('useStUsdsTransactionForm flag-driven max withdraw (APP-507)', () => {
   it('price acknowledgement lapses when the price moves past the tolerance', () => {
     setState({ curveMaxWithdraw: parseUnits('1005', 18), withdrawProvider: 'curve' });
     h.selectedProvider = 'curve';
-    h.selectionQuote = { rateInfo: { priceImpactBps: 350 }, outputAmount: 0n, inputAmount: 0n };
+    h.selectionQuote = { rateInfo: { priceImpactBps: 0 }, outputAmount: 0n, inputAmount: 0n };
+    h.rateDifferencePercent = -3.5;
     const { result, rerender } = renderForm();
 
     act(() => result.current.setMaxAmount());
@@ -262,7 +264,7 @@ describe('useStUsdsTransactionForm flag-driven max withdraw (APP-507)', () => {
     expect(result.current.impactAccepted).toBe(true);
 
     // 3.5% → 3.7%: past the 0.1% tolerance — re-gate.
-    h.selectionQuote = { rateInfo: { priceImpactBps: 370 }, outputAmount: 0n, inputAmount: 0n };
+    h.rateDifferencePercent = -3.7;
     rerender();
     expect(result.current.impactAccepted).toBe(false);
     expect(result.current.needsImpactAcknowledgement).toBe(true);
@@ -320,24 +322,16 @@ describe('useStUsdsTransactionForm Curve route gates (APP-719)', () => {
     h.rateDifferencePercent = -0.5;
     rerender();
     expect(result.current.needsImpactAcknowledgement).toBe(true);
-    expect(result.current.priceAcknowledgement).toEqual({ kind: 'premium', bps: 50 });
+    expect(result.current.acknowledgedPremiumBps).toBe(50);
   });
 
-  it('names the premium rather than the price impact when both are over the threshold', () => {
-    h.rateDifferencePercent = -2.22;
-    h.selectionQuote = curveQuote(80);
-    const { result } = renderForm('supply');
-    act(() => result.current.onInput('100'));
-    expect(result.current.priceAcknowledgement).toEqual({ kind: 'premium', bps: 222 });
-  });
-
-  it('falls back to the price impact when Curve is not worse than the protocol price', () => {
+  it('asks nothing for price impact alone when Curve is not worse than the protocol price', () => {
     // Buying below the protocol price, but the trade itself moves the pool 3%.
     h.rateDifferencePercent = 8;
     h.selectionQuote = curveQuote(300);
     const { result } = renderForm('supply');
     act(() => result.current.onInput('100'));
-    expect(result.current.priceAcknowledgement).toEqual({ kind: 'impact', bps: 300 });
+    expect(result.current.needsImpactAcknowledgement).toBe(false);
   });
 
   it('asks nothing on the native route, whatever the rate difference', () => {
@@ -370,7 +364,7 @@ describe('useStUsdsTransactionForm Curve route gates (APP-719)', () => {
 
   it('hands the engine the default slippage and shows it on the Curve route', () => {
     const { result } = renderForm('supply');
-    expect(result.current.engineParams.slippageBps).toBe(50);
-    expect(result.current.slippageCell).toMatchObject({ value: '0.50%', mode: 'Auto' });
+    expect(result.current.engineParams.slippageBps).toBe(5);
+    expect(result.current.slippageCell).toMatchObject({ value: '0.05%', mode: 'Auto' });
   });
 });

@@ -102,7 +102,7 @@ export function StUsdsModalForm({
     withdrawalsUnavailable,
     engineParams,
     providerSelection,
-    priceAcknowledgement,
+    acknowledgedPremiumBps,
     needsImpactAcknowledgement,
     impactAccepted,
     setImpactAccepted,
@@ -179,9 +179,8 @@ export function StUsdsModalForm({
     : amountDisplay;
   const earningsAfterDisplay = projectEarnings(positionAfter);
   const isCurveRoute = providerSelection.selectedProvider === StUsdsProviderType.CURVE;
-  // The figure the acknowledgement checkbox names: the premium over the protocol
-  // price, or the price impact when the route isn't worse than the protocol's.
-  const acknowledgedPercent = formatNumber((priceAcknowledgement?.bps ?? 0) / 100, { maxDecimals: 2 });
+  // The figure the acknowledgement checkbox names: how far the route is from the protocol price.
+  const acknowledgedPercent = formatNumber((acknowledgedPremiumBps ?? 0) / 100, { maxDecimals: 2 });
   // A checked acknowledgement lapses if the price moves past what was accepted
   // while the user sits on review (the checkbox lives on the entry screen) —
   // this line explains the disabled confirm in place.
@@ -308,7 +307,7 @@ export function StUsdsModalForm({
 
   const prepareErrorMessage = useMemo(() => stUsdsPrepareErrorMessage(error), [error]);
 
-  const acknowledgedBps = priceAcknowledgement?.bps ?? 0;
+  const acknowledgedBps = acknowledgedPremiumBps ?? 0;
   const impactColor =
     acknowledgedBps > PRICE_IMPACT_HIGH_THRESHOLD_BPS
       ? 'text-error'
@@ -373,12 +372,7 @@ export function StUsdsModalForm({
             />
             <label htmlFor={impactCheckboxId} className="cursor-pointer">
               <Text className={`font-graphik text-xs leading-[18px] ${impactColor}`}>
-                {priceAcknowledgement?.kind === 'impact' ? (
-                  <Trans>
-                    I understand that the price impact of this trade is {acknowledgedPercent}% and choose to
-                    proceed anyway.
-                  </Trans>
-                ) : isSupply ? (
+                {isSupply ? (
                   <Trans>
                     I understand that I’m buying stUSDS on the market {acknowledgedPercent}% above the
                     protocol price and choose to proceed anyway.
