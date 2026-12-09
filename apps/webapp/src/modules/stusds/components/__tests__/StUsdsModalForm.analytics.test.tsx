@@ -60,6 +60,7 @@ vi.mock('../../hooks/useStUsdsTransactionForm', async importOriginal => {
         allProvidersBlocked: false
       },
       acknowledgedPremiumBps: undefined,
+      protocolPriceUnknown: false,
       priceAccepted: false,
       setPriceAccepted: () => {},
       needsRiskAcknowledgement: false,

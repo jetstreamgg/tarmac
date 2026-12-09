@@ -103,6 +103,7 @@ export function StUsdsModalForm({
     engineParams,
     providerSelection,
     acknowledgedPremiumBps,
+    protocolPriceUnknown,
     priceAccepted,
     setPriceAccepted,
     needsRiskAcknowledgement,
@@ -134,6 +135,7 @@ export function StUsdsModalForm({
     !amountReady ||
     !prepared ||
     providerSelection.isLoading ||
+    protocolPriceUnknown ||
     (acknowledgedPremiumBps !== undefined && !priceAccepted) ||
     (needsRiskAcknowledgement && !riskAccepted);
 
@@ -183,7 +185,11 @@ export function StUsdsModalForm({
   // A checked acknowledgement lapses if the price moves past what was accepted
   // while the user sits on review (the checkbox lives on the entry screen) —
   // this line explains the disabled confirm in place.
+  const protocolPriceUnknownCopy = t`Couldn't load the protocol price to compare this route against. Try again in a moment.`;
   const priceLapsed = acknowledgedPremiumBps !== undefined && !priceAccepted;
+  // The same for the expert-risk acknowledgement, which a supply starts owing
+  // when a quote refresh moves it from the native route onto Curve.
+  const riskOwed = needsRiskAcknowledgement && !riskAccepted;
   // Curve route: the tolerance set on the entry and the floor it puts under the
   // swap (stUSDS on a supply, USDS on a withdraw) — the same figure the engine
   // sends as the exchange's min-output.
@@ -233,6 +239,24 @@ export function StUsdsModalForm({
             )}
             dividerClassName="h-6"
           />
+          {protocolPriceUnknown && (
+            <Text
+              className="text-error text-xs leading-[18px]"
+              data-testid="stusds-modal-review-price-unknown"
+            >
+              {protocolPriceUnknownCopy}
+            </Text>
+          )}
+          {riskOwed && (
+            <Text
+              className="text-fgSecondary text-xs leading-[18px]"
+              data-testid="stusds-modal-review-risk-owed"
+            >
+              <Trans>
+                This supply now routes through Curve. Go back to accept the stUSDS risks before confirming.
+              </Trans>
+            </Text>
+          )}
           {priceLapsed && (
             <Text
               className="text-fgSecondary text-xs leading-[18px]"
@@ -257,6 +281,9 @@ export function StUsdsModalForm({
       networkName,
       feeCell,
       priceLapsed,
+      riskOwed,
+      protocolPriceUnknown,
+      protocolPriceUnknownCopy,
       slippageValue,
       slippageMode,
       minReceivedDisplay,
@@ -409,6 +436,12 @@ export function StUsdsModalForm({
               </Text>
             </label>
           </div>
+        )}
+
+        {protocolPriceUnknown && (
+          <Text className="text-error text-sm" data-testid="stusds-modal-price-unknown">
+            {protocolPriceUnknownCopy}
+          </Text>
         )}
 
         {prepareErrorMessage && amountReady && (

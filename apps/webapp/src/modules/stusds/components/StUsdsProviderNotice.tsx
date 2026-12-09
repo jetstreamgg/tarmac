@@ -8,7 +8,8 @@ import type { StUsdsLaunchFlow } from '../hooks/useStUsdsLaunch';
 import {
   getProviderMessage,
   STUSDS_PREMIUM_HIGH_THRESHOLD,
-  STUSDS_PREMIUM_WARNING_THRESHOLD
+  STUSDS_PREMIUM_WARNING_THRESHOLD,
+  hasProtocolPrice
 } from '../lib/providerNotice';
 
 /**
@@ -37,6 +38,9 @@ export function StUsdsProviderNotice({
 
   const isCurve = selectedProvider === StUsdsProviderType.CURVE;
   const isWarning = selectionReason === StUsdsSelectionReason.ALL_BLOCKED;
+
+  // No protocol price to compare against: the figure would be wrong, and the form says why it is held.
+  if (isCurve && !isLoading && !hasProtocolPrice(providerSelection)) return null;
 
   if (isLoading) {
     return (

@@ -18,7 +18,8 @@ import { useAmountToast, type AmountToastTitles } from '@/modules/ui/hooks/useAm
 import { useSettledAmount } from '@/modules/ui/hooks/useSettledAmount';
 import {
   MAX_PREMIUM_BPS_WITHOUT_ACKNOWLEDGEMENT,
-  PRICE_ACKNOWLEDGEMENT_TOLERANCE_BPS
+  PRICE_ACKNOWLEDGEMENT_TOLERANCE_BPS,
+  hasProtocolPrice
 } from '../lib/providerNotice';
 import { useStUsdsSlippage, type StUsdsSlippageCell } from './useStUsdsSlippage';
 import { StUsdsAmountSummary } from '../components/StUsdsAmountSummary';
@@ -70,6 +71,11 @@ export interface StUsdsTransactionForm {
    * requires the explicit checkbox. Undefined when nothing needs accepting.
    */
   acknowledgedPremiumBps: number | undefined;
+  /**
+   * Curve route with no protocol price to measure it against (the native quote
+   * failed): the premium is unknown, so the confirm is held until it loads.
+   */
+  protocolPriceUnknown: boolean;
   priceAccepted: boolean;
   setPriceAccepted: (checked: boolean) => void;
   /** The expert-module risks must be acknowledged on a first supply, and on every supply through Curve. */
@@ -189,11 +195,12 @@ export function useStUsdsTransactionForm({
   // the price has moved past that. Explicit user edits still clear it in the
   // handlers below.
   const premiumBps = Math.round(-providerSelection.rateDifferencePercent * 100);
+  const curveQuoted =
+    isCurveSelected && providerSelection.selectedQuote !== undefined && debouncedAmount > 0n;
+  const protocolPriceUnknown =
+    curveQuoted && !providerSelection.isLoading && !hasProtocolPrice(providerSelection);
   const acknowledgedPremiumBps =
-    isCurveSelected &&
-    providerSelection.selectedQuote !== undefined &&
-    debouncedAmount > 0n &&
-    premiumBps >= MAX_PREMIUM_BPS_WITHOUT_ACKNOWLEDGEMENT
+    curveQuoted && !protocolPriceUnknown && premiumBps >= MAX_PREMIUM_BPS_WITHOUT_ACKNOWLEDGEMENT
       ? premiumBps
       : undefined;
   const [acceptedPremiumBps, setAcceptedPremiumBps] = useState<number | null>(null);
@@ -316,6 +323,7 @@ export function useStUsdsTransactionForm({
     engineParams,
     providerSelection,
     acknowledgedPremiumBps,
+    protocolPriceUnknown,
     priceAccepted,
     setPriceAccepted,
     needsRiskAcknowledgement,

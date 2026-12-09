@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   selectionQuote: undefined as Record<string, unknown> | undefined,
   // Curve against native, in percent: negative = Curve is worse (a premium).
   rateDifferencePercent: 0,
+  nativeRate: 10n ** 18n,
   expertRiskDisclaimerShown: true,
   // When set, useDebounce returns this instead of the live value — simulates
   // the settle window after an amount change.
@@ -47,7 +48,7 @@ vi.mock('@/hooks', async importOriginal => {
       selectedProvider: h.selectedProvider,
       selectionReason: 'native_default',
       selectedQuote: h.selectionQuote,
-      nativeProvider: undefined,
+      nativeProvider: { quote: { rateInfo: { effectiveRate: h.nativeRate } } },
       curveProvider: undefined,
       allProvidersBlocked: false,
       rateDifferencePercent: h.rateDifferencePercent,
@@ -306,6 +307,7 @@ describe('useStUsdsTransactionForm Curve route gates (APP-719)', () => {
     setState();
     h.selectedProvider = 'curve';
     h.selectionQuote = curveQuote(0);
+    h.nativeRate = 10n ** 18n;
     h.rateDifferencePercent = 0;
     h.expertRiskDisclaimerShown = true;
     h.debounceLagged = undefined;
@@ -329,6 +331,16 @@ describe('useStUsdsTransactionForm Curve route gates (APP-719)', () => {
     h.selectionQuote = curveQuote(300);
     const { result } = renderForm('supply');
     act(() => result.current.onInput('100'));
+    expect(result.current.acknowledgedPremiumBps).toBeUndefined();
+  });
+
+  it('holds the confirm as unknown when the native quote has no rate, rather than reading a discount', () => {
+    // A failed native preview compares as Curve being 100% better.
+    h.nativeRate = 0n;
+    h.rateDifferencePercent = 100;
+    const { result } = renderForm('supply');
+    act(() => result.current.onInput('100'));
+    expect(result.current.protocolPriceUnknown).toBe(true);
     expect(result.current.acknowledgedPremiumBps).toBeUndefined();
   });
 

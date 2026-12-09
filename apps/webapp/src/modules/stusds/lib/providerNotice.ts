@@ -1,6 +1,6 @@
 import { msg } from '@lingui/core/macro';
 import type { I18n } from '@lingui/core';
-import { StUsdsSelectionReason, StUsdsBlockedReason } from '@/hooks';
+import { StUsdsSelectionReason, StUsdsBlockedReason, type StUsdsProviderSelectionResult } from '@/hooks';
 import { createNumberFormatter, formatBigInt } from '@/utils';
 import type { StUsdsLaunchFlow } from '../hooks/useStUsdsLaunch';
 
@@ -16,6 +16,14 @@ export const STUSDS_PREMIUM_HIGH_THRESHOLD = 10; // Red/high premium above 10%
 export const MAX_PREMIUM_BPS_WITHOUT_ACKNOWLEDGEMENT = 50; // 0.5%
 // How far the price may drift past what the user accepted before they are asked again.
 export const PRICE_ACKNOWLEDGEMENT_TOLERANCE_BPS = 10; // 0.1%
+
+/**
+ * Whether the native quote carries a rate to measure a Curve route against.
+ * Without one (the preview read failed) the rate difference is meaningless:
+ * it reads as Curve being far better, whatever the pool price is.
+ */
+export const hasProtocolPrice = (providerSelection: StUsdsProviderSelectionResult): boolean =>
+  (providerSelection.nativeProvider?.quote?.rateInfo.effectiveRate ?? 0n) > 0n;
 
 /**
  * The user-facing explanation of why a transaction is routed through Curve (or
