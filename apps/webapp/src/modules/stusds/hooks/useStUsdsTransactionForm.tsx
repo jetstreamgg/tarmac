@@ -13,7 +13,6 @@ import {
 } from '@/hooks';
 import { calculateApyFromStr, formatNumber } from '@/utils';
 import { parseAmountInput } from '@/lib/amountInput';
-import { useConfigContext } from '@/modules/config/hooks/useConfigContext';
 import { useAmountToast, type AmountToastTitles } from '@/modules/ui/hooks/useAmountForm';
 import { useSettledAmount } from '@/modules/ui/hooks/useSettledAmount';
 import {
@@ -70,7 +69,7 @@ export interface StUsdsTransactionForm {
    * supply, below it on a withdraw — when it is 0.5% or more, so the confirm
    * requires the explicit checkbox. Undefined when nothing needs accepting.
    */
-  acknowledgedPremiumBps: number | undefined;
+  premiumToAcceptBps: number | undefined;
   /**
    * Curve route with no protocol price to measure it against (the native quote
    * failed): the premium is unknown, so the confirm is held until it loads.
@@ -78,10 +77,9 @@ export interface StUsdsTransactionForm {
   protocolPriceUnknown: boolean;
   priceAccepted: boolean;
   setPriceAccepted: (checked: boolean) => void;
-  /** The expert-module risks must be acknowledged on a first supply, and on every supply through Curve. */
-  needsRiskAcknowledgement: boolean;
+  /** The expert-module risks, acknowledged on every supply whatever the route (APP-719). */
   riskAccepted: boolean;
-  acceptRisk: (checked: boolean) => void;
+  setRiskAccepted: (checked: boolean) => void;
   /** Slippage tolerance of the Curve route, for the grids; undefined on the native route. */
   slippageCell: StUsdsSlippageCell | undefined;
   /** Slippage tolerance in bps behind the Curve swap's min-output. */
@@ -99,9 +97,7 @@ export interface StUsdsTransactionForm {
  * widget's provider-aware derivations: the amount/Max state, native-vs-Curve
  * selection on the debounced amount, capacity/liquidity max limits, the
  * price acknowledgement gate, the Curve route's slippage tolerance, and the
- * expert-risk acknowledgement (one-time on the native route, persisted via the
- * legacy `expertRiskDisclaimer*` config keys so prior acknowledgments carry
- * over; asked every time on the Curve route).
+ * expert-risk acknowledgement every supply asks for.
  */
 export function useStUsdsTransactionForm({
   flow,
@@ -199,38 +195,23 @@ export function useStUsdsTransactionForm({
     isCurveSelected && providerSelection.selectedQuote !== undefined && debouncedAmount > 0n;
   const protocolPriceUnknown =
     curveQuoted && !providerSelection.isLoading && !hasProtocolPrice(providerSelection);
-  const acknowledgedPremiumBps =
+  const premiumToAcceptBps =
     curveQuoted && !protocolPriceUnknown && premiumBps >= MAX_PREMIUM_BPS_WITHOUT_ACKNOWLEDGEMENT
       ? premiumBps
       : undefined;
   const [acceptedPremiumBps, setAcceptedPremiumBps] = useState<number | null>(null);
   const priceAccepted =
     acceptedPremiumBps !== null &&
-    acknowledgedPremiumBps !== undefined &&
-    acknowledgedPremiumBps <= acceptedPremiumBps + PRICE_ACKNOWLEDGEMENT_TOLERANCE_BPS;
+    premiumToAcceptBps !== undefined &&
+    premiumToAcceptBps <= acceptedPremiumBps + PRICE_ACKNOWLEDGEMENT_TOLERANCE_BPS;
   const setPriceAccepted = (checked: boolean) =>
-    setAcceptedPremiumBps(checked ? (acknowledgedPremiumBps ?? null) : null);
+    setAcceptedPremiumBps(checked ? (premiumToAcceptBps ?? null) : null);
 
   const { slippageBps, slippageCell } = useStUsdsSlippage();
 
-  // Expert-risk acknowledgement. On the native route it is asked once: the need
-  // is captured at mount so the checkbox row doesn't vanish mid-session once the
-  // config persists, and the legacy keys are reused so users who dismissed the
-  // old banner skip it. A supply through Curve asks every time (APP-719).
-  const { expertRiskDisclaimerShown, userConfig, updateUserConfig } = useConfigContext();
-  const [firstTimeRisk] = useState(() => isSupply && !expertRiskDisclaimerShown);
-  const needsRiskAcknowledgement = firstTimeRisk || (isSupply && isCurveSelected);
+  // Expert-risk acknowledgement: every supply asks for it, on either route, each
+  // time the modal opens (APP-719) — nothing is remembered.
   const [riskAccepted, setRiskAccepted] = useState(false);
-  const acceptRisk = (checked: boolean) => {
-    setRiskAccepted(checked);
-    if (checked && !expertRiskDisclaimerShown) {
-      updateUserConfig({
-        ...userConfig,
-        expertRiskDisclaimerShown: true,
-        expertRiskDisclaimerDismissed: true
-      });
-    }
-  };
 
   // Max readiness needs a real max: zero (nothing to withdraw) or a still-loading
   // Curve max quote (whose transient fallback is the smaller native max) hold
@@ -322,13 +303,12 @@ export function useStUsdsTransactionForm({
     ),
     engineParams,
     providerSelection,
-    acknowledgedPremiumBps,
+    premiumToAcceptBps,
     protocolPriceUnknown,
     priceAccepted,
     setPriceAccepted,
-    needsRiskAcknowledgement,
     riskAccepted,
-    acceptRisk,
+    setRiskAccepted,
     slippageCell: isCurveSelected ? slippageCell : undefined,
     slippageBps,
     toast,

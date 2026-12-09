@@ -31,27 +31,25 @@ export function useStUsdsSlippage(): { slippageBps: number; slippageCell: StUsds
   // rather than a zero tolerance, which any pool movement would revert.
   const slippageBps = slippage > 0 ? Math.round(slippage * BPS) : STUSDS_PROVIDER_CONFIG.defaultSlippageBps;
 
-  const action = useMemo(
-    () => (
-      <SlippageMenu
-        value={slippage}
-        defaultValue={DEFAULT_SLIPPAGE}
-        onChange={setSlippage}
-        max={MAX_SLIPPAGE_PERCENT}
-        // The grid's inline gear, as the Pendle modals draw it.
-        triggerClassName="text-fgSecondary hover:text-fgPrimary data-[state=open]:text-fgPrimary p-0 [&>svg]:size-3"
-        dataTestId="stusds-slippage-menu"
-      />
-    ),
-    [slippage]
-  );
-
-  return {
-    slippageBps,
-    slippageCell: {
+  // Stable between changes, so the form's review memo can depend on the cell itself.
+  const slippageCell = useMemo<StUsdsSlippageCell>(
+    () => ({
       value: `${formatNumber(slippageBps / 100, { maxDecimals: 2 })}%`,
       mode: slippageBps === STUSDS_PROVIDER_CONFIG.defaultSlippageBps ? t`Auto` : t`Custom`,
-      action
-    }
-  };
+      action: (
+        <SlippageMenu
+          value={slippage}
+          defaultValue={DEFAULT_SLIPPAGE}
+          onChange={setSlippage}
+          max={MAX_SLIPPAGE_PERCENT}
+          // The grid's inline gear, as the Pendle modals draw it.
+          triggerClassName="text-fgSecondary hover:text-fgPrimary data-[state=open]:text-fgPrimary p-0 [&>svg]:size-3"
+          dataTestId="stusds-slippage-menu"
+        />
+      )
+    }),
+    [slippage, slippageBps]
+  );
+
+  return { slippageBps, slippageCell };
 }

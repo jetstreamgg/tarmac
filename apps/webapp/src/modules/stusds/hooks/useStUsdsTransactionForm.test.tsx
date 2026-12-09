@@ -19,7 +19,6 @@ const h = vi.hoisted(() => ({
   // Curve against native, in percent: negative = Curve is worse (a premium).
   rateDifferencePercent: 0,
   nativeRate: 10n ** 18n,
-  expertRiskDisclaimerShown: true,
   // When set, useDebounce returns this instead of the live value — simulates
   // the settle window after an amount change.
   debounceLagged: undefined as bigint | undefined
@@ -59,14 +58,6 @@ vi.mock('@/hooks', async importOriginal => {
     })
   };
 });
-
-vi.mock('@/modules/config/hooks/useConfigContext', () => ({
-  useConfigContext: () => ({
-    expertRiskDisclaimerShown: h.expertRiskDisclaimerShown,
-    userConfig: {},
-    updateUserConfig: vi.fn()
-  })
-}));
 
 import { useStUsdsTransactionForm } from './useStUsdsTransactionForm';
 
@@ -112,7 +103,6 @@ describe('useStUsdsTransactionForm flag-driven max withdraw (APP-507)', () => {
     h.selectedProvider = 'native';
     h.selectionQuote = undefined;
     h.rateDifferencePercent = 0;
-    h.expertRiskDisclaimerShown = true;
     h.debounceLagged = undefined;
   });
   afterEach(() => cleanup());
@@ -236,7 +226,7 @@ describe('useStUsdsTransactionForm flag-driven max withdraw (APP-507)', () => {
     const { result, rerender } = renderForm();
 
     act(() => result.current.setMaxAmount());
-    expect(result.current.acknowledgedPremiumBps).toBe(350);
+    expect(result.current.premiumToAcceptBps).toBe(350);
     act(() => result.current.setPriceAccepted(true));
     expect(result.current.priceAccepted).toBe(true);
 
@@ -267,7 +257,7 @@ describe('useStUsdsTransactionForm flag-driven max withdraw (APP-507)', () => {
     h.rateDifferencePercent = -3.7;
     rerender();
     expect(result.current.priceAccepted).toBe(false);
-    expect(result.current.acknowledgedPremiumBps).toBeDefined();
+    expect(result.current.premiumToAcceptBps).toBeDefined();
   });
 
   it('supply Max fills the wallet balance once and never follows (max is withdraw-only)', () => {
@@ -309,7 +299,6 @@ describe('useStUsdsTransactionForm Curve route gates (APP-719)', () => {
     h.selectionQuote = curveQuote(0);
     h.nativeRate = 10n ** 18n;
     h.rateDifferencePercent = 0;
-    h.expertRiskDisclaimerShown = true;
     h.debounceLagged = undefined;
   });
   afterEach(() => cleanup());
@@ -318,11 +307,11 @@ describe('useStUsdsTransactionForm Curve route gates (APP-719)', () => {
     h.rateDifferencePercent = -0.49;
     const { result, rerender } = renderForm('supply');
     act(() => result.current.onInput('100'));
-    expect(result.current.acknowledgedPremiumBps).toBeUndefined();
+    expect(result.current.premiumToAcceptBps).toBeUndefined();
 
     h.rateDifferencePercent = -0.5;
     rerender();
-    expect(result.current.acknowledgedPremiumBps).toBe(50);
+    expect(result.current.premiumToAcceptBps).toBe(50);
   });
 
   it('asks nothing for price impact alone when Curve is not worse than the protocol price', () => {
@@ -331,7 +320,7 @@ describe('useStUsdsTransactionForm Curve route gates (APP-719)', () => {
     h.selectionQuote = curveQuote(300);
     const { result } = renderForm('supply');
     act(() => result.current.onInput('100'));
-    expect(result.current.acknowledgedPremiumBps).toBeUndefined();
+    expect(result.current.premiumToAcceptBps).toBeUndefined();
   });
 
   it('holds the confirm as unknown when the native quote has no rate, rather than reading a discount', () => {
@@ -341,7 +330,7 @@ describe('useStUsdsTransactionForm Curve route gates (APP-719)', () => {
     const { result } = renderForm('supply');
     act(() => result.current.onInput('100'));
     expect(result.current.protocolPriceUnknown).toBe(true);
-    expect(result.current.acknowledgedPremiumBps).toBeUndefined();
+    expect(result.current.premiumToAcceptBps).toBeUndefined();
   });
 
   it('asks nothing on the native route, whatever the rate difference', () => {
@@ -349,27 +338,8 @@ describe('useStUsdsTransactionForm Curve route gates (APP-719)', () => {
     h.rateDifferencePercent = -5;
     const { result } = renderForm('supply');
     act(() => result.current.onInput('100'));
-    expect(result.current.acknowledgedPremiumBps).toBeUndefined();
+    expect(result.current.premiumToAcceptBps).toBeUndefined();
     expect(result.current.slippageCell).toBeUndefined();
-  });
-
-  it('requires the expert-risk acknowledgement on every Curve supply, even once dismissed', () => {
-    const curve = renderForm('supply');
-    expect(curve.result.current.needsRiskAcknowledgement).toBe(true);
-    curve.unmount();
-
-    h.selectedProvider = 'native';
-    expect(renderForm('supply').result.current.needsRiskAcknowledgement).toBe(false);
-  });
-
-  it('does not ask for the expert-risk acknowledgement on a Curve withdraw', () => {
-    expect(renderForm('withdraw').result.current.needsRiskAcknowledgement).toBe(false);
-  });
-
-  it('still asks first-time users on the native route', () => {
-    h.selectedProvider = 'native';
-    h.expertRiskDisclaimerShown = false;
-    expect(renderForm('supply').result.current.needsRiskAcknowledgement).toBe(true);
   });
 
   it('hands the engine the default slippage and shows it on the Curve route', () => {

@@ -10,6 +10,14 @@ import type { StUsdsLaunchFlow } from '../hooks/useStUsdsLaunch';
 export const STUSDS_PREMIUM_WARNING_THRESHOLD = 2; // Yellow warning above 2%
 export const STUSDS_PREMIUM_HIGH_THRESHOLD = 10; // Red/high premium above 10%
 
+/** Text colour for a premium over the protocol price (percent); undefined below the warning threshold. */
+export const premiumToneClass = (premiumPercent: number): string | undefined =>
+  premiumPercent > STUSDS_PREMIUM_HIGH_THRESHOLD
+    ? 'text-statusError'
+    : premiumPercent > STUSDS_PREMIUM_WARNING_THRESHOLD
+      ? 'text-statusWarning'
+      : undefined;
+
 // Premium thresholds (basis points)
 // A Curve route this much (or more) worse than the protocol price needs the
 // user's explicit acceptance (APP-719: down from 2%).
