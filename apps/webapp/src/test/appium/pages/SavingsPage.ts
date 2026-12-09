@@ -36,13 +36,13 @@ type Origin = 'USDS' | 'USDC';
 
 /** Chrome on a phone, for /earn/savings. Selectors stay here. */
 export class SavingsPage {
-  async open() {
+  async open(search = 'geo_module_savings=true') {
     const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
     // Playwright fulfills geo-config with savings enabled. The device browser
     // hits the real lookup, and a restrictive answer redirects this URL away.
     // The visit before this one lands on "/" and forwards to Earn; on Safari
     // that forward can replace a savings navigation that is already in flight.
-    const target = new URL('/earn/savings?geo_module_savings=true', base).href;
+    const target = new URL(`/earn/savings?${search}`, base).href;
     let detail = 'the page did not answer';
     try {
       await browser.waitUntil(
@@ -71,6 +71,46 @@ export class SavingsPage {
     } catch {
       throw new Error(`Savings page did not appear (${detail})`);
     }
+  }
+
+  /** `/earn/savings?network=tenderlybase`. The geo override keeps a restrictive lookup from leaving the page. */
+  async openFromNetworkLink() {
+    await this.open('geo_module_savings=true&network=tenderlybase');
+  }
+
+  async expectNetworkLabel(label: string) {
+    let shown = '';
+    await browser
+      .waitUntil(
+        async () => {
+          shown = await browser.execute(() =>
+            (document.querySelector('[data-testid="product-detail-network"]')?.textContent ?? '')
+              .replace(/\s+/g, ' ')
+              .trim()
+          );
+          return shown.includes(label);
+        },
+        { timeout: 30_000, interval: 200 }
+      )
+      .catch(() => {
+        throw new Error(`Network was "${shown}"`);
+      });
+  }
+
+  /** `network=` is honoured once and then removed. */
+  async expectNetworkParamSpent() {
+    let url = '';
+    await browser
+      .waitUntil(
+        async () => {
+          url = await browser.getUrl();
+          return url.includes('/earn/savings') && !/network=/.test(url);
+        },
+        { timeout: 15_000, interval: 200 }
+      )
+      .catch(() => {
+        throw new Error('network= stayed on the savings URL');
+      });
   }
 
   async connect() {
@@ -160,7 +200,7 @@ export class SavingsPage {
       });
   }
 
-  /** The claimed pool account is already funded on every fork. Base is the savings suite's chain. */
+  /** The claimed pool account is already funded on every fork. Callers pass the Tenderly chain. */
   async gotoConnected(chainName = 'Tenderly Base') {
     await this.open();
     await resetRpcShim();
@@ -293,7 +333,7 @@ export class SavingsPage {
       });
   }
 
-  async reviewAndConfirm({ waitForSuccess = true } = {}) {
+  async clickReview() {
     await browser.waitUntil(
       () =>
         browser.execute(() =>
@@ -305,6 +345,40 @@ export class SavingsPage {
       { timeout: 30_000, interval: 200, timeoutMsg: 'Review stayed disabled' }
     );
     await clickVisibleButton('Review', { enabled: true });
+  }
+
+  /** Confirm stays disabled, with its loader, while a screening verdict is still pending. */
+  async expectConfirmHeld() {
+    let detail = '';
+    await browser
+      .waitUntil(
+        async () => {
+          const state = await browser.execute(() => {
+            const dialogs = [...document.querySelectorAll('[role="dialog"]')].filter(
+              el => el instanceof HTMLElement && el.getAttribute('data-state') !== 'closed'
+            );
+            const review = dialogs.find(dialog => (dialog.textContent ?? '').includes('Review supply'));
+            const button = [...(review?.querySelectorAll('button') ?? [])].find(el => {
+              const label = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+              return label === 'Confirm' || label.endsWith('Confirm');
+            });
+            // The loader is an svg, so it is not an HTMLElement.
+            const loader =
+              button instanceof HTMLButtonElement && button.querySelector('[data-testid="loader"]');
+            const held = button instanceof HTMLButtonElement && button.disabled && !!loader;
+            return { held };
+          });
+          detail = state.held ? '' : 'the review Confirm was not disabled with its loader';
+          return state.held;
+        },
+        { timeout: 60_000, interval: 200 }
+      )
+      .catch(() => {
+        throw new Error(`Confirm was not held for screening (${detail})`);
+      });
+  }
+
+  async clickConfirm() {
     await browser.waitUntil(
       () =>
         browser.execute(() =>
@@ -316,6 +390,11 @@ export class SavingsPage {
       { timeout: 60_000, interval: 500, timeoutMsg: 'Confirm stayed disabled' }
     );
     await clickVisibleButton('Confirm', { enabled: true });
+  }
+
+  async reviewAndConfirm({ waitForSuccess = true } = {}) {
+    await this.clickReview();
+    await this.clickConfirm();
     // A Safe queues the transaction. The toast arrives only after this process executes it.
     if (waitForSuccess) await this.expectSuccess();
   }

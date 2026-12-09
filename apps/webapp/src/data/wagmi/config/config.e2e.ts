@@ -15,6 +15,7 @@ import {
   installStakeIndexerShim
 } from '@/test/e2e/utils/browserRpcShim';
 import { installBrowserSafeHost } from '@/test/e2e/utils/browserSafeHost';
+import { installComplianceMock } from '@/test/e2e/utils/complianceMock';
 import { applyMockPageClock, clearMockLocalStorage } from '@/test/e2e/utils/mockStorage';
 import { safeMock, type MockSafeHost } from './safeMockConnector';
 
@@ -218,6 +219,8 @@ if (useMock && typeof window !== 'undefined' && window.localStorage) {
   installMorphoLiquidityShim();
   // A device test stored a Safe before this navigation. Playwright installs the host itself.
   installBrowserSafeHost();
+  // A device spec published compliance answers before this navigation.
+  installComplianceMock();
 }
 
 /**

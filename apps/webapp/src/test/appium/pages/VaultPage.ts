@@ -65,11 +65,11 @@ export class VaultPage {
    * fully lent-out vault leaves Review disabled, so the withdraw case stores
    * an ample figure for the next load.
    */
-  async reportAmpleLiquidity() {
+  async reportAmpleLiquidity(value = AMPLE_VAULT_LIQUIDITY) {
     await browser.execute(
-      (key: string, value: string) => sessionStorage.setItem(key, value),
+      (key: string, next: string) => sessionStorage.setItem(key, next),
       MORPHO_LIQUIDITY_KEY,
-      AMPLE_VAULT_LIQUIDITY
+      value
     );
   }
 
@@ -239,6 +239,11 @@ export class VaultPage {
     });
   }
 
+  /** The entry grid rewrites the Supply cell as the typed amount changes. */
+  async expectSupplyRowContains(text: string) {
+    await this.expectText('vault-modal-row-Supply', text);
+  }
+
   async expectReviewEnabled() {
     await browser.waitUntil(reviewEnabled, {
       timeout: 60_000,
@@ -265,6 +270,22 @@ export class VaultPage {
       )
       .catch(() => {
         throw new Error(`Max left the amount at "${value}"`);
+      });
+  }
+
+  async expectParsedAmount(check: (value: number) => boolean, label: string) {
+    let raw = '';
+    await browser
+      .waitUntil(
+        async () => {
+          raw = await this.amountValue();
+          const parsed = Number.parseFloat(raw);
+          return Number.isFinite(parsed) && check(parsed);
+        },
+        { timeout: 15_000, interval: 200 }
+      )
+      .catch(() => {
+        throw new Error(`${label}. Amount was "${raw}"`);
       });
   }
 
@@ -323,7 +344,7 @@ export class VaultPage {
     );
   }
 
-  private async amountValue() {
+  async amountValue() {
     return browser.execute(() => {
       const field = document.querySelector('[data-testid="vault-modal-amount-input"]');
       return field instanceof HTMLInputElement ? field.value : '';
@@ -355,6 +376,24 @@ export class VaultPage {
         ? `${ids.includes('vault-supply-cta') || ids.includes('vault-position-supply') ? 'ready' : 'waiting'}:${ids.join(',')}`
         : 'waiting:none';
     });
+  }
+
+  private async expectText(testId: string, includes: string) {
+    let shown = '';
+    await browser
+      .waitUntil(
+        async () => {
+          shown = await browser.execute((id: string) => {
+            const el = document.querySelector(`[data-testid="${id}"]`);
+            return (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+          }, testId);
+          return shown.includes(includes);
+        },
+        { timeout: 15_000, interval: 200 }
+      )
+      .catch(() => {
+        throw new Error(`[data-testid="${testId}"] was "${shown}"`);
+      });
   }
 
   private async present(testId: string) {

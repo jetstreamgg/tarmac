@@ -6,6 +6,7 @@ import {
   PAGE_CLOCK_OFFSET_KEY
 } from '../e2e/utils/mockStorage';
 import { MORPHO_LIQUIDITY_KEY, STAKE_INDEXER_KEY } from '../e2e/utils/browserRpcShim';
+import { COMPLIANCE_MOCK_KEY } from '../e2e/utils/complianceMock';
 import { APPIUM_TEST_ACCOUNT_KEY } from '../e2e/utils/testWallets';
 import { addInitScript } from './pendingStore';
 import { dropKeepOnLoad, visit } from './visit';
@@ -67,7 +68,8 @@ export async function claimTestAccount(title: string, baseUrl: string) {
         clockKey: string,
         safeKey: string,
         indexerKey: string,
-        liquidityKey: string
+        liquidityKey: string,
+        complianceKey: string
       ) => {
         sessionStorage.setItem(key, value);
         // One browser session covers the file. Drop the previous test's reload hooks
@@ -77,6 +79,7 @@ export async function claimTestAccount(title: string, baseUrl: string) {
         sessionStorage.removeItem(safeKey);
         sessionStorage.removeItem(indexerKey);
         sessionStorage.removeItem(liquidityKey);
+        sessionStorage.removeItem(complianceKey);
       },
       STORAGE_KEY,
       account,
@@ -84,7 +87,8 @@ export async function claimTestAccount(title: string, baseUrl: string) {
       PAGE_CLOCK_OFFSET_KEY,
       MOCK_SAFE_STORAGE_KEY,
       STAKE_INDEXER_KEY,
-      MORPHO_LIQUIDITY_KEY
+      MORPHO_LIQUIDITY_KEY,
+      COMPLIANCE_MOCK_KEY
     );
 
   try {

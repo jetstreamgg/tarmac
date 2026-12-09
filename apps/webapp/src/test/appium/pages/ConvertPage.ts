@@ -79,18 +79,19 @@ export class ConvertPage {
     );
   }
 
-  /** Stays on Tenderly Base, where this PSM conversion runs. The claimed pool account is already funded. */
-  async gotoConnected() {
+  /** Stays on the Tenderly fork where this PSM conversion runs. The claimed pool account is already funded. */
+  async gotoConnected(chainName = 'Tenderly Base') {
     await this.open();
     await resetRpcShim();
     await this.connect();
-    await this.switchChain('Tenderly Base');
+    await this.switchChain(chainName);
+    const label = chainName.replace(/^Tenderly /, '');
     let network = '';
     await browser
       .waitUntil(
         async () => {
           network = await this.text('convert-network');
-          return network.includes('Base');
+          return network.includes(label);
         },
         { timeout: 30_000, interval: 500 }
       )
