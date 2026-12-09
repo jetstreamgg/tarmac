@@ -20,7 +20,8 @@ import {
   PRICE_ACKNOWLEDGEMENT_TOLERANCE_BPS,
   hasProtocolPrice
 } from '../lib/providerNotice';
-import { useStUsdsSlippage, type StUsdsSlippageCell } from './useStUsdsSlippage';
+import { useStUsdsSlippage } from './useStUsdsSlippage';
+import type { StUsdsSlippageInput } from '../components/stUsdsModalRows';
 import { StUsdsAmountSummary } from '../components/StUsdsAmountSummary';
 import type { StUsdsEngineParams, StUsdsLaunchFlow } from './useStUsdsLaunch';
 import { useTransactionRunActive } from '@/modules/ui/hooks/useTransactionRunActive';
@@ -81,7 +82,7 @@ export interface StUsdsTransactionForm {
   riskAccepted: boolean;
   setRiskAccepted: (checked: boolean) => void;
   /** Slippage tolerance of the Curve route, for the grids; undefined on the native route. */
-  slippageCell: StUsdsSlippageCell | undefined;
+  slippageCell: StUsdsSlippageInput | undefined;
   /** Slippage tolerance in bps behind the Curve swap's min-output. */
   slippageBps: number;
   toast: StUsdsToastTitles;

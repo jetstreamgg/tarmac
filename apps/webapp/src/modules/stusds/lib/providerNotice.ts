@@ -7,8 +7,8 @@ import type { StUsdsLaunchFlow } from '../hooks/useStUsdsLaunch';
 // Premium thresholds for color changes (percent) — carried over from the
 // retired StUSDSWidget so the routing copy behaves identically. The price
 // acknowledgement checkbox uses the same scale.
-export const STUSDS_PREMIUM_WARNING_THRESHOLD = 2; // Yellow warning above 2%
-export const STUSDS_PREMIUM_HIGH_THRESHOLD = 10; // Red/high premium above 10%
+const STUSDS_PREMIUM_WARNING_THRESHOLD = 2; // Yellow warning above 2%
+const STUSDS_PREMIUM_HIGH_THRESHOLD = 10; // Red/high premium above 10%
 
 /** Text colour for a premium over the protocol price (percent); undefined below the warning threshold. */
 export const premiumToneClass = (premiumPercent: number): string | undefined =>
