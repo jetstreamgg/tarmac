@@ -185,7 +185,7 @@ export function StUsdsModalForm({
   // A checked acknowledgement lapses if the price moves past what was accepted
   // while the user sits on review (the checkbox lives on the entry screen) —
   // this line explains the disabled confirm in place.
-  const protocolPriceUnknownCopy = t`Couldn't load the protocol price to compare this route against. Try again in a moment.`;
+  const protocolPriceUnknownCopy = t`An error occurred while preparing the transaction`;
   const priceLapsed = acknowledgedPremiumBps !== undefined && !priceAccepted;
   // The same for the expert-risk acknowledgement, which a supply starts owing
   // when a quote refresh moves it from the native route onto Curve.
