@@ -14,11 +14,12 @@ export function useStUsdsBigIntRead(
   functionName: 'previewDeposit' | 'previewWithdraw',
   assets: bigint,
   query?: { placeholderData?: typeof keepPreviousData }
-): ReadHook & { data?: bigint } {
+): ReadHook & { data?: bigint; isPlaceholderData: boolean } {
   const chainId = useChainId();
 
   const {
     data: value,
+    isPlaceholderData,
     isLoading,
     error,
     refetch
@@ -45,6 +46,7 @@ export function useStUsdsBigIntRead(
   return {
     isLoading,
     data,
+    isPlaceholderData: !!isPlaceholderData,
     error,
     mutate,
     dataSources: []

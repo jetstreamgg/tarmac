@@ -187,7 +187,7 @@ export function StUsdsModalForm({
   // The Curve route can't go ahead: the pool couldn't quote the amount, or there is
   // no protocol price to measure it against.
   const routeHeldCopy = curveQuoteFailed
-    ? t`The Curve pool does not have enough liquidity for this swap. Please try a smaller amount.`
+    ? t`The Curve pool couldn't quote this amount. It may be more than the pool holds, so try a smaller amount.`
     : protocolPriceUnknown
       ? t`An error occurred while preparing the transaction`
       : undefined;
@@ -206,7 +206,9 @@ export function StUsdsModalForm({
     ? formatBigInt(calculateMinOutputWithSlippage(quote.outputAmount, slippageBps), {
         unit: DECIMALS,
         minDecimals: 2,
-        maxDecimals: 2
+        maxDecimals: 2,
+        // A floor: never show more than the swap guarantees.
+        roundingMode: 'floor'
       })
     : NO_VALUE;
   // Resolved outside the memo so it keys on the string, not the i18n object.
