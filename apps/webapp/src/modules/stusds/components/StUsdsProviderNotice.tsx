@@ -7,6 +7,7 @@ import { Text } from '@/modules/layout/components/Typography';
 import type { StUsdsLaunchFlow } from '../hooks/useStUsdsLaunch';
 import {
   curveQuoteFailed,
+  priceDifferencePercent,
   getProviderMessage,
   hasProtocolPrice,
   premiumToneClass
@@ -26,7 +27,8 @@ export function StUsdsProviderNotice({
   flow: StUsdsLaunchFlow;
 }) {
   const { i18n } = useLingui();
-  const { selectedProvider, selectionReason, rateDifferencePercent, isLoading } = providerSelection;
+  const { selectedProvider, selectionReason, isLoading } = providerSelection;
+  const rateDifferencePercent = priceDifferencePercent(providerSelection.rateDifferencePercent, flow);
 
   // Native route needs no callout (unless everything is blocked).
   if (

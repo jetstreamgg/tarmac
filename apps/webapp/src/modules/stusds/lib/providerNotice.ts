@@ -34,6 +34,17 @@ export const hasProtocolPrice = (providerSelection: StUsdsProviderSelectionResul
   (providerSelection.nativeProvider?.quote?.rateInfo.effectiveRate ?? 0n) > 0n;
 
 /**
+ * How far the Curve price is from the protocol price, in percent; negative when
+ * Curve is worse. `rateDifferencePercent` compares what the user receives, which on
+ * a withdraw (USDS per stUSDS) is the price difference itself. On a supply it is
+ * stUSDS per USDS, so 20% fewer stUSDS means each one costs 1 / 0.8 - 1 = 25% more.
+ */
+export const priceDifferencePercent = (rateDifferencePercent: number, flow: StUsdsLaunchFlow): number =>
+  flow === 'supply' && rateDifferencePercent < 0 && rateDifferencePercent > -100
+    ? (rateDifferencePercent * 100) / (100 + rateDifferencePercent)
+    : rateDifferencePercent;
+
+/**
  * Whether Curve could not quote the amount (typically more than the pool holds).
  * Its failed quote is a zero-rate placeholder, which would otherwise read as a
  * route 100% off the protocol price.

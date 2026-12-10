@@ -17,6 +17,7 @@ import { useAmountToast, type AmountToastTitles } from '@/modules/ui/hooks/useAm
 import { useSettledAmount } from '@/modules/ui/hooks/useSettledAmount';
 import {
   curveQuoteFailed as isCurveQuoteFailed,
+  priceDifferencePercent,
   MAX_PREMIUM_BPS_WITHOUT_ACKNOWLEDGEMENT,
   PRICE_ACKNOWLEDGEMENT_TOLERANCE_BPS,
   hasProtocolPrice
@@ -197,7 +198,7 @@ export function useStUsdsTransactionForm({
   // treadmill as a max withdraw drifts on the review screen), and lapses once
   // the price has moved past that. Explicit user edits still clear it in the
   // handlers below.
-  const premiumBps = Math.round(-providerSelection.rateDifferencePercent * 100);
+  const premiumBps = Math.round(-priceDifferencePercent(providerSelection.rateDifferencePercent, flow) * 100);
   const curveQuoted =
     isCurveSelected && providerSelection.selectedQuote !== undefined && debouncedAmount > 0n;
   const curveQuoteFailed =

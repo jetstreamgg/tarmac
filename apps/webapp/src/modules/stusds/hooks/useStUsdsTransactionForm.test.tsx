@@ -333,6 +333,19 @@ describe('useStUsdsTransactionForm Curve route gates (APP-719)', () => {
     expect(result.current.premiumToAcceptBps).toBeUndefined();
   });
 
+  it('states the supply premium as a price: 20% fewer stUSDS is 25% above the protocol price', () => {
+    h.selectionQuote = curveQuote(0);
+    h.rateDifferencePercent = -20;
+    const supply = renderForm('supply');
+    act(() => supply.result.current.onInput('100'));
+    expect(supply.result.current.premiumToAcceptBps).toBe(2500);
+
+    // On a withdraw the rate is USDS per stUSDS, so the difference is the discount itself.
+    const withdraw = renderForm('withdraw');
+    act(() => withdraw.result.current.onInput('100'));
+    expect(withdraw.result.current.premiumToAcceptBps).toBe(2000);
+  });
+
   it('shows no price to accept when Curve could not quote the amount', () => {
     // The failed quote's zero rate compares as 100% worse than the protocol price.
     h.selectionQuote = { ...curveQuote(0), outputAmount: 0n, isValid: false };
