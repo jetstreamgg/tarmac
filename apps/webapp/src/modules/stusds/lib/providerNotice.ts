@@ -62,6 +62,10 @@ export function getProviderMessage(
           if (rateDifferencePercent > 0) {
             return `${i18n._(msg`Routing through Curve for a better rate`)} (+${rateText}%)`;
           }
+          // No native rate to compare (its quote failed): there is no premium to name.
+          if (rateDifferencePercent === 0) {
+            return i18n._(msg`Routing through Curve, as the supply capacity is reached`);
+          }
           if (nativeMaxAmount === undefined) {
             return i18n._(
               msg`Routing through Curve with a ${rateText}% premium, as the supply capacity is reached`
@@ -90,6 +94,10 @@ export function getProviderMessage(
         case StUsdsBlockedReason.AMOUNT_EXCEEDS_LIQUIDITY: {
           if (rateDifferencePercent > 0) {
             return `${i18n._(msg`Routing through Curve for a better rate`)} (+${rateText}%)`;
+          }
+          // No native rate to compare (its quote failed): there is no premium to name.
+          if (rateDifferencePercent === 0) {
+            return i18n._(msg`Routing through Curve, as the liquidity is exhausted`);
           }
           if (nativeMaxAmount === undefined) {
             return i18n._(

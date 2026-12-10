@@ -3,13 +3,13 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { StUsdsBlockedReason, StUsdsSelectionReason } from '@/hooks';
 import { getProviderMessage } from './providerNotice';
 
-const message = (rateDifferencePercent: number, blocked?: StUsdsBlockedReason) =>
+const message = (rateDifferencePercent: number, blocked?: StUsdsBlockedReason, nativeMaxAmount?: bigint) =>
   getProviderMessage(
     StUsdsSelectionReason.CURVE_ONLY_AVAILABLE,
     rateDifferencePercent,
     'withdraw',
     blocked,
-    undefined,
+    nativeMaxAmount,
     i18n
   );
 
@@ -34,6 +34,19 @@ describe('getProviderMessage, Curve-only with no native blocked reason (APP-509)
   it('leaves the blocked-reason copy alone', () => {
     expect(message(-1.25, StUsdsBlockedReason.LIQUIDITY_EXHAUSTED)).toBe(
       'Routing through Curve with a 1.25% premium, as the liquidity is exhausted'
+    );
+  });
+
+  it('names no premium for an amount-blocked native route that failed to quote', () => {
+    const max = 500n * 10n ** 18n;
+    expect(message(0, StUsdsBlockedReason.AMOUNT_EXCEEDS_LIQUIDITY, max)).toBe(
+      'Routing through Curve, as the liquidity is exhausted'
+    );
+    expect(message(0, StUsdsBlockedReason.AMOUNT_EXCEEDS_SUPPLY_CAPACITY, max)).toBe(
+      'Routing through Curve, as the supply capacity is reached'
+    );
+    expect(message(-1.25, StUsdsBlockedReason.AMOUNT_EXCEEDS_LIQUIDITY, max)).toContain(
+      '1.25% premium. Avoid'
     );
   });
 });
