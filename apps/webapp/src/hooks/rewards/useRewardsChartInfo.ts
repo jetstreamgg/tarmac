@@ -1,45 +1,57 @@
+import { useQuery } from '@tanstack/react-query';
+import { baLabsDataSource } from '../constants';
 import { ReadHook } from '../hooks';
-import { useBaLabsHistoric } from '../shared/useBaLabsHistoric';
-
-export type RewardsChartInfo = {
-  apr: string;
-  cRate: string;
-  date: string;
-  depositors: number;
-  price: string;
-  staked_volume: string;
-  total_farmed: string;
-  total_staked: string;
-  withdraw_volume: string;
-};
+import { toReadHook } from '../shared/toReadHook';
+import {
+  BaLabsFarmRow,
+  BaLabsStakingFarmRow,
+  daysAgoForRows,
+  farmHistoricUrl,
+  fetchFarmsHistoric
+} from './baLabsFarms';
 
 export type RewardsChartInfoParsed = {
   blockTimestamp: number;
-  price: string;
-  suppliers: number;
-  suppliedVolume: string;
-  totalRewarded: string;
-  totalSupplied: string;
-  withdrawVolume: string;
+  /** Decimal fraction (0.0508 = 5.08%); `'0'` on a farm with no rate. */
   rate: string;
+  totalSupplied: string;
+  /** Rewards farms only: staking-engine farm rows carry no supplier count. */
+  suppliers?: number;
+  /** Rewards farms only: cumulative rewards paid out. */
+  totalRewarded?: string;
 };
 
-export function transformRewardsChartData(results: RewardsChartInfo[]): RewardsChartInfoParsed[] {
-  const parsed = results.map((item: RewardsChartInfo) => {
-    return {
-      blockTimestamp: new Date(item.date).getTime() / 1000,
-      price: item.price,
-      suppliers: item.depositors,
-      suppliedVolume: item.staked_volume,
-      totalRewarded: item.total_farmed,
-      totalSupplied: item.total_staked,
-      withdrawVolume: item.withdraw_volume,
-      rate: item.apr
-    };
-  });
-  return parsed;
+const toTimestamp = (date: string) => new Date(date).getTime() / 1000;
+
+// The endpoints return oldest first; every consumer reads the series newest
+// first (`series[0]` is today), the order the old paginated API returned.
+const newestFirst = <T extends { date: string }>(rows: T[]): T[] =>
+  [...rows].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+
+/** A rewards farm's rows as chart points, newest first. */
+export function transformRewardsChartData(rows: BaLabsFarmRow[]): RewardsChartInfoParsed[] {
+  return newestFirst(rows).map(row => ({
+    blockTimestamp: toTimestamp(row.date),
+    rate: row.rate ?? '0',
+    totalSupplied: row.total_supply,
+    suppliers: row.unique_suppliers,
+    totalRewarded: row.total_farmed
+  }));
 }
 
+/** A staking-engine farm's rows as chart points, newest first. */
+export function transformStakingFarmChartData(rows: BaLabsStakingFarmRow[]): RewardsChartInfoParsed[] {
+  return newestFirst(rows).map(row => ({
+    blockTimestamp: toTimestamp(row.date),
+    rate: row.rate ?? '0',
+    totalSupplied: row.total_staking
+  }));
+}
+
+/**
+ * One rewards farm's daily history, newest first. `limit` is the number of
+ * daily rows, ending today.
+ */
 export function useRewardsChartInfo({
   rewardContractAddress,
   limit = 100
@@ -47,11 +59,23 @@ export function useRewardsChartInfo({
   rewardContractAddress: string;
   limit?: number;
 }): ReadHook & { data?: RewardsChartInfoParsed[] } {
-  return useBaLabsHistoric<RewardsChartInfo, RewardsChartInfoParsed>({
-    path: `/farms/${rewardContractAddress.toLowerCase()}/historic/`,
-    limit,
-    queryKey: 'reward-chart',
-    transform: transformRewardsChartData,
-    enabled: Boolean(rewardContractAddress)
+  const url = rewardContractAddress
+    ? farmHistoricUrl(rewardContractAddress, daysAgoForRows(limit))
+    : undefined;
+
+  const query = useQuery({
+    enabled: Boolean(url),
+    queryKey: ['reward-chart', url?.href],
+    queryFn: async () => {
+      if (!url) return [];
+      try {
+        return transformRewardsChartData(await fetchFarmsHistoric(url));
+      } catch (error) {
+        console.error('Error fetching BaLabs data:', error);
+        return [];
+      }
+    }
   });
+
+  return toReadHook(query, [baLabsDataSource(url)]);
 }
