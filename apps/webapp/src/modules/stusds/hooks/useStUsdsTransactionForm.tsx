@@ -157,15 +157,18 @@ export function useStUsdsTransactionForm({
   // Once the typed amount routes through Curve, Curve's max is what limits it:
   // `available` can still be the native max the balances pick from a different
   // amount, which would refuse a route the notice has just announced.
+  // While the typed amount is still settling the selection is the previous
+  // amount's, so the route is unknown: only an amount neither route can take
+  // is too high (Confirm holds on the debounce either way).
+  const aboveNativeLimit = amount > available || amount > (withdrawBalanceLimit ?? available);
+  const aboveCurveLimit = curveMaxWithdraw !== undefined ? amount > curveMaxWithdraw : aboveNativeLimit;
+  const withdrawInsufficient = debouncePending
+    ? aboveNativeLimit && aboveCurveLimit
+    : isCurveSelected
+      ? aboveCurveLimit
+      : aboveNativeLimit;
   const insufficient =
-    !max &&
-    availableKnown &&
-    amount > 0n &&
-    (isSupply
-      ? amount > available
-      : isCurveSelected && curveMaxWithdraw !== undefined
-        ? amount > curveMaxWithdraw
-        : amount > available || amount > (withdrawBalanceLimit ?? available));
+    !max && availableKnown && amount > 0n && (isSupply ? amount > available : withdrawInsufficient);
 
   // Route-level blocks the balance check can't see: both providers blocked, or
   // a supply above the module cap while Curve can't take it either.

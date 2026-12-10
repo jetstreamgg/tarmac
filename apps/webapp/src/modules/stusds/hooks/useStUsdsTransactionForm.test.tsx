@@ -292,6 +292,24 @@ describe('useStUsdsTransactionForm flag-driven max withdraw (APP-507)', () => {
       act(() => result.current.onInput('800'));
       expect(result.current.insufficient).toBe(true);
     });
+
+    it("is not called too high on the previous amount's route while the new one settles", () => {
+      // A shallow pool: Curve takes less than native does.
+      setState({ nativeMax: parseUnits('1000', 18), curveMaxWithdraw: parseUnits('900', 18) });
+      h.withdrawBalances = { ...h.withdrawBalances, effectiveBalance: POSITION };
+      h.selectedProvider = 'curve';
+      const { result } = renderForm();
+
+      // Curve was the route for the small amount; 950 is still settling.
+      h.debounceLagged = parseUnits('10', 18);
+      act(() => result.current.onInput('950'));
+      expect(result.current.debouncePending).toBe(true);
+      expect(result.current.insufficient).toBe(false);
+
+      // Above both routes is too high without waiting for the selection.
+      act(() => result.current.onInput('1001'));
+      expect(result.current.insufficient).toBe(true);
+    });
   });
 
   it('supply Max fills the wallet balance once and never follows (max is withdraw-only)', () => {
