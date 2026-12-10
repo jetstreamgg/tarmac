@@ -34,6 +34,14 @@ export const hasProtocolPrice = (providerSelection: StUsdsProviderSelectionResul
   (providerSelection.nativeProvider?.quote?.rateInfo.effectiveRate ?? 0n) > 0n;
 
 /**
+ * Whether Curve could not quote the amount (typically more than the pool holds).
+ * Its failed quote is a zero-rate placeholder, which would otherwise read as a
+ * route 100% off the protocol price.
+ */
+export const curveQuoteFailed = (providerSelection: StUsdsProviderSelectionResult): boolean =>
+  providerSelection.curveProvider?.quote?.isValid === false;
+
+/**
  * The user-facing explanation of why a transaction is routed through Curve (or
  * why no route is available) — moved verbatim from the retired StUSDSWidget's
  * `getProviderMessage`.

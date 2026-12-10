@@ -16,6 +16,7 @@ import { parseAmountInput } from '@/lib/amountInput';
 import { useAmountToast, type AmountToastTitles } from '@/modules/ui/hooks/useAmountForm';
 import { useSettledAmount } from '@/modules/ui/hooks/useSettledAmount';
 import {
+  curveQuoteFailed as isCurveQuoteFailed,
   MAX_PREMIUM_BPS_WITHOUT_ACKNOWLEDGEMENT,
   PRICE_ACKNOWLEDGEMENT_TOLERANCE_BPS,
   hasProtocolPrice
@@ -199,10 +200,8 @@ export function useStUsdsTransactionForm({
   const premiumBps = Math.round(-providerSelection.rateDifferencePercent * 100);
   const curveQuoted =
     isCurveSelected && providerSelection.selectedQuote !== undefined && debouncedAmount > 0n;
-  // A failed Curve quote stands in as a zero-rate placeholder, which would otherwise
-  // read as a route 100% off the protocol price.
   const curveQuoteFailed =
-    curveQuoted && !providerSelection.isLoading && providerSelection.selectedQuote?.isValid === false;
+    curveQuoted && !providerSelection.isLoading && isCurveQuoteFailed(providerSelection);
   const protocolPriceUnknown =
     curveQuoted && !providerSelection.isLoading && !curveQuoteFailed && !hasProtocolPrice(providerSelection);
   const premiumToAcceptBps =

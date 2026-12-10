@@ -48,7 +48,7 @@ vi.mock('@/hooks', async importOriginal => {
       selectionReason: 'native_default',
       selectedQuote: h.selectionQuote,
       nativeProvider: { quote: { rateInfo: { effectiveRate: h.nativeRate } } },
-      curveProvider: undefined,
+      curveProvider: { quote: h.selectionQuote },
       allProvidersBlocked: false,
       rateDifferencePercent: h.rateDifferencePercent,
       isSelectionLoading: false,
