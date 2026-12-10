@@ -333,6 +333,17 @@ describe('useStUsdsTransactionForm Curve route gates (APP-719)', () => {
     expect(result.current.premiumToAcceptBps).toBeUndefined();
   });
 
+  it('shows no price to accept when Curve could not quote the amount', () => {
+    // The failed quote's zero rate compares as 100% worse than the protocol price.
+    h.selectionQuote = { ...curveQuote(0), outputAmount: 0n, isValid: false };
+    h.rateDifferencePercent = -100;
+    const { result } = renderForm('supply');
+    act(() => result.current.onInput('100'));
+    expect(result.current.curveQuoteFailed).toBe(true);
+    expect(result.current.premiumToAcceptBps).toBeUndefined();
+    expect(result.current.protocolPriceUnknown).toBe(false);
+  });
+
   it('asks nothing on the native route, whatever the rate difference', () => {
     h.selectedProvider = 'native';
     h.rateDifferencePercent = -5;

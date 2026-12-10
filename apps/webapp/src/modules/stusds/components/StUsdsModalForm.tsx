@@ -104,6 +104,7 @@ export function StUsdsModalForm({
     providerSelection,
     premiumToAcceptBps,
     protocolPriceUnknown,
+    curveQuoteFailed,
     priceAccepted,
     setPriceAccepted,
     riskAccepted,
@@ -135,6 +136,7 @@ export function StUsdsModalForm({
     !prepared ||
     providerSelection.isLoading ||
     protocolPriceUnknown ||
+    curveQuoteFailed ||
     (premiumToAcceptBps !== undefined && !priceAccepted) ||
     (isSupply && !riskAccepted);
 
@@ -182,14 +184,18 @@ export function StUsdsModalForm({
   // The figure the acknowledgement checkbox names: how far the route is from the protocol price.
   const premiumPercent = (premiumToAcceptBps ?? 0) / 100;
   const premiumDisplay = formatNumber(premiumPercent, { maxDecimals: 2 });
-  const protocolPriceUnknownCopy = protocolPriceUnknown
-    ? t`An error occurred while preparing the transaction`
-    : undefined;
-  // The confirm can become held while the user sits on review: the protocol price
-  // stops loading, or the price moves past what was accepted (the checkbox lives
-  // on the entry screen). This line explains the disabled confirm in place.
+  // The Curve route can't go ahead: the pool couldn't quote the amount, or there is
+  // no protocol price to measure it against.
+  const routeHeldCopy = curveQuoteFailed
+    ? t`The Curve pool does not have enough liquidity for this swap. Please try a smaller amount.`
+    : protocolPriceUnknown
+      ? t`An error occurred while preparing the transaction`
+      : undefined;
+  // The confirm can become held while the user sits on review: the route stops
+  // quoting, or the price moves past what was accepted (the checkbox lives on the
+  // entry screen). This line explains the disabled confirm in place.
   const reviewBlocker =
-    protocolPriceUnknownCopy ??
+    routeHeldCopy ??
     (premiumToAcceptBps !== undefined && !priceAccepted
       ? t`The price has moved since you accepted it. Go back to accept the new price before confirming.`
       : undefined);
@@ -239,7 +245,7 @@ export function StUsdsModalForm({
           />
           {reviewBlocker && (
             <Text
-              className={`text-xs leading-[18px] ${protocolPriceUnknown ? 'text-error' : 'text-fgSecondary'}`}
+              className={`text-xs leading-[18px] ${routeHeldCopy ? 'text-error' : 'text-fgSecondary'}`}
               data-testid="stusds-modal-review-blocker"
             >
               {reviewBlocker}
@@ -259,7 +265,7 @@ export function StUsdsModalForm({
       networkName,
       feeCell,
       reviewBlocker,
-      protocolPriceUnknown,
+      routeHeldCopy,
       slippageCell,
       minReceivedDisplay,
       withdrawalLabel,
@@ -307,8 +313,8 @@ export function StUsdsModalForm({
   });
 
   const prepareErrorMessage = useMemo(() => stUsdsPrepareErrorMessage(error), [error]);
-  // One error line under the entry grid: the missing protocol price, else a prepare error.
-  const entryError = protocolPriceUnknownCopy ?? (amountReady ? prepareErrorMessage : undefined);
+  // One error line under the entry grid: why the Curve route is held, else a prepare error.
+  const entryError = routeHeldCopy ?? (amountReady ? prepareErrorMessage : undefined);
 
   // Same scale as the route notice colours the premium on.
   const priceColor = premiumToneClass(premiumPercent) ?? 'text-fgSecondary';

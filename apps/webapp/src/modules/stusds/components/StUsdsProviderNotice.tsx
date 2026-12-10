@@ -35,7 +35,14 @@ export function StUsdsProviderNotice({
   const isWarning = selectionReason === StUsdsSelectionReason.ALL_BLOCKED;
 
   // No protocol price to compare against: the figure would be wrong, and the form says why it is held.
-  if (isCurve && !isLoading && !hasProtocolPrice(providerSelection)) return null;
+  // The same when Curve couldn't quote the amount: its zero-rate placeholder reads as 100% off.
+  if (
+    isCurve &&
+    !isLoading &&
+    (!hasProtocolPrice(providerSelection) || providerSelection.curveProvider?.quote?.isValid === false)
+  ) {
+    return null;
+  }
 
   if (isLoading) {
     return (

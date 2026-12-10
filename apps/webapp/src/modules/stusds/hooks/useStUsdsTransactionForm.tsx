@@ -76,6 +76,11 @@ export interface StUsdsTransactionForm {
    * failed): the premium is unknown, so the confirm is held until it loads.
    */
   protocolPriceUnknown: boolean;
+  /**
+   * Curve is the only route but could not quote this amount (typically more than
+   * the pool holds). There is no price to show or accept, and nothing to send.
+   */
+  curveQuoteFailed: boolean;
   priceAccepted: boolean;
   setPriceAccepted: (checked: boolean) => void;
   /** The expert-module risks, acknowledged on every supply whatever the route (APP-719). */
@@ -194,10 +199,17 @@ export function useStUsdsTransactionForm({
   const premiumBps = Math.round(-providerSelection.rateDifferencePercent * 100);
   const curveQuoted =
     isCurveSelected && providerSelection.selectedQuote !== undefined && debouncedAmount > 0n;
+  // A failed Curve quote stands in as a zero-rate placeholder, which would otherwise
+  // read as a route 100% off the protocol price.
+  const curveQuoteFailed =
+    curveQuoted && !providerSelection.isLoading && providerSelection.selectedQuote?.isValid === false;
   const protocolPriceUnknown =
-    curveQuoted && !providerSelection.isLoading && !hasProtocolPrice(providerSelection);
+    curveQuoted && !providerSelection.isLoading && !curveQuoteFailed && !hasProtocolPrice(providerSelection);
   const premiumToAcceptBps =
-    curveQuoted && !protocolPriceUnknown && premiumBps >= MAX_PREMIUM_BPS_WITHOUT_ACKNOWLEDGEMENT
+    curveQuoted &&
+    !curveQuoteFailed &&
+    !protocolPriceUnknown &&
+    premiumBps >= MAX_PREMIUM_BPS_WITHOUT_ACKNOWLEDGEMENT
       ? premiumBps
       : undefined;
   const [acceptedPremiumBps, setAcceptedPremiumBps] = useState<number | null>(null);
@@ -306,6 +318,7 @@ export function useStUsdsTransactionForm({
     providerSelection,
     premiumToAcceptBps,
     protocolPriceUnknown,
+    curveQuoteFailed,
     priceAccepted,
     setPriceAccepted,
     riskAccepted,

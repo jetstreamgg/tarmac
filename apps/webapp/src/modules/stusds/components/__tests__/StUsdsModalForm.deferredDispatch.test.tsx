@@ -168,6 +168,7 @@ vi.mock('../../hooks/useStUsdsTransactionForm', async io => {
         },
         premiumToAcceptBps: undefined,
         protocolPriceUnknown: false,
+        curveQuoteFailed: false,
         priceAccepted: false,
         setPriceAccepted: () => {},
         riskAccepted: true,
