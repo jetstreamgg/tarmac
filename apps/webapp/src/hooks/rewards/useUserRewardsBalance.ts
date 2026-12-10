@@ -1,43 +1,31 @@
-import { getBaLabsApiUrl } from '../helpers/getIndexerUrl';
-import { formatBaLabsUrl } from '../helpers';
 import { useQuery } from '@tanstack/react-query';
-import { baLabsDataSource } from '../constants';
+import { baLabsDataSource, ZERO_ADDRESS } from '../constants';
 import { ReadHook } from '../hooks';
 import { toReadHook } from '../shared/toReadHook';
-import { fetchJson } from '../shared/fetchJson';
-
-type RewardsDataResponse = {
-  wallet_address: string;
-  balance: string;
-  reward_balance: string;
-  reward_tokens_per_second: string;
-};
+import { farmDepositorUrl, fetchFarmDepositor } from './baLabsFarms';
 
 type RewardsData = {
   walletAddress: string;
   balance: string;
+  /** Rewards accrued and not yet claimed. */
   rewardBalance: string;
-  rewardTokensPerSecond: string;
 };
 
+const EMPTY_REWARDS_DATA: RewardsData = { walletAddress: '', balance: '', rewardBalance: '' };
+
+// A wallet that never supplied to the farm gets a 404 envelope, which lands
+// here like any other failure: no position, so nothing accrued to show.
 async function fetchRewardsData(url: URL): Promise<RewardsData> {
   try {
-    const data = await fetchJson<RewardsDataResponse>(url, { label: 'BaLabs data' });
-
+    const data = await fetchFarmDepositor(url);
     return {
-      walletAddress: data?.wallet_address || '',
-      balance: data?.balance || '',
-      rewardBalance: data?.reward_balance || '',
-      rewardTokensPerSecond: data?.reward_tokens_per_second || ''
+      walletAddress: data.wallet_address || '',
+      balance: data.balance || '',
+      rewardBalance: data.reward_balance || ''
     };
   } catch (error) {
     console.error('Error fetching BaLabs data:', error);
-    return {
-      walletAddress: '',
-      balance: '',
-      rewardBalance: '',
-      rewardTokensPerSecond: ''
-    };
+    return EMPTY_REWARDS_DATA;
   }
 }
 
@@ -48,16 +36,16 @@ export const useUserRewardsBalance = ({
   contractAddress?: `0x${string}`;
   address: `0x${string}`;
 }): ReadHook & { data?: RewardsData } => {
-  const baseUrl = getBaLabsApiUrl() || '';
-  let url: URL | undefined;
-  if (baseUrl && contractAddress && address) {
-    const endpoint = `${baseUrl}/farms/${contractAddress.toLowerCase()}/wallets/${address.toLowerCase()}`;
-    url = formatBaLabsUrl(new URL(endpoint));
-  }
+  // Callers pass the zero address while no wallet is connected: it holds no
+  // position, so it is not asked for (the endpoint would answer 404).
+  const url =
+    contractAddress && address && address !== ZERO_ADDRESS
+      ? farmDepositorUrl(contractAddress, address)
+      : undefined;
 
   const query = useQuery<RewardsData | undefined>({
-    enabled: Boolean(baseUrl && contractAddress && address),
-    queryKey: ['rewards-data', url],
+    enabled: Boolean(url),
+    queryKey: ['rewards-data', url?.href],
     queryFn: () => (url ? fetchRewardsData(url) : Promise.resolve(undefined))
   });
 
