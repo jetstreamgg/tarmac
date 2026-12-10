@@ -2,11 +2,12 @@ import type { ReactNode } from 'react';
 import type { Call } from 'viem';
 
 /** Which claim engine a reward comes from. */
-export type ClaimSource = 'merkl' | 'sky-rewards' | 'stake';
+export type ClaimSource = 'merkl' | 'sky-rewards' | 'stake' | 'pendle';
 
 /**
- * One claimable reward, normalized across the three engines (Merkl distributor,
- * Sky `getReward` StakingRewards, and the SKY Staking Engine) so both the modal
+ * One claimable reward, normalized across the claim engines (Merkl distributor,
+ * Sky `getReward` StakingRewards, the SKY Staking Engine and Pendle's merkle
+ * distributor) so both the modal
  * panel and the Portfolio reward tables can render any source the same way. The
  * scoped set is turned back into raw calldata by the owning adapter's
  * `useClaimCalls`.
@@ -55,7 +56,13 @@ export type ClaimScope =
   | { kind: 'sky-rewards' }
   | { kind: 'vault'; vaultAddress: `0x${string}` }
   | { kind: 'reward-contract'; address: `0x${string}` }
-  | { kind: 'stake'; index: bigint };
+  | { kind: 'stake'; index: bigint }
+  /** Every Pendle boost reward token — the Pendle section's "Claim all". */
+  | { kind: 'pendle' }
+  /** One Pendle reward token — a Pendle table row's "Claim". */
+  | { kind: 'pendle-token'; tokenAddress: `0x${string}` }
+  /** The reward tokens one Fixed Yield market's PT earned — its position card. */
+  | { kind: 'pendle-market'; marketAddress: string };
 
 /** Result of an adapter's claimable read. */
 export type ClaimableResult = {
@@ -83,7 +90,7 @@ export type ClaimCallOptions = {
 
 /**
  * A claim engine normalized to two hooks: read the rewards claimable in a scope,
- * and turn a selected subset into raw `Call[]`. The adapters are a FIXED trio the
+ * and turn a selected subset into raw `Call[]`. The adapters are a FIXED set the
  * panel calls unconditionally (rules-of-hooks) — not a runtime registry. The panel
  * merges every in-scope adapter's calls and runs ONE `useTransactionFlow`
  * (EIP-5792 batch; sequential fallback), so adapters expose CALLS rather than a

@@ -11,6 +11,8 @@ import type {
   PendlePnlGainedPositionRaw,
   PendlePnlGainedPositionsResponseRaw,
   PendlePnlTransactionRaw,
+  PendleMerkleProofResponseRaw,
+  PendleMerkleProofResultRaw,
   PendleMerkleRewardEntryRaw,
   PendleMerkleRewardsResponseRaw,
   PendlePnlTransactionsResponseRaw,
@@ -141,6 +143,28 @@ export async function fetchPendleMerkleRewards(
   }
   const json = (await response.json()) as PendleMerkleRewardsResponseRaw;
   return Array.isArray(json.rewards) ? json.rewards : [];
+}
+
+/**
+ * GET /v2/merkle/{user}/proof?generateVerifyData=false
+ *
+ * The proofs a wallet needs to claim its merkle-distributed rewards, one entry
+ * per distributor (one per chain): each reward token's lifetime accrued amount
+ * and the proof for it, built against the entry's `merkleRoot`. The amounts
+ * are cumulative, so what a claim pays is the accrued amount less what the
+ * distributor has already paid the wallet.
+ */
+export async function fetchPendleMerkleProof(
+  userAddress: `0x${string}`
+): Promise<PendleMerkleProofResultRaw[]> {
+  const url = `${PENDLE_API_BASE_URL}/v2/merkle/${userAddress.toLowerCase()}/proof?generateVerifyData=false`;
+
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Pendle /merkle/proof ${response.status}`);
+  }
+  const json = (await response.json()) as PendleMerkleProofResponseRaw;
+  return Array.isArray(json.results) ? json.results : [];
 }
 
 /**

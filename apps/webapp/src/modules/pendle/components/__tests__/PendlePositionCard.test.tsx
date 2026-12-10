@@ -35,12 +35,29 @@ const h = vi.hoisted(() => ({
   expirySec: undefined as number | undefined,
   boost: undefined as Record<string, unknown> | undefined,
   // undefined → the rewards read has not resolved (or failed).
-  rewards: undefined as Array<{ tokenSymbol: string; amount: number; formattedAmount: string }> | undefined
+  rewards: undefined as Array<{ tokenSymbol: string; amount: number; formattedAmount: string }> | undefined,
+  // Whether the in-app claim can be prepared; 'unavailable' falls back to the link.
+  claimStatus: 'unavailable' as 'loading' | 'ready' | 'unavailable',
+  // What the claim adapter offers for the market when the status is 'ready'.
+  claims: [] as Array<{ tokenSymbol: string; formattedAmount: string }>
 }));
 
 const openSupply = vi.fn();
 const openWithdraw = vi.fn();
 const openRedeemModal = vi.fn();
+const openClaim = vi.fn();
+const markClaimed = vi.fn();
+const claimModal = { onSuccess: undefined as (() => void) | undefined };
+
+vi.mock('@/modules/claim', () => ({
+  usePendleClaimStatus: () => h.claimStatus,
+  pendleAdapter: { useClaimable: () => ({ rewards: h.claims, isLoading: false, refresh: () => undefined }) },
+  useMarkPendleRewardsClaimed: () => markClaimed,
+  useClaimRewardsModal: ({ onSuccess }: { onSuccess?: () => void }) => {
+    claimModal.onSuccess = onSuccess;
+    return { openClaim };
+  }
+}));
 
 vi.mock('posthog-js/react', async () => {
   const posthog = (await import('posthog-js')).default;
@@ -166,6 +183,10 @@ describe('PendlePositionCard', () => {
     h.expirySec = undefined;
     h.boost = undefined;
     h.rewards = undefined;
+    h.claimStatus = 'unavailable';
+    h.claims = [];
+    openClaim.mockClear();
+    markClaimed.mockClear();
   });
 
   it('shows the supply CTA card with the current rate when the user has no position', () => {
@@ -319,6 +340,62 @@ describe('PendlePositionCard', () => {
       expect(card.textContent).toContain('Claimable rewards');
       expect(screen.getByTestId('pendle-position-claim')).toBeTruthy();
       expect(screen.getByTestId('pendle-matured-redeem-button')).toBeTruthy();
+    });
+
+    describe('when the claim can be made in the app', () => {
+      beforeEach(() => {
+        h.claimStatus = 'ready';
+      });
+
+      it('shows what the claim pays and opens the claim modal for this market', () => {
+        // The list and the distributor can disagree; the claim amount wins.
+        h.rewards = [REWARD];
+        h.claims = [{ tokenSymbol: 'USDS', formattedAmount: '15.00' }];
+        renderCard();
+
+        expect(screen.getByTestId('pendle-claimable-rewards').textContent).toBe('15.00');
+        const claim = screen.getByTestId('pendle-position-claim');
+        expect(claim.tagName).toBe('BUTTON');
+        expect(claim.textContent).toBe('Claim rewards');
+        expect(claim.parentElement).toBe(screen.getByTestId('pendle-position-withdraw').parentElement);
+
+        fireEvent.click(claim);
+        expect(openClaim).toHaveBeenCalledWith({
+          kind: 'pendle-market',
+          marketAddress: MARKET.marketAddress
+        });
+
+        // A successful claim records what it covered, so a lagging read cannot offer it again.
+        claimModal.onSuccess?.();
+        expect(markClaimed).toHaveBeenCalledWith(h.claims);
+      });
+
+      it('shows a dash and no button once everything has been claimed, whatever the list still says', () => {
+        h.boost = runningBoost();
+        h.rewards = [REWARD];
+        renderCard();
+
+        expect(screen.getByTestId('pendle-position-card').textContent).toContain('Claimable rewards');
+        expect(screen.queryByTestId('pendle-claimable-rewards')).toBeNull();
+        expect(screen.queryByTestId('pendle-position-claim')).toBeNull();
+      });
+
+      it('offers the claim on a matured position too', () => {
+        h.claims = [{ tokenSymbol: 'USDS', formattedAmount: '15.00' }];
+        renderCard({ ...MARKET, expiry: 1_700_000_000 });
+
+        expect(screen.getByTestId('pendle-position-claim').textContent).toBe('Claim rewards');
+      });
+    });
+
+    it('shows no rewards row while the claim is still being prepared', () => {
+      h.claimStatus = 'loading';
+      h.boost = runningBoost();
+      h.rewards = [REWARD];
+      renderCard();
+
+      expect(screen.getByTestId('pendle-position-card').textContent).not.toContain('Claimable rewards');
+      expect(screen.queryByTestId('pendle-position-claim')).toBeNull();
     });
   });
 

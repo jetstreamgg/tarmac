@@ -6,7 +6,9 @@ import type {
   PendleBoostConfig,
   PendleClaimableReward,
   PendleMarketConfig,
+  PendleMerkleProofResultRaw,
   PendleMerkleRewardEntryRaw,
+  PendleRewardClaim,
   PendlePortalCampaignRaw,
   PendleRateBreakdown
 } from './pendle';
@@ -70,7 +72,7 @@ export function parsePendleClaimableRewards(
   marketAddress: string
 ): PendleClaimableReward[] {
   const assetId = `${mainnet.id}-${marketAddress.toLowerCase()}`;
-  const totals = new Map<string, { symbol: string; decimals: number; raw: bigint }>();
+  const totals = new Map<string, { symbol: string; address: `0x${string}`; decimals: number; raw: bigint }>();
   for (const entry of entries) {
     // `chainId` is the chain the reward is paid on, which can differ from the market's.
     if (entry.chainId !== mainnet.id || entry.assetId?.toLowerCase() !== assetId) continue;
@@ -79,7 +81,12 @@ export function parsePendleClaimableRewards(
     const decimals = typeof token.decimals === 'number' ? token.decimals : (token.decimals[mainnet.id] ?? 18);
     for (const row of entry.claimable ?? []) {
       if (row.source?.position !== 'PT' || !/^\d+$/.test(row.amount)) continue;
-      const total = totals.get(token.symbol) ?? { symbol: token.symbol, decimals, raw: 0n };
+      const total = totals.get(token.symbol) ?? {
+        symbol: token.symbol,
+        address: token.address[mainnet.id] as `0x${string}`,
+        decimals,
+        raw: 0n
+      };
       total.raw += BigInt(row.amount);
       totals.set(token.symbol, total);
     }
@@ -89,12 +96,147 @@ export function parsePendleClaimableRewards(
       .filter(total => total.raw > 0n)
       .map(total => ({
         tokenSymbol: total.symbol,
+        tokenAddress: total.address,
+        tokenDecimals: total.decimals,
         amount: parseFloat(formatUnits(total.raw, total.decimals)),
         formattedAmount: formatBigInt(total.raw, { unit: total.decimals, maxDecimals: 2 })
       }))
       // Largest first, so callers that show one token show the same one each time.
       .sort((a, b) => b.amount - a.amount || a.tokenSymbol.localeCompare(b.tokenSymbol))
   );
+}
+
+/**
+ * What a wallet can claim from Pendle's distributor right now, one entry per
+ * reward token (APP-717): the tokens its PT earned in the app's markets
+ * (`rewardsByMarket`, from the merkle rewards list) that the distributor's
+ * proof covers and has not fully paid out.
+ *
+ * `claimedByToken` is the distributor's own `claimed(token, user)`, keyed by
+ * lower-case token address. A token missing from it is left out: without the
+ * paid-out figure the claimable amount is unknown.
+ */
+export function buildPendleRewardClaims(
+  rewardsByMarket: Record<string, PendleClaimableReward[]>,
+  proofResult: PendleMerkleProofResultRaw,
+  claimedByToken: Record<string, bigint>
+): PendleRewardClaim[] {
+  const proofByToken = new Map((proofResult.proof ?? []).map(entry => [entry.token.toLowerCase(), entry]));
+  const claims = new Map<string, PendleRewardClaim>();
+  for (const [marketAddress, rewards] of Object.entries(rewardsByMarket)) {
+    for (const reward of rewards) {
+      const key = reward.tokenAddress.toLowerCase();
+      const existing = claims.get(key);
+      if (existing) {
+        existing.marketAddresses.push(marketAddress);
+        continue;
+      }
+      const proof = proofByToken.get(key);
+      const claimed = claimedByToken[key];
+      if (!proof || claimed === undefined || !/^\d+$/.test(proof.accruedAmount)) continue;
+      const totalAccrued = BigInt(proof.accruedAmount);
+      if (totalAccrued <= claimed) continue;
+      const claimable = totalAccrued - claimed;
+      claims.set(key, {
+        tokenAddress: reward.tokenAddress,
+        tokenSymbol: reward.tokenSymbol,
+        tokenDecimals: reward.tokenDecimals,
+        totalAccrued,
+        claimable,
+        formattedClaimable: formatBigInt(claimable, { unit: reward.tokenDecimals, maxDecimals: 2 }),
+        proof: proof.proof as `0x${string}`[],
+        marketAddresses: [marketAddress]
+      });
+    }
+  }
+  // Largest first, like the per-market list.
+  return Array.from(claims.values()).sort(
+    (a, b) =>
+      parseFloat(formatUnits(b.claimable, b.tokenDecimals)) -
+        parseFloat(formatUnits(a.claimable, a.tokenDecimals)) || a.tokenSymbol.localeCompare(b.tokenSymbol)
+  );
+}
+
+/** How long a reward token stays hidden after the app claims it. */
+export const PENDLE_RECENT_CLAIM_MS = 5 * 60 * 1000;
+
+/**
+ * Drops the reward tokens the app claimed in the last few minutes (APP-717).
+ *
+ * The amount comes from the distributor's `claimed` figure, so it normally
+ * drops to zero on the first read after a claim. This covers the read that
+ * lags or fails: the old figure would offer the reward again, and a second
+ * claim would spend gas to be paid nothing. Merkl's list has the same guard,
+ * from a claim timestamp its distributor stores; Pendle's stores none, so the
+ * app keeps its own.
+ *
+ * `claimedAt` is keyed by lower-case token address, in epoch milliseconds.
+ */
+export function withoutRecentlyClaimed(
+  claims: PendleRewardClaim[],
+  claimedAt: Record<string, number> | undefined,
+  nowMs: number
+): PendleRewardClaim[] {
+  if (!claimedAt) return claims;
+  const kept = claims.filter(claim => {
+    const at = claimedAt[claim.tokenAddress.toLowerCase()];
+    return at === undefined || nowMs - at >= PENDLE_RECENT_CLAIM_MS;
+  });
+  return kept.length === claims.length ? claims : kept;
+}
+
+/**
+ * Whether a wallet's boost rewards can be claimed from the app, from the three
+ * reads behind `usePendleRewardClaims` (APP-717). A read that is still out
+ * gives `loading`; one that failed with nothing to show for it, or reads that
+ * do not add up to a claim that would go through, give `unavailable`, and the
+ * caller falls back to the link to Pendle.
+ *
+ * A read counts as failed only while it has no data: a failed background
+ * refetch keeps the claim it already had.
+ */
+export function resolvePendleRewardClaims({
+  rewardsByMarket,
+  listFailed,
+  proof,
+  merkleRoot,
+  claimedByToken
+}: {
+  /** Pendle's rewards list for the app's markets; undefined until it resolves. */
+  rewardsByMarket: Record<string, PendleClaimableReward[]> | undefined;
+  listFailed: boolean;
+  /** The proof read: the distributor's entry once resolved (null when the wallet has none). */
+  proof: { result: PendleMerkleProofResultRaw | null | undefined; failed: boolean };
+  /** The distributor's own root: undefined while reading, null when the read failed. */
+  merkleRoot: string | null | undefined;
+  /** The distributor's `claimed` per lower-case token: undefined while reading; a token whose read failed is missing. */
+  claimedByToken: Record<string, bigint> | undefined;
+}): { data: PendleRewardClaim[]; status: 'loading' | 'ready' | 'unavailable' } {
+  const unavailable = { data: [], status: 'unavailable' as const };
+  const loading = { data: [], status: 'loading' as const };
+
+  if (!rewardsByMarket) return listFailed ? unavailable : loading;
+  const tokens = new Set(
+    Object.values(rewardsByMarket).flatMap(rewards =>
+      rewards.map(reward => reward.tokenAddress.toLowerCase())
+    )
+  );
+  // Nothing earned in the app's markets: nothing to claim, and no proof needed to say so.
+  if (tokens.size === 0) return { data: [], status: 'ready' };
+
+  if (proof.result === undefined) return proof.failed ? unavailable : loading;
+  if (merkleRoot === undefined || claimedByToken === undefined) return loading;
+  // A proof only verifies against the root it was built for.
+  if (!proof.result || !merkleRoot || merkleRoot.toLowerCase() !== proof.result.merkleRoot?.toLowerCase()) {
+    return unavailable;
+  }
+  // Every listed token needs its proof and its paid-out figure. Without either
+  // the amount is unknown, and dropping the token would read as "nothing to claim".
+  const proven = new Set((proof.result.proof ?? []).map(entry => entry.token.toLowerCase()));
+  for (const token of tokens) {
+    if (!proven.has(token) || claimedByToken[token] === undefined) return unavailable;
+  }
+  return { data: buildPendleRewardClaims(rewardsByMarket, proof.result, claimedByToken), status: 'ready' };
 }
 
 /**

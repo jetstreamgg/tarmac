@@ -8,15 +8,13 @@ import {
   isMarketMatured,
   TOKENS,
   useNow,
-  usePendleClaimableRewards,
   usePendleMarketsApiData,
   usePendleUserPtBalances,
   useTokenBalance,
-  type PendleClaimableReward,
   type PendleMarketConfig,
   type PendleRateBreakdown
 } from '@/hooks';
-import { ClaimOnPendleButton } from './ClaimOnPendleButton';
+import { usePendleMarketRewards, type PendleMarketRewards } from '../hooks/usePendleMarketRewards';
 import { FixedYieldRateBreakdown } from '@/components/product/FixedYieldRateBreakdown';
 import { familyMainnetId, formatDecimalPercentage, formatNumber } from '@/utils';
 import { Button } from '@/components/ui/button';
@@ -244,10 +242,10 @@ function PendleMaturedNoPositionCard({
 
 /**
  * "Claimable rewards" stat for the boost a position has earned (APP-717), as
- * on the Morpho vault card: the amount Pendle has paid out and the wallet has
- * not claimed yet, or a dash while there is none.
+ * on the Morpho vault card: the amount paid out and not claimed yet, or a dash
+ * while there is none.
  */
-function ClaimableRewardsStat({ reward }: { reward?: PendleClaimableReward }) {
+function ClaimableRewardsStat({ reward }: { reward?: PendleMarketRewards['reward'] }) {
   return (
     <ProductStat label={<Trans>Claimable rewards</Trans>}>
       {reward ? (
@@ -278,14 +276,15 @@ function PendleMaturedCard({
   market,
   ptBalance,
   maturityLabel,
-  reward
+  rewards
 }: {
   market: PendleMarketConfig;
   ptBalance: bigint;
   maturityLabel: string;
-  /** Boost rewards still unclaimed on Pendle, if any. */
-  reward?: PendleClaimableReward;
+  /** Boost rewards still unclaimed, with their claim button. */
+  rewards: PendleMarketRewards;
 }) {
+  const { reward, claimButton } = rewards;
   // Same source as the live card, so the figure carries across maturity.
   // Pendle keeps reporting expired positions; after the claim they move to
   // realised gain.
@@ -359,11 +358,7 @@ function PendleMaturedCard({
               <Trans>Claim</Trans>
             </Button>
           </ProductActions>
-          {reward && (
-            <ProductActions>
-              <ClaimOnPendleButton className="flex-1" testId="pendle-position-claim" />
-            </ProductActions>
-          )}
+          {reward && <ProductActions>{claimButton}</ProductActions>}
           {switchBlocked && (
             <Text variant="small" className="text-fgSecondary" data-testid="pendle-redeem-network-hint">
               <Trans>
@@ -386,10 +381,10 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
   const { data: marketsApi } = usePendleMarketsApiData();
   const stats = marketsApi?.[market.marketAddress];
 
-  // Boost rewards Pendle has paid out for this position and the wallet has not
-  // claimed. Like the Morpho card, one token is shown.
-  const { data: claimableRewards } = usePendleClaimableRewards();
-  const reward = claimableRewards?.[market.marketAddress]?.[0];
+  // Boost rewards paid out for this position and not claimed yet. Like the
+  // Morpho card, one token is shown.
+  const rewards = usePendleMarketRewards(market);
+  const { reward, claimButton } = rewards;
 
   const expirySec = stats?.expirySec ?? market.expiry;
   const nowMs = useNow();
@@ -426,7 +421,7 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
         market={market}
         ptBalance={ptBalance}
         maturityLabel={claimDateLabel}
-        reward={reward}
+        rewards={rewards}
       />
     ) : (
       <PendleMaturedNoPositionCard maturityLabel={claimDateLabel} isConnected={isConnected} />
@@ -458,7 +453,7 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
   // payout) and for as long as this position has anything left to claim. Not
   // before the rewards read resolves, or after it fails: a dash there would
   // read as "nothing to claim".
-  const showRewards = !!reward || (!!rateBreakdown && claimableRewards !== undefined);
+  const showRewards = !!reward || (!!rateBreakdown && rewards.resolved);
 
   const supplyButton = (
     <Button
@@ -529,7 +524,7 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
           <div className="flex flex-col gap-2">
             <ProductActions>{supplyButton}</ProductActions>
             <ProductActions>
-              <ClaimOnPendleButton className="flex-1" testId="pendle-position-claim" />
+              {claimButton}
               {withdrawButton}
             </ProductActions>
           </div>
