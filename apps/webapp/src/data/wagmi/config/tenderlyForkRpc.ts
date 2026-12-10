@@ -6,3 +6,7 @@
  */
 export const tenderlyForkRpcUrl = (rpcName: string, network: string): string =>
   `https://virtual.${network}.eu.rpc.tenderly.co/${rpcName}`;
+
+/** Whether an RPC URL is a Tenderly virtual network's: a fork, in the dev build and in e2e alike. */
+export const isTenderlyForkRpcUrl = (url: string | undefined): boolean =>
+  !!url && /^https:\/\/virtual\.[^/]+\.rpc\.tenderly\.co\//.test(url);

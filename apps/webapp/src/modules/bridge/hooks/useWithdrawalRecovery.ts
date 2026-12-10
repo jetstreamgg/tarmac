@@ -113,7 +113,13 @@ export function useWithdrawalRecovery(enabled = true) {
             const readsBurns = isCctpL2Network(network) && amounts.size > 0;
             const [{ withdrawals, complete }, cctp] = await Promise.all([
               readsWithdrawals(network)
-                ? discoverNativeWithdrawals({ l2: client, network, account, toBlock })
+                ? discoverNativeWithdrawals({
+                    l2: client,
+                    network,
+                    account,
+                    toBlock,
+                    fork: context.readsFork?.(network)
+                  })
                 : { withdrawals: [], complete: true },
               readsBurns
                 ? discoverCctpBurns({
