@@ -11,6 +11,7 @@ import {
   PENDLE_ROUTER_V4_ADDRESS,
   PendleConvertSide,
   useBatchPendleConvert,
+  getPendleRateBreakdown,
   useIsBatchSupported,
   useNow,
   usePendleMarketsApiData,
@@ -28,7 +29,7 @@ import { pendleAnalyticsData, type PendleAnalyticsSide } from '@/modules/pendle/
 import { pendleNonPtLeg } from '@/modules/pendle/lib/pendleUsdValue';
 import { usePendleTokens } from '@/modules/pendle/hooks/usePendleTokens';
 import { usePendleUsdValue } from '@/modules/pendle/hooks/usePendleUsdValue';
-import { familyMainnetId, formatBigInt, formatDecimalPercentage, formatNumber, isTestnetId } from '@/utils';
+import { familyMainnetId, formatBigInt, formatDecimalPercentage, formatNumber } from '@/utils';
 import { useSettledAmount } from '@/modules/ui/hooks/useSettledAmount';
 import { useModalFeeCell } from '@/modules/ui/hooks/useModalFeeCell';
 import { useNetworkName } from '@/modules/ui/hooks/useNetworkName';
@@ -106,7 +107,7 @@ export function PendleModalForm({
   const [selectedToken, setSelectedToken] = useState<Token>(tokenOptions[0]);
 
   // Pendle markets are mainnet-only; balances follow the fork in dev mode.
-  const balanceChainId = isTestnetId(chainId) ? chainId : mainnet.id;
+  const balanceChainId = familyMainnetId(chainId);
   const selectedAddress = selectedToken.address[mainnet.id] as `0x${string}`;
   const selectedDecimals = getTokenDecimals(selectedToken, balanceChainId);
   // PT decimals match the underlying's (Pendle convention).
@@ -386,6 +387,15 @@ export function PendleModalForm({
       ? formatDecimalPercentage(impliedApy)
       : NO_VALUE;
 
+  // While a boost campaign runs, the supply grids show the net rate in place
+  // of the fixed one (APP-717), built on the same rate this order locks.
+  const orderApy = quote ? quote.effectiveApy : impliedApy;
+  // Memoized: the review grid below is memoized on this value.
+  const rateBreakdown = useMemo(
+    () => (isSupply ? getPendleRateBreakdown(market, stats?.boost, orderApy, nowMs) : undefined),
+    [isSupply, market, stats?.boost, orderApy, nowMs]
+  );
+
   // Supply: this order's value at maturity is the quoted PT out; earnings are
   // that maturity value less today's cost, both legs through the USD source.
   const claimAtMaturity = isSupply && outFloat !== undefined ? fmt(outFloat) : NO_VALUE;
@@ -440,6 +450,7 @@ export function PendleModalForm({
   const entryRows = isSupply
     ? buildPendleSupplyEntryRows({
         rate,
+        rateBreakdown,
         claimDate,
         displaySymbol,
         claimAtMaturity,
@@ -544,6 +555,7 @@ export function PendleModalForm({
               estEarnings,
               daysToMaturity,
               rate,
+              rateBreakdown,
               withdrawalAmount: amountDisplay,
               ptSymbol,
               receiveSymbol: selectedSymbol,
@@ -571,6 +583,7 @@ export function PendleModalForm({
     [
       flow,
       isSupply,
+      rateBreakdown,
       transactionScreenContent,
       displaySymbol,
       claimAtMaturity,

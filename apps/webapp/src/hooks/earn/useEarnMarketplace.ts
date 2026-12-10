@@ -24,7 +24,7 @@ import { useMorphoVaultMultipleRateApiData } from '../morpho/useMorphoVaultRateA
 import { useMorphoVaultsTrailingRates } from '../morpho/useMorphoVaultsTrailingRates';
 import { fetchMorphoVaultMarketData } from '../morpho/useMorphoVaultMarketApiData';
 import { useAllMorphoVaultsUserAssets } from '../morpho/useAllMorphoVaultsUserAssets';
-import { isMarketMatured } from '../pendle/helpers';
+import { getPendleRateBreakdown, isMarketMatured, maturedPendleMarketName } from '../pendle/helpers';
 import { PENDLE_MARKETS, getPendleMarketByAddress } from '../pendle/constants';
 import { usePendleMarketsApiData } from '../pendle/usePendleMarketsApiData';
 import { maturedPositionUsd } from '../pendle/computePendleAssetValuations';
@@ -34,6 +34,7 @@ import { useStUsdsData } from '../stusds/useStUsdsData';
 import { useStUsdsChartInfo } from '../stusds/useStUsdsChartInfo';
 import { buildEarnProducts } from './earnProducts';
 import { deriveEndedRewardPositions } from './endedRewardPositions';
+import { withdrawalsUnavailableFor } from './withdrawalsUnavailable';
 import type { EarnMarketplaceResult, EarnProductRow, EarnRate, EarnUsdAmount } from './types';
 
 const NO_RATE = '—';
@@ -328,7 +329,8 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
             const morphoIndex = MORPHO_VAULTS.findIndex(
               v => v.vaultAddress[familyMainnetId] === product.address
             );
-            const tvlUsd = morphoMarketResults[morphoIndex]?.data?.totalAssetsUsd;
+            const marketData = morphoMarketResults[morphoIndex]?.data;
+            const tvlUsd = marketData?.totalAssetsUsd;
             const userVault = vaultUserAssets.vaults.find(v => v.vaultAddress === product.address);
             const positionUsd =
               connected && userVault
@@ -338,6 +340,11 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
               ...product,
               rate,
               rate30d,
+              withdrawalsUnavailable: withdrawalsUnavailableFor(
+                product.riskProfile,
+                marketData?.liquidity,
+                marketData?.totalAssets
+              ),
               tvl: tvlUsd !== undefined ? singleChainAmount(familyMainnetId, tvlUsd) : undefined,
               position:
                 positionUsd !== undefined ? singleChainAmount(familyMainnetId, positionUsd) : undefined,
@@ -354,9 +361,14 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
             const stats = product.address ? pendleMarketsApi?.[product.address] : undefined;
             const userMarket = pendleUserAssets.markets.find(m => m.marketAddress === product.address);
             const chartIndex = livePendleMarkets.findIndex(m => m.marketAddress === product.address);
+            // While a boost campaign runs the row's rate is the net rate, with
+            // the split alongside for the breakdown tooltip (APP-717).
+            const market = product.address ? getPendleMarketByAddress(product.address) : undefined;
+            const rateBreakdown = market && getPendleRateBreakdown(market, stats?.boost, stats?.impliedApy);
             return {
               ...product,
-              rate: toRate(stats?.impliedApy),
+              rate: toRate(rateBreakdown?.netRate ?? stats?.impliedApy),
+              rateBreakdown,
               // Trailing average of the market's implied (fixed) APY — how the
               // rate on offer has moved, not what an existing position earns:
               // a supplied position is locked at its own rate until maturity.
@@ -389,6 +401,11 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
                   : undefined
               ),
               rate30d: stUsdsRate30d,
+              withdrawalsUnavailable: withdrawalsUnavailableFor(
+                product.riskProfile,
+                stUsdsData?.availableLiquidity,
+                stUsdsData?.totalAssets
+              ),
               tvl:
                 stUsdsData?.totalAssets !== undefined
                   ? singleChainAmount(familyMainnetId, bigintToUsd(stUsdsData.totalAssets, usdsPrice))
@@ -463,6 +480,7 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
         const valueUsd = market && userMarket ? maturedPositionUsd(market, userMarket) : 0;
         return {
           ...product,
+          name: market ? maturedPendleMarketName(market) : product.name,
           status: 'matured' as const,
           rate: toRate(undefined),
           rate30d: toRate(undefined),

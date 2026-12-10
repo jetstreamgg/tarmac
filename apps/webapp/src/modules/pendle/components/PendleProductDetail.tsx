@@ -5,7 +5,9 @@ import { ROUTES } from '@/lib/routes';
 import { Intent } from '@/lib/enums';
 import {
   type PendleMarketConfig,
+  getPendleRateBreakdown,
   isMarketMatured,
+  maturedPendleMarketName,
   useNow,
   usePendleMarketsApiData,
   useProductNetworks
@@ -14,6 +16,7 @@ import { formatDecimalPercentage, formatWholeUsd } from '@/utils';
 import { TokenIcon } from '@/modules/ui/components/TokenIcon';
 import { HeaderBadge } from '@/components/ui/page-header';
 import { RiskTierDetailsTrigger } from '@/components/product/RiskTierDetails';
+import { FixedYieldRateBreakdown } from '@/components/product/FixedYieldRateBreakdown';
 import {
   ProductDetailTemplate,
   ProductDetailRow,
@@ -57,12 +60,16 @@ export function PendleProductDetail({ market }: PendleProductDetailProps) {
   // Keyed on the registry expiry, like PendlePositionCard, so the rows and the
   // closed card swap on the same minute tick.
   const matured = isMarketMatured(market.expiry);
+  // Set only while a boost campaign runs: the row then reads "Rate" and shows
+  // the net figure with its breakdown (APP-717). Otherwise it is the plain
+  // Fixed APY row.
+  const breakdown = getPendleRateBreakdown(market, stats?.boost, stats?.impliedApy, nowMs);
 
   const allDetails: ProductDetailRow[] = [
     {
       id: 'fixed-apy',
       icon: <AudioLines className="h-3 w-3" />,
-      label: <Trans>Fixed APY</Trans>,
+      label: breakdown ? <Trans>Rate</Trans> : <Trans>Fixed APY</Trans>,
       info: <RateInfo type="fixedYield" />,
       value: (
         <DetailValue
@@ -70,6 +77,11 @@ export function PendleProductDetail({ market }: PendleProductDetailProps) {
           value={
             matured ? (
               <Trans>Ended</Trans>
+            ) : breakdown ? (
+              <FixedYieldRateBreakdown
+                breakdown={breakdown}
+                value={formatDecimalPercentage(breakdown.netRate)}
+              />
             ) : stats?.impliedApy !== undefined ? (
               formatDecimalPercentage(stats.impliedApy)
             ) : undefined
@@ -166,7 +178,7 @@ export function PendleProductDetail({ market }: PendleProductDetailProps) {
         ),
         status: 'success'
       }}
-      title={market.name}
+      title={matured ? maturedPendleMarketName(market) : market.name}
       titleBadges={
         // Brand-colored mark from the design system (a bitmap in Figma too) —
         // the monochrome <Pendle /> glyph reads wrong at badge size.

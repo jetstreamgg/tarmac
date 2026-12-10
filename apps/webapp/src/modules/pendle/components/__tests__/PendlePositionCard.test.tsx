@@ -3,6 +3,7 @@ import { I18nProvider } from '@lingui/react';
 import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PendleMarketConfig } from '@/hooks/pendle/pendle';
+import { chainId, forkChainId } from '@/utils/chainId';
 
 i18n.load('en', {});
 i18n.activate('en');
@@ -10,6 +11,7 @@ i18n.activate('en');
 const MARKET: PendleMarketConfig = {
   name: 'PT-USDG',
   slug: 'pt-usdg',
+  ptSymbol: 'PT-USDG-28MAY2026',
   marketAddress: '0xc5b32dba5f29f8395fb9591e1a15f23a75214f33',
   ptToken: '0x9db38D74a0D29380899aD354121DfB521aDb0548',
   ytToken: '0x4a1294749A70bc32A998B49dd11Bf26E9379e3C1',
@@ -22,13 +24,18 @@ const MARKET: PendleMarketConfig = {
 };
 
 const h = vi.hoisted(() => ({
+  chainId: 1,
+  balanceChainIds: [] as (number | undefined)[],
   connected: true,
   ptBalance: 0n as bigint,
   walletBalance: 0n as bigint,
   // The API's expiry stat — display-only (dates, progress). The matured
   // branch keys on the registry's market.expiry, so these specs reach it by
   // rendering a market config with a past expiry instead.
-  expirySec: undefined as number | undefined
+  expirySec: undefined as number | undefined,
+  boost: undefined as Record<string, unknown> | undefined,
+  // undefined → the rewards read has not resolved (or failed).
+  rewards: undefined as Array<{ tokenSymbol: string; amount: number; formattedAmount: string }> | undefined
 }));
 
 const openSupply = vi.fn();
@@ -45,7 +52,7 @@ vi.mock('wagmi', async importOriginal => {
   return {
     ...actual,
     useChains: () => [{ id: 1, name: 'Ethereum' }],
-    useChainId: () => 1,
+    useChainId: () => h.chainId,
     useConnection: () => ({
       address: h.connected ? '0x000000000000000000000000000000000000beef' : undefined,
       isConnected: h.connected
@@ -64,14 +71,20 @@ vi.mock('@/hooks', async importOriginal => {
       mutate: () => undefined,
       dataSources: []
     }),
+    usePendleClaimableRewards: () => ({
+      data: h.rewards && { [MARKET.marketAddress]: h.rewards }
+    }),
     usePendleMarketsApiData: () => ({
-      data: { [MARKET.marketAddress]: { impliedApy: 0.0486, expirySec: h.expirySec } },
+      data: { [MARKET.marketAddress]: { impliedApy: 0.0486, expirySec: h.expirySec, boost: h.boost } },
       isLoading: false,
       error: undefined,
       mutate: () => undefined,
       dataSources: []
     }),
-    useTokenBalance: () => ({ data: { value: h.walletBalance }, isLoading: false })
+    useTokenBalance: ({ chainId }: { chainId?: number }) => {
+      h.balanceChainIds.push(chainId);
+      return { data: { value: h.walletBalance }, isLoading: false };
+    }
   };
 });
 
@@ -144,10 +157,15 @@ describe('PendlePositionCard', () => {
     cleanup();
     vi.clearAllMocks();
     vi.useRealTimers();
+    vi.unstubAllEnvs();
+    h.chainId = 1;
+    h.balanceChainIds = [];
     h.connected = true;
     h.ptBalance = 0n;
     h.walletBalance = 0n;
     h.expirySec = undefined;
+    h.boost = undefined;
+    h.rewards = undefined;
   });
 
   it('shows the supply CTA card with the current rate when the user has no position', () => {
@@ -159,6 +177,34 @@ describe('PendlePositionCard', () => {
     expect(card.textContent).toContain('30,000');
     expect(screen.queryByTestId('pendle-position-card')).toBeNull();
   });
+
+  it('headlines the net rate and keeps the blurb on the fixed rate while a boost runs (APP-717)', () => {
+    h.boost = {
+      apr: 0.015,
+      rewardSymbol: 'USDS',
+      startsAt: BEFORE_EXPIRY_MS / 1000 - 86_400,
+      endsAt: BEFORE_EXPIRY_MS / 1000 + 86_400
+    };
+    renderCard();
+
+    const text = screen.getByTestId('pendle-supply-card').textContent ?? '';
+    // 4.86% fixed + 1.50% boost, with no "APY" on the sum.
+    expect(text).toMatch(/at 6\.36%(?! APY)/);
+    expect(text).toContain('4.86% APY');
+    expect(screen.getByTestId('fixed-yield-rate-breakdown').textContent).toBe('6.36%');
+  });
+
+  it.each(Object.entries(forkChainId))(
+    'reads the wallet USDS on the Ethereum fork from fork %s, never real mainnet',
+    (_, id) => {
+      vi.stubEnv('VITE_USE_MOCK_WALLET', 'false');
+      h.chainId = id;
+      renderCard();
+
+      expect(h.balanceChainIds.length).toBeGreaterThan(0);
+      expect(h.balanceChainIds.every(read => read === chainId.tenderly)).toBe(true);
+    }
+  );
 
   it('opens the supply modal from the CTA', () => {
     renderCard();
@@ -204,6 +250,76 @@ describe('PendlePositionCard', () => {
 
     fireEvent.click(screen.getByTestId('pendle-position-withdraw'));
     expect(openWithdraw).toHaveBeenCalledTimes(1);
+  });
+
+  describe('boost rewards (APP-717)', () => {
+    const REWARD = { tokenSymbol: 'USDS', amount: 12.34, formattedAmount: '12.34' };
+    const runningBoost = () => ({
+      apr: 0.015,
+      rewardSymbol: 'USDS',
+      startsAt: Date.now() / 1000 - 86_400,
+      endsAt: Date.now() / 1000 + 86_400
+    });
+
+    beforeEach(() => {
+      h.ptBalance = 100_000n * 10n ** 18n;
+    });
+
+    it('shows the claimable amount and a Claim on Pendle link beside Withdraw', () => {
+      h.rewards = [REWARD];
+      renderCard();
+
+      expect(screen.getByTestId('pendle-claimable-rewards').textContent).toBe('12.34');
+      const claim = screen.getByTestId('pendle-position-claim') as HTMLAnchorElement;
+      expect(claim.textContent).toBe('Claim on Pendle');
+      expect(claim.href).toBe('https://app.pendle.finance/trade/dashboard');
+      expect(claim.target).toBe('_blank');
+      // It shares the secondary row with Withdraw; Supply keeps working above.
+      expect(claim.parentElement).toBe(screen.getByTestId('pendle-position-withdraw').parentElement);
+      expect(screen.getByTestId('pendle-position-supply').parentElement).not.toBe(claim.parentElement);
+    });
+
+    it('shows a dash and no link while a boost runs but nothing is claimable yet', () => {
+      h.boost = runningBoost();
+      h.rewards = [];
+      renderCard();
+
+      const card = screen.getByTestId('pendle-position-card');
+      expect(card.textContent).toContain('Claimable rewards');
+      expect(screen.queryByTestId('pendle-claimable-rewards')).toBeNull();
+      expect(screen.queryByTestId('pendle-position-claim')).toBeNull();
+    });
+
+    it('leaves the card as it was with no boost and nothing to claim', () => {
+      h.rewards = [];
+      renderCard();
+
+      const card = screen.getByTestId('pendle-position-card');
+      expect(card.textContent).not.toContain('Claimable rewards');
+      expect(screen.queryByTestId('pendle-position-claim')).toBeNull();
+      expect(screen.getByTestId('pendle-position-supply').parentElement).toBe(
+        screen.getByTestId('pendle-position-withdraw').parentElement
+      );
+    });
+
+    it('shows no rewards row or link when the rewards read has not resolved or failed', () => {
+      h.boost = runningBoost();
+      renderCard();
+
+      // No dash either: it would read as "nothing to claim".
+      expect(screen.getByTestId('pendle-position-card').textContent).not.toContain('Claimable rewards');
+      expect(screen.queryByTestId('pendle-position-claim')).toBeNull();
+    });
+
+    it('keeps the link on a matured position with rewards left to claim', () => {
+      h.rewards = [REWARD];
+      renderCard({ ...MARKET, expiry: 1_700_000_000 });
+
+      const card = screen.getByTestId('pendle-matured-position-card');
+      expect(card.textContent).toContain('Claimable rewards');
+      expect(screen.getByTestId('pendle-position-claim')).toBeTruthy();
+      expect(screen.getByTestId('pendle-matured-redeem-button')).toBeTruthy();
+    });
   });
 
   describe('matured market', () => {
