@@ -29,6 +29,9 @@ export function useStUsdsBigIntRead(
     chainId: chainId as keyof typeof useReadStUsdsProxy,
     query: {
       enabled: !!assets && assets > 0n,
+      // The same cadence as the Curve quote it is compared against; it also lets a
+      // failed read recover without the user editing the amount.
+      refetchInterval: 15000,
       ...query
     }
   });
