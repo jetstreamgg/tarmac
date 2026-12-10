@@ -2,7 +2,7 @@ import { ReactNode, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { cn } from '@/lib/cn';
 import { BP, useBreakpointIndex, type EarnProductRow } from '@/hooks';
-import { getChainIcon } from '@/utils';
+import { formatDecimalPercentage, getChainIcon } from '@/utils';
 import { Button } from '@/components/ui/button';
 import { HeaderBadge } from '@/components/ui/page-header';
 import { IconboxStatus } from '@/components/ui/iconbox';
@@ -17,6 +17,7 @@ import { NO_VALUE } from '@/lib/constants';
 import { remainingDaysToMaturity } from '../helpers/daysToMaturity';
 import { FixedYieldTerm } from './FixedYieldTerm';
 import { rateInfoFor, RateInfo } from '@/components/product/RateInfo';
+import { FixedYieldRateBreakdown } from '@/components/product/FixedYieldRateBreakdown';
 
 /** The row's rate, or an inline skeleton while its source is still loading. */
 function RateFigure({ row, className = 'h-4 w-12' }: { row: EarnProductRow; className?: string }) {
@@ -105,8 +106,13 @@ function StatDivider() {
   );
 }
 
-/** Rate stat label: the mobile comp says "APY" (486:22051), the desktop comps "Rate" (1036:201228). */
-function RateLabel() {
+/**
+ * Rate stat label: the mobile comp says "APY" (486:22051), the desktop comps
+ * "Rate" (1036:201228). A boosted Fixed Yield rate is "Rate" on both: the net
+ * figure adds a boost APR to the fixed APY, so it is not an APY (APP-717).
+ */
+function RateLabel({ boosted = false }: { boosted?: boolean }) {
+  if (boosted) return <Trans>Rate</Trans>;
   return (
     <>
       <span className="md:hidden">
@@ -291,15 +297,27 @@ export const HIGHLIGHTED_PRODUCTS: HighlightedProduct[] = [
       return (
         <>
           <Trans>Your rate is fixed when you supply.</Trans>{' '}
-          <FixedYieldTerm rate={row.rate.formatted} days={days} />
+          {/* The sentence promises a rate fixed to maturity, so it quotes the
+              fixed part alone even while a boost lifts the Rate stat. */}
+          <FixedYieldTerm
+            rate={
+              row.rateBreakdown ? formatDecimalPercentage(row.rateBreakdown.fixedApy) : row.rate.formatted
+            }
+            days={days}
+          />
         </>
       );
     },
     stats: row => (
       <>
-        <Stat label={<RateLabel />}>
+        <Stat label={<RateLabel boosted={!!row.rateBreakdown} />}>
           <span className="flex items-center gap-1.5">
-            <RateFigure row={row} />
+            {/* The stat sits at the card's left edge: open the tooltip rightwards. */}
+            <FixedYieldRateBreakdown
+              breakdown={row.rateBreakdown}
+              value={<RateFigure row={row} />}
+              align="start"
+            />
             <RateInfo type={rateInfoFor(row)} />
           </span>
         </Stat>

@@ -1,5 +1,6 @@
 import type { Intent } from '@/lib/enums';
 import type { RewardContract } from '../rewards/rewards';
+import type { PendleRateBreakdown } from '../pendle/pendle';
 
 /**
  * Risk tier vocabulary from the V2 Figma ("Earn Opportunities" filter pills).
@@ -92,6 +93,11 @@ export type EarnProductDescriptor = {
 export type EarnProductRow = EarnProductDescriptor & {
   rate: EarnRate;
   /**
+   * Fixed Yield only, and only while a boost campaign runs: `rate` is then the
+   * net rate, and this splits it into the fixed part and the boost (APP-717).
+   */
+  rateBreakdown?: PendleRateBreakdown;
+  /**
    * Trailing 30-day average rate, averaged over each product's daily historical
    * series (`trailingAverageRate`). Formats to '—' when the product has no
    * historical source data yet — a points farm, a market listed today.
@@ -99,6 +105,22 @@ export type EarnProductRow = EarnProductDescriptor & {
   rate30d: EarnRate;
   tvl?: EarnUsdAmount;
   position?: EarnUsdAmount;
+  /**
+   * Set on a wound-down product: a matured Pendle market. Such a row carries
+   * no rate or TVL, only the wallet's position, and comes from
+   * `EarnMarketplaceResult.maturedRows`, never `rows`.
+   */
+  status?: 'matured';
+  /**
+   * Matured rows only: the wallet still holds PT to claim. Set from the raw
+   * balance.
+   */
+  claimable?: boolean;
+  /**
+   * stUSDS / Risk Capital only: the supplied liquidity is fully lent out
+   * (100% utilization), so withdrawals are currently unavailable.
+   */
+  withdrawalsUnavailable?: boolean;
   isLoading: boolean;
   error: Error | null;
 };
@@ -126,6 +148,21 @@ export type EarnMarketplaceResult = {
    * consumer applies the rewards module's region check.
    */
   endedRewardPositions: EndedRewardPosition[];
+  /**
+   * Every matured Pendle market in the registry, as `status: 'matured'` rows
+   * (position 0 when the wallet holds none). Kept out of `rows` so the
+   * opportunities surfaces never list them; the Portfolio folds them into its
+   * supplied view and the Earn page's "Requires action" lists the held ones.
+   * NOT geo-gated, like `rows`.
+   */
+  maturedRows: EarnProductRow[];
+  /**
+   * `rows` then `maturedRows`: every product a wallet can hold a position in.
+   * Position surfaces (Portfolio totals, the landing decision) read this, so
+   * none has to remember to fold the matured markets in; opportunity surfaces
+   * read `rows`.
+   */
+  positionRows: EarnProductRow[];
   /** True while any row is still loading. Rows fail independently — check per-row error. */
   isLoading: boolean;
   /**
@@ -142,6 +179,4 @@ export type EarnMarketplaceResult = {
    * when this is set.
    */
   isPositionsError: boolean;
-  /** Σ of every row's user position USD — the wallet's total deposited across all earn products. */
-  totalDepositedUsd: number;
 };

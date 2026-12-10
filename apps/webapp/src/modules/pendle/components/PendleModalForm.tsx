@@ -11,6 +11,7 @@ import {
   PENDLE_ROUTER_V4_ADDRESS,
   PendleConvertSide,
   useBatchPendleConvert,
+  getPendleRateBreakdown,
   useIsBatchSupported,
   useNow,
   usePendleMarketsApiData,
@@ -22,13 +23,13 @@ import {
   type Token
 } from '@/hooks';
 import { getTooltipById } from '@/modules/ui/data/tooltips';
-import { PopoverInfo } from '@/modules/ui/components/PopoverInfo';
+import { InfoTooltip } from '@/components/InfoTooltip';
 import { PendleFlow } from '@/modules/pendle/lib/constants';
 import { pendleAnalyticsData, type PendleAnalyticsSide } from '@/modules/pendle/lib/pendleAnalyticsData';
 import { pendleNonPtLeg } from '@/modules/pendle/lib/pendleUsdValue';
 import { usePendleTokens } from '@/modules/pendle/hooks/usePendleTokens';
 import { usePendleUsdValue } from '@/modules/pendle/hooks/usePendleUsdValue';
-import { familyMainnetId, formatBigInt, formatDecimalPercentage, formatNumber, isTestnetId } from '@/utils';
+import { familyMainnetId, formatBigInt, formatDecimalPercentage, formatNumber } from '@/utils';
 import { useSettledAmount } from '@/modules/ui/hooks/useSettledAmount';
 import { useModalFeeCell } from '@/modules/ui/hooks/useModalFeeCell';
 import { useNetworkName } from '@/modules/ui/hooks/useNetworkName';
@@ -106,7 +107,7 @@ export function PendleModalForm({
   const [selectedToken, setSelectedToken] = useState<Token>(tokenOptions[0]);
 
   // Pendle markets are mainnet-only; balances follow the fork in dev mode.
-  const balanceChainId = isTestnetId(chainId) ? chainId : mainnet.id;
+  const balanceChainId = familyMainnetId(chainId);
   const selectedAddress = selectedToken.address[mainnet.id] as `0x${string}`;
   const selectedDecimals = getTokenDecimals(selectedToken, balanceChainId);
   // PT decimals match the underlying's (Pendle convention).
@@ -155,13 +156,14 @@ export function PendleModalForm({
   // token → Pendle router on the engine's chain) so TanStack dedupes the two.
   const engineChainId = familyMainnetId(chainId);
   const inputTokenAddress = isSupply ? selectedAddress : market.ptToken;
-  const { data: allowance } = useTokenAllowance({
+  const { data: allowance, error: allowanceError } = useTokenAllowance({
     chainId: engineChainId,
     contractAddress: inputTokenAddress,
     owner: address,
     spender: PENDLE_ROUTER_V4_ADDRESS[engineChainId]
   });
-  const needsAllowance = allowance !== undefined && debouncedAmount > 0n && allowance < debouncedAmount;
+  const needsAllowance =
+    debouncedAmount > 0n && (allowance !== undefined ? allowance < debouncedAmount : !!allowanceError);
 
   // Steps mirror the engine's call count ([approve?, convert]) so the
   // indicator advances in lockstep with the sequential flow's onMutate bumps.
@@ -385,6 +387,15 @@ export function PendleModalForm({
       ? formatDecimalPercentage(impliedApy)
       : NO_VALUE;
 
+  // While a boost campaign runs, the supply grids show the net rate in place
+  // of the fixed one (APP-717), built on the same rate this order locks.
+  const orderApy = quote ? quote.effectiveApy : impliedApy;
+  // Memoized: the review grid below is memoized on this value.
+  const rateBreakdown = useMemo(
+    () => (isSupply ? getPendleRateBreakdown(market, stats?.boost, orderApy, nowMs) : undefined),
+    [isSupply, market, stats?.boost, orderApy, nowMs]
+  );
+
   // Supply: this order's value at maturity is the quoted PT out; earnings are
   // that maturity value less today's cost, both legs through the USD source.
   const claimAtMaturity = isSupply && outFloat !== undefined ? fmt(outFloat) : NO_VALUE;
@@ -428,22 +439,18 @@ export function PendleModalForm({
   // Both estimate cells caveat the quote (the comps draw an info mark on the
   // withdraw cell, 2413:66997).
   const receiveInfo = (
-    <PopoverInfo
-      title={t`You'll receive`}
-      description={t`Estimated at the current Pendle market price.`}
-      iconSize={12}
-    />
+    <InfoTooltip title={t`You'll receive`} content={t`Estimated at the current Pendle market price.`} />
   );
   const claimInfo = (
-    <PopoverInfo
+    <InfoTooltip
       title={t`Claim at maturity`}
-      description={t`Based on the ${ptSymbol} you're expected to receive at the current market price; each ${ptSymbol} redeems for 1 ${displaySymbol} at maturity.`}
-      iconSize={12}
+      content={t`Based on the ${ptSymbol} you're expected to receive at the current market price; at maturity you can claim 1 ${displaySymbol} for each ${ptSymbol}.`}
     />
   );
   const entryRows = isSupply
     ? buildPendleSupplyEntryRows({
         rate,
+        rateBreakdown,
         claimDate,
         displaySymbol,
         claimAtMaturity,
@@ -470,7 +477,7 @@ export function PendleModalForm({
         lostTrend,
         displaySymbol,
         lostInfo: lostTooltip ? (
-          <PopoverInfo title={lostTooltip.title} description={lostTooltip.tooltip} iconSize={12} />
+          <InfoTooltip title={lostTooltip.title} content={lostTooltip.tooltip} />
         ) : undefined,
         network: networkName,
         networkChainId: engineChainId,
@@ -548,6 +555,7 @@ export function PendleModalForm({
               estEarnings,
               daysToMaturity,
               rate,
+              rateBreakdown,
               withdrawalAmount: amountDisplay,
               ptSymbol,
               receiveSymbol: selectedSymbol,
@@ -575,6 +583,7 @@ export function PendleModalForm({
     [
       flow,
       isSupply,
+      rateBreakdown,
       transactionScreenContent,
       displaySymbol,
       claimAtMaturity,

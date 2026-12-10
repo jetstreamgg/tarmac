@@ -33,6 +33,33 @@ const PERMANENT_STATUS_ERRORS = [
 const isPermanentStatusError = (error: unknown) =>
   error instanceof BaseError && error.walk(e => PERMANENT_STATUS_ERRORS.some(c => e instanceof c)) !== null;
 
+/**
+ * The wallet stopped reporting on a bundle it accepted: it forgot the id (a
+ * restart, a re-established WalletConnect session) or can't report status at
+ * all. The bundle may still have executed, so the modal must not offer to send
+ * it again.
+ */
+export class TransactionOutcomeUnknownError extends Error {
+  override name = 'TransactionOutcomeUnknownError' as const;
+  constructor(cause: Error) {
+    super('The wallet stopped reporting on a sent bundle; its outcome is unknown.', { cause });
+  }
+}
+
+/** A bundle that settled as failed, with the receipts the wallet reported: a leg may have mined anyway. */
+export class BatchFailedError extends Error {
+  constructor(
+    readonly receipts: readonly {
+      status: 'success' | 'reverted';
+      transactionHash: `0x${string}`;
+      blockNumber: bigint;
+      logs: readonly { address: `0x${string}`; data: `0x${string}`; topics: readonly `0x${string}`[] }[];
+    }[] = []
+  ) {
+    super('ERROR: Batch transaction failed');
+  }
+}
+
 export function useSendBatchTransactionFlow<const calls extends readonly unknown[], config extends Config>(
   parameters: UseSendBatchTransactionFlowParameters<calls, config>
 ): BatchTransactionFlowHook {
@@ -43,6 +70,7 @@ export function useSendBatchTransactionFlow<const calls extends readonly unknown
     onSuccess = () => null,
     onError = () => null,
     onStart = () => null,
+    onCallsSent,
     ...sendCallsParameters
   } = parameters;
 
@@ -67,6 +95,13 @@ export function useSendBatchTransactionFlow<const calls extends readonly unknown
   // meanwhile, so no second bundle can overlap it: a replaced send still fires
   // the mutation's callbacks when it settles.
   const detachedRef = useRef<{ onCleared?: () => void } | null>(null);
+  // The bundle last reported. A refetch of a settled status query (window
+  // focus, an invalidation) hands the effect a new error or data object for a
+  // bundle already reported. An unknown outcome stays open: a later answer
+  // from the wallet is the real one. Cleared per send, since a wallet may
+  // derive the id from the calls (wagmi's mock does), so a repeat send can
+  // reuse it.
+  const settledRef = useRef<{ id: string; unknown: boolean } | undefined>(undefined);
 
   // Initiate hook to send the batch transaction
   const {
@@ -78,8 +113,12 @@ export function useSendBatchTransactionFlow<const calls extends readonly unknown
   } = useSendCalls({
     mutation: {
       // Bundled sendCalls have no single functionName — no leg to discriminate.
-      onMutate: () => onMutate?.(),
-      onSuccess: () => {
+      onMutate: () => {
+        settledRef.current = undefined;
+        onMutate?.();
+      },
+      onSuccess: data => {
+        onCallsSent?.(data.id);
         if (onStart) {
           onStart(undefined);
         }
@@ -143,27 +182,34 @@ export function useSendBatchTransactionFlow<const calls extends readonly unknown
 
   // The consumer's callbacks are read through effect events: the settle effect
   // must not re-run because a caller passed a new inline function.
-  const emitSuccess = useEffectEvent((hash?: string, blockNumber?: bigint) => onSuccess(hash, blockNumber));
+  const emitSuccess = useEffectEvent((...settled: Parameters<typeof onSuccess>) => onSuccess(...settled));
   const emitError = useEffectEvent((err: Error, hash?: string) => onError(err, hash));
   useEffect(() => {
-    if (mutationData?.id) {
+    const id = mutationData?.id;
+    const settled = id !== undefined && settledRef.current?.id === id ? settledRef.current : undefined;
+    if (id && (!settled || settled.unknown)) {
       // A wallet that runs the bundle as separate transactions can report the whole bundle as
       // a success with a reverted leg among its receipts (Ambire on an EOA, APP-637).
       const revertedReceipt = data?.receipts?.find(receipt => receipt.status === 'reverted');
       if (isSuccess && (revertedReceipt || data.status === 'failure')) {
-        emitError(new Error('ERROR: Batch transaction failed'), revertedReceipt?.transactionHash);
+        emitError(new BatchFailedError(data.receipts ?? []), revertedReceipt?.transactionHash);
       } else if (isSuccess && data.status === 'success') {
         // A non-atomic bundle can land across blocks; the history refresh waits for the last.
         const blockNumbers = (data.receipts ?? []).map(receipt => receipt.blockNumber);
-        emitSuccess(
-          data.receipts?.[0]?.transactionHash,
-          blockNumbers.length > 0 ? blockNumbers.reduce((a, b) => (b > a ? b : a)) : undefined
-        );
-      } else if (miningError) {
-        emitError(miningError, data?.receipts?.[0]?.transactionHash);
+        const hash = data.receipts?.[0]?.transactionHash;
+        const blockNumber =
+          blockNumbers.length > 0 ? blockNumbers.reduce((a, b) => (b > a ? b : a)) : undefined;
+        const txHashes = (data.receipts ?? []).map(receipt => receipt.transactionHash);
+        // Ran as separate transactions: a call that landed apart from the first is in another receipt.
+        if (txHashes.length > 1) emitSuccess(hash, blockNumber, txHashes);
+        else emitSuccess(hash, blockNumber);
+      } else if (miningError && !settled) {
+        // Only a permanent status error ends the polling (see `retry` above).
+        emitError(new TransactionOutcomeUnknownError(miningError), data?.receipts?.[0]?.transactionHash);
       } else {
         return;
       }
+      settledRef.current = { id, unknown: !isSuccess };
       if (detachedRef.current) finishDetached();
     }
   }, [isSuccess, miningError, mutationData?.id, data, finishDetached]);

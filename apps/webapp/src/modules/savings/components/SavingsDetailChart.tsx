@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useChainId } from 'wagmi';
-import { useSavingsChartInfo, useSkySavingsRateHistoricData, useOverallSkyData } from '@/hooks';
+import {
+  useSavingsChartInfo,
+  useSkySavingsRateHistoricData,
+  useOverallSkyData,
+  useSkySavingsTotals
+} from '@/hooks';
 import { isL2ChainId } from '@/utils';
 import { TimeFrame, Data } from '@/modules/ui/components/Chart';
 import { useSettledTimeFrame } from '@/modules/ui/hooks/useSettledTimeFrame';
@@ -35,7 +40,9 @@ export function SavingsDetailChart() {
 
   const { data: overall } = useOverallSkyData();
 
-  // TVL series (sUSDS supply) — the existing savings pipeline.
+  const { data: totals } = useSkySavingsTotals();
+
+  // TVL series: sUSDS only, without the legacy DSR.
   const {
     data: tvlInfo,
     isLoading: tvlLoading,
@@ -67,6 +74,8 @@ export function SavingsDetailChart() {
   const currentRate = overall?.skySavingsRatecRate
     ? parseFloat(overall.skySavingsRatecRate) * 100
     : undefined;
+  // Likewise for TVL: the same figure the Details grid shows.
+  const currentTvl = totals?.totalSusds ? parseFloat(totals.totalSusds) : undefined;
 
   return (
     <RateTvlDetailChart
@@ -79,7 +88,13 @@ export function SavingsDetailChart() {
         error: rateError,
         displayValue: currentRate
       }}
-      tvl={{ data: tvlData, timeFrame: tvlTimeFrame, isLoading: tvlLoading, error: tvlError }}
+      tvl={{
+        data: tvlData,
+        timeFrame: tvlTimeFrame,
+        isLoading: tvlLoading,
+        error: tvlError,
+        displayValue: currentTvl
+      }}
       onTimeFrameChange={setTimeFrame}
     />
   );

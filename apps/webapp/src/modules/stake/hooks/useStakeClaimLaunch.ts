@@ -176,7 +176,7 @@ export function useStakeClaimLaunch({ urnIndex, selected, enabled, sessionId }: 
   // ── Plain claim: D5 adapter calls → the shared transaction flow (C2).
   // Ordered before the restake engine so tests can capture the two flows
   // deterministically.
-  const { calls: claimCalls } = stakeAdapter.useClaimCalls(selected, { restake: false });
+  const { calls: claimCalls } = stakeAdapter.useClaimCalls(selected);
   const plainFlow = useTransactionFlow({
     calls: claimCalls,
     chainId,
@@ -223,8 +223,9 @@ export function useStakeClaimLaunch({ urnIndex, selected, enabled, sessionId }: 
   });
 
   // READ ONLY — labels the Approve step; the engine derives its own approve.
-  const { data: skyAllowance } = useStakeSkyAllowance();
-  const needsSkyAllowance = skyAllowance === undefined || skyAllowance < lockAmount;
+  const { data: skyAllowance, error: skyAllowanceError } = useStakeSkyAllowance();
+  const needsSkyAllowance =
+    skyAllowance !== undefined ? skyAllowance < lockAmount : !!skyAllowanceError && lockAmount > 0n;
 
   // Legacy StakeModuleWidget/index.tsx:205 (the USDS leg is always zero here).
   const shouldUseBatch = useShouldUseBatch(needsSkyAllowance || calldata.length > 1);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computePendleAssetValuations, ptDiscount } from './computePendleAssetValuations';
+import { computePendleAssetValuations, maturedPositionUsd, ptDiscount } from './computePendleAssetValuations';
 import type { PendleMarketConfig, PendleMarketStats } from './pendle';
 
 const SECONDS_PER_YEAR = 365.25 * 86400;
@@ -8,6 +8,7 @@ const NOW = 1_700_000_000;
 const PT_USDG: PendleMarketConfig = {
   name: 'PT-USDG',
   slug: 'pt-usdg',
+  ptSymbol: 'PT-USDG-28MAY2026',
   marketAddress: '0xc5b32dba5f29f8395fb9591e1a15f23a75214f33',
   ptToken: '0x9db38D74a0D29380899aD354121DfB521aDb0548',
   ytToken: '0x4a1294749A70bc32A998B49dd11Bf26E9379e3C1',
@@ -22,6 +23,7 @@ const PT_USDG: PendleMarketConfig = {
 const PT_SUSDS: PendleMarketConfig = {
   name: 'PT-sUSDS',
   slug: 'pt-susds',
+  ptSymbol: 'PT-sUSDS-26NOV2026',
   marketAddress: '0x1111111111111111111111111111111111111111',
   ptToken: '0x2222222222222222222222222222222222222222',
   ytToken: '0x3333333333333333333333333333333333333333',
@@ -215,5 +217,22 @@ describe('computePendleAssetValuations', () => {
     expect(out.total).toBe(1_000_000_000_000_000_000n);
     expect(out.markets[0].ptBalance).toBe(1_000_000n);
     expect(out.markets[0].ptBalanceNormalized).toBe(1_000_000_000_000_000_000n);
+  });
+});
+
+describe('maturedPositionUsd', () => {
+  const asset = (ptBalance: bigint, valuationUsd: number) => ({
+    marketAddress: PT_MATURED.marketAddress,
+    ptBalance,
+    ptBalanceNormalized: 0n,
+    valuationUsd
+  });
+
+  it('values a pegged position at face from the balance, even with no USDS price', () => {
+    expect(maturedPositionUsd(PT_MATURED, asset(1_500_000_000n, 0))).toBe(1500);
+  });
+
+  it('keeps the feed valuation on a non-pegged market', () => {
+    expect(maturedPositionUsd({ ...PT_SUSDS, expiry: NOW - 60 }, asset(10n ** 18n, 1.07))).toBe(1.07);
   });
 });

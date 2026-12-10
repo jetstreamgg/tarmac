@@ -10,6 +10,8 @@
  */
 
 import type { ReactNode } from 'react';
+import type { PendleRateBreakdown } from '@/hooks';
+import { formatDecimalPercentage } from '@/utils';
 import type { ModalGridCell } from '@/components/product/ModalGridCells';
 import { networkCell, networkFeeCell, productCell } from '@/components/product/ModalGridCells';
 
@@ -36,6 +38,7 @@ const slippageCell = ({ slippage, slippageMode, slippageAction }: SlippageInput)
 
 type SupplyEconomicsInput = {
   rate: string;
+  rateBreakdown?: PendleRateBreakdown;
   claimDate: string;
   displaySymbol: string;
   claimAtMaturity: string;
@@ -49,10 +52,24 @@ type SupplyEconomicsInput = {
  * The supply screens' shared economics rows — the comps draw the entry
  * (2193:73513) and review (2193:73734) grids opening identically:
  * [Fixed rate | Claim date], [Claim at maturity | Est. ND yield].
+ *
+ * While a boost campaign runs, the first cell is the net rate under "Rate"
+ * (it adds an APR to an APY, so it is no longer the fixed rate), tagged with
+ * the stars mark and hoverable for the split — one figure, as the product
+ * page and the vault modals show a boosted rate (APP-717). The maturity cells
+ * stay on the fixed rate alone: the boost is paid out separately, and only
+ * for as long as the campaign lasts.
  */
 const supplyEconomicsRows = (input: SupplyEconomicsInput): PendleModalGridRow[] => [
   [
-    { kind: 'single', label: 'Fixed rate', value: input.rate, rateAccent: 'savings', rateInfo: 'fixedYield' },
+    {
+      kind: 'single',
+      label: input.rateBreakdown ? 'Rate' : 'Fixed rate',
+      value: input.rateBreakdown ? formatDecimalPercentage(input.rateBreakdown.netRate) : input.rate,
+      rateAccent: 'savings',
+      rateInfo: 'fixedYield',
+      fixedYieldBreakdown: input.rateBreakdown
+    },
     { kind: 'single', label: 'Claim date', value: input.claimDate }
   ],
   [
@@ -76,6 +93,8 @@ const supplyEconomicsRows = (input: SupplyEconomicsInput): PendleModalGridRow[] 
 export type PendleSupplyEntryRowInput = {
   /** Rate this order locks — the quote's effective APY, the market implied rate before an amount. */
   rate: string;
+  /** Set while a boost campaign runs on the market: the cell then shows its net rate. */
+  rateBreakdown?: PendleRateBreakdown;
   /** Market expiry, formatted (e.g. "18 Jun 2026"). */
   claimDate: string;
   /** Display symbol for the 12px value icons — USDS on pegged markets. */
@@ -182,7 +201,7 @@ export type PendleRedeemRowInput = {
   ptSymbol: string;
   /**
    * True when the quote routes through an aggregator (non-SY-accepted output).
-   * Gates only the price-impact/route row — slippage binds on every route.
+   * Gates the slippage and price-impact/route rows: only an aggregator hop can slip.
    */
   aggregator: boolean;
   /** Quote still in flight — the quote-derived cells hold skeletons instead of dashes. */
@@ -201,8 +220,8 @@ export type PendleRedeemRowInput = {
   priceImpact: string;
   /** Aggregator route description (e.g. "Pendle redeem → KyberSwap"). */
   routedVia: string;
-  /** Pendle's fee, formatted (e.g. "$0.04"). */
-  pendleFee: string;
+  /** Pendle's fee, formatted (e.g. "$0.04"); only set when the quote reports one above zero. */
+  pendleFee?: string;
   /** Network the transaction runs on. */
   network: string;
   /** Chain the engine runs on, for the Network cell's icon. */
@@ -212,33 +231,31 @@ export type PendleRedeemRowInput = {
 };
 
 /**
- * Grid for the matured-claim modal: [Product | Claim amount], [Slippage |
- * Min. received], then — aggregator routes only — [Price impact | Routed
- * via], closing with [Pendle fee | Network] and the fee row. The payout token
- * is picked on the hero pill, not in this read-only grid. Slippage renders on
- * every route: even the pure burn signs a slippage-adjusted minTokenOut (see
- * buildVerifiedArgs' matured-exit fixtures); only the per-hop rows are
- * aggregator-only.
+ * Grid for the matured-claim modal: [Product | Claim amount], then — aggregator
+ * routes only — [Slippage | Min. received] and [Price impact | Routed via],
+ * closing with [Pendle fee | Network] and the fee row, or [Network | Network
+ * fee] when the quote reports no fee. The payout token is picked on the hero
+ * pill, not in this read-only grid.
+ *
+ * A direct redemption can't slip: PT converts to SY at the rate fixed at
+ * expiry, and the SY's redemption value only grows. It still signs a
+ * slippage-adjusted minTokenOut (see buildVerifiedArgs' matured-exit
+ * fixtures), but showing that floor would suggest a cost that never happens.
  */
 export function buildPendleRedeemRows(input: PendleRedeemRowInput): PendleModalGridRow[] {
   const feeCell = networkFeeCell(input.networkFee);
-  const pendleFeeCell: ModalGridCell = {
-    kind: 'single',
-    label: 'Pendle fee',
-    value: input.pendleFee,
-    loading: input.quoteLoading
-  };
+  const network = networkCell(input.network, input.networkChainId);
   return [
     [
       productCell(input.product, input.productSymbol, 'pendle'),
       { kind: 'single', label: 'Claim amount', value: input.claimAmount, token: input.ptSymbol }
     ],
-    [
-      slippageCell(input),
-      { ...minReceivedCell(input.minReceived, input.receiveSymbol), loading: input.quoteLoading }
-    ],
     ...(input.aggregator
       ? [
+          [
+            slippageCell(input),
+            { ...minReceivedCell(input.minReceived, input.receiveSymbol), loading: input.quoteLoading }
+          ],
           [
             {
               kind: 'single' as const,
@@ -255,8 +272,9 @@ export function buildPendleRedeemRows(input: PendleRedeemRowInput): PendleModalG
           ]
         ]
       : []),
-    [pendleFeeCell, networkCell(input.network, input.networkChainId)],
-    [feeCell]
+    ...(input.pendleFee
+      ? [[{ kind: 'single' as const, label: 'Pendle fee', value: input.pendleFee }, network], [feeCell]]
+      : [[network, feeCell]])
   ];
 }
 
@@ -274,6 +292,8 @@ export type PendleReviewRowInput = {
   daysToMaturity: number;
   /** Supply: rate this order locks, formatted. */
   rate: string;
+  /** Supply: set while a boost campaign runs on the market. */
+  rateBreakdown?: PendleRateBreakdown;
   /** Withdraw: the PT amount being sold, formatted. */
   withdrawalAmount: string;
   /** The market's PT symbol (e.g. "PT-sUSDS") — the Withdrawal amount / supply Min. received icon. */

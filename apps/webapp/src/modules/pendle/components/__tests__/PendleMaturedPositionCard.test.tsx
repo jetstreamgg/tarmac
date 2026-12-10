@@ -4,7 +4,7 @@ import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PendleMarketConfig } from '@/hooks';
+import { maturedPendleMarketName, type PendleMarketConfig } from '@/hooks';
 import type { PositionEarnings } from '@/modules/portfolio/earnings/earningsForPosition';
 
 i18n.load('en', {});
@@ -13,6 +13,7 @@ i18n.activate('en');
 const MARKET: PendleMarketConfig = {
   name: 'Fixed Yield',
   slug: 'pt-susds',
+  ptSymbol: 'PT-sUSDS-26NOV2026',
   marketAddress: '0x9c560ebaf78e596cbcc27411d633a74d628dd7dc',
   ptToken: '0xdc169abe56461a2e0c034da431ac2a3ebf596094',
   ytToken: '0xc7b8551c6b286ce0b44952320e940bd3dee58a09',
@@ -26,7 +27,6 @@ const MARKET: PendleMarketConfig = {
 
 const h = vi.hoisted(() => ({
   chainId: 1,
-  isPrepared: true,
   switchBlocked: false
 }));
 
@@ -42,8 +42,6 @@ vi.mock('../../hooks/usePendleRedeemModal', () => ({
   usePendleRedeemModal: () => ({
     openRedeemModal,
     isRedeemable: true,
-    isPrepared: h.isPrepared,
-    onPendleChain: h.chainId === 1,
     switchBlocked: h.switchBlocked,
     ptBalance: 0n
   })
@@ -82,7 +80,6 @@ describe('PendleMaturedPositionCard', () => {
   beforeEach(() => {
     h.chainId = 1;
     h.switchBlocked = false;
-    h.isPrepared = true;
   });
 
   afterEach(() => {
@@ -95,7 +92,7 @@ describe('PendleMaturedPositionCard', () => {
 
     const card = screen.getByTestId('pendle-matured-position-card');
     expect(screen.getByTestId('pendle-matured-badge').textContent).toContain('Matured');
-    expect(card.textContent).toContain('Fixed Yield');
+    expect(card.textContent).toContain(maturedPendleMarketName(MARKET));
     expect(card.textContent).toContain("You'll claim");
     expect(card.textContent).toContain('100,184');
     expect(card.textContent).toContain('Your position matured on 18 Jun 2026 and is ready to claim.');
@@ -123,7 +120,6 @@ describe('PendleMaturedPositionCard', () => {
 
   it('keeps Claim enabled off the pendle chain — the click switches the wallet first', () => {
     h.chainId = 8453; // Base
-    h.isPrepared = false; // prepare may not resolve off-chain; it must not gate here
     renderCard();
 
     expect((screen.getByTestId('pendle-matured-redeem-button') as HTMLButtonElement).disabled).toBe(false);

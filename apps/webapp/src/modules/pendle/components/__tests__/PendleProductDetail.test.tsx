@@ -2,7 +2,8 @@ import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
 import { render, screen, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PendleMarketConfig } from '@/hooks/pendle/pendle';
+import type { PendleBoostConfig, PendleMarketConfig } from '@/hooks/pendle/pendle';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 i18n.load('en', {});
 i18n.activate('en');
@@ -10,6 +11,7 @@ i18n.activate('en');
 const MARKET: PendleMarketConfig = {
   name: 'PT-USDG',
   slug: 'pt-usdg',
+  ptSymbol: 'PT-USDG-28MAY2026',
   marketAddress: '0xc5b32dba5f29f8395fb9591e1a15f23a75214f33',
   ptToken: '0x9db38D74a0D29380899aD354121DfB521aDb0548',
   ytToken: '0x4a1294749A70bc32A998B49dd11Bf26E9379e3C1',
@@ -25,7 +27,14 @@ const h = vi.hoisted(() => ({
   stats: undefined as
     | Record<
         string,
-        { impliedApy: number; underlyingApy?: number; tvl?: number; liquidity?: number; expirySec?: number }
+        {
+          impliedApy: number;
+          underlyingApy?: number;
+          tvl?: number;
+          liquidity?: number;
+          expirySec?: number;
+          boost?: PendleBoostConfig;
+        }
       >
     | undefined
 }));
@@ -76,10 +85,12 @@ vi.mock('@/modules/ui/components/TokenIcon', () => ({ TokenIcon: () => null }));
 
 import { PendleProductDetail } from '../PendleProductDetail';
 
-const renderDetail = () =>
+const renderDetail = (market: PendleMarketConfig = MARKET) =>
   render(
     <I18nProvider i18n={i18n}>
-      <PendleProductDetail market={MARKET} />
+      <TooltipProvider>
+        <PendleProductDetail market={market} />
+      </TooltipProvider>
     </I18nProvider>
   );
 
@@ -127,6 +138,36 @@ describe('PendleProductDetail', () => {
     expect(details.textContent).toContain('$1,947,757'); // AMM liquidity
     expect(details.textContent).toMatch(/2026/); // Maturity date
     expect(screen.getByRole('img', { name: 'moderate' })).toBeTruthy(); // Risk meter
+  });
+
+  describe('while a boost campaign runs (APP-717)', () => {
+    const DAY_MS = 86_400_000;
+    const boost = {
+      apr: 0.015,
+      rewardSymbol: 'USDS',
+      startsAt: (BEFORE_EXPIRY_MS - DAY_MS) / 1000,
+      endsAt: (BEFORE_EXPIRY_MS + DAY_MS) / 1000
+    };
+
+    it('shows the net rate under a Rate label, with the breakdown trigger', () => {
+      h.stats = { [MARKET.marketAddress]: { impliedApy: 0.0486, boost } };
+      renderDetail();
+
+      const details = screen.getByTestId('product-detail-details');
+      expect(details.textContent).toContain('Rate6.36%'); // 4.86% fixed + 1.50% boost
+      expect(details.textContent).not.toContain('Fixed APY');
+      expect(screen.getByTestId('fixed-yield-rate-breakdown')).toBeTruthy();
+    });
+
+    it('drops back to the Fixed APY row once the campaign ends', () => {
+      vi.setSystemTime(BEFORE_EXPIRY_MS + DAY_MS);
+      h.stats = { [MARKET.marketAddress]: { impliedApy: 0.0486, boost } };
+      renderDetail();
+
+      const details = screen.getByTestId('product-detail-details');
+      expect(details.textContent).toContain('Fixed APY4.86%');
+      expect(screen.queryByTestId('fixed-yield-rate-breakdown')).toBeNull();
+    });
   });
 
   it('renders placeholders when the markets API has not loaded', () => {
@@ -181,7 +222,7 @@ describe('PendleProductDetail', () => {
     expect(about.textContent).toContain('Fix a rate on your USDG until maturity');
     // Worked example: 100 USDG compounded at 4.86% over the remaining term.
     expect(about.textContent).toMatch(
-      /e\.g\. supply 100 USDG today and redeem [\d.]+ USDG in \d+ days \(4\.86%/
+      /e\.g\. supply 100 USDG today and claim [\d.]+ USDG in \d+ days \(4\.86%/
     );
     expect(screen.getByRole('link', { name: 'Pendle site' }).getAttribute('href')).toBe(
       'https://pendle.finance/'
@@ -198,7 +239,7 @@ describe('PendleProductDetail', () => {
 
     const about = screen.getByTestId('product-detail-about');
     expect(about.textContent).toMatch(
-      /e\.g\. supply 100 USDG today and redeem [\d.]+ USDG in one day \(4\.86%/
+      /e\.g\. supply 100 USDG today and claim [\d.]+ USDG in one day \(4\.86%/
     );
     expect(about.textContent).not.toContain('1 days');
   });
@@ -259,6 +300,12 @@ describe('PendleProductDetail', () => {
       expect(details.textContent).toContain('Underlying APY');
       expect(details.textContent).not.toContain('TVL');
       expect(details.textContent).not.toContain('AMM liquidity');
+    });
+
+    it('dates the page title, so it reads apart from the live market', () => {
+      renderDetail();
+
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(`${MARKET.name} · `);
     });
 
     it('keeps the rate chart', () => {

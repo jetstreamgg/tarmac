@@ -5,6 +5,7 @@ export { useSavingsWithdraw } from './savings/useSavingsWithdraw';
 export { useSavingsAllowance } from './savings/useSavingsAllowance';
 export { useSavingsHistory } from './savings/useSavingsHistory';
 export { useSavingsChartInfo } from './savings/useSavingsChartInfo';
+export { useSkySavingsTotals } from './savings/useSkySavingsTotals';
 export { useSkySavingsRateHistoricData } from './savings/useSkySavingsRateHistoricData';
 export { useReadSavingsUsds, sUsdsAddress } from './savings/useReadSavingsUsds';
 export { useBatchSavingsSupply } from './savings/useBatchSavingsSupply';
@@ -70,21 +71,34 @@ export {
 export {
   PENDLE_DEFAULT_SLIPPAGE,
   PENDLE_ROUTER_V4_ADDRESS,
+  PENDLE_DASHBOARD_URL,
   PENDLE_MARKETS,
   getPendleMarketByAddress,
   getPendleMarketBySlug,
   PendleConvertSide,
   PendleHistoryAction
 } from './pendle/constants';
-export { isMarketMatured, isPendleChain, formatPendleAggregatorName } from './pendle/helpers';
+export {
+  isMarketMatured,
+  getPendleRateBreakdown,
+  maturedPendleMarketName,
+  isPendleChain,
+  formatPendleAggregatorName
+} from './pendle/helpers';
 export { usePendleMarketsApiData } from './pendle/usePendleMarketsApiData';
 export { usePendleMarketChartData } from './pendle/usePendleMarketChartData';
 export { usePendleUserPtBalances } from './pendle/usePendleUserPtBalances';
+export { usePendleClaimableRewards } from './pendle/usePendleClaimableRewards';
 export { usePendleMarketHistory } from './pendle/usePendleMarketHistory';
 export { useAllPendleMarketsHistory } from './pendle/useAllPendleMarketsHistory';
 export { useQuotePendleConvert } from './pendle/useQuotePendleConvert';
 export { useBatchPendleConvert } from './pendle/useBatchPendleConvert';
-export type { PendleMarketConfig, PendleConvertQuote } from './pendle/pendle';
+export type {
+  PendleMarketConfig,
+  PendleConvertQuote,
+  PendleRateBreakdown,
+  PendleClaimableReward
+} from './pendle/pendle';
 
 // Authentication
 export {
@@ -139,6 +153,7 @@ export {
   RISK_TIER_BY_PROFILE
 } from './earn/earnProducts';
 export { useProductNetworks } from './earn/useProductNetworks';
+export { isLiquidityExhausted, withdrawalsUnavailableFor } from './earn/withdrawalsUnavailable';
 export type {
   EarnProductKind,
   EarnRiskProfileId,
@@ -257,7 +272,7 @@ export { contracts, l2Contracts } from './contracts';
 export { useTransactionFlow } from './shared/useTransactionFlow';
 export { getWriteContractCall } from './shared/getWriteContractCall';
 export { useIsBatchSupported } from './shared/useIsBatchSupported';
-export { useNetworkFee } from './shared/useNetworkFee';
+export { useFeePerGas, useNetworkFee } from './shared/useNetworkFee';
 export type { NetworkFeeData, UseNetworkFeeParameters } from './shared/useNetworkFee';
 
 // UI utility hooks

@@ -4,7 +4,7 @@ import { Clock } from 'lucide-react';
 import { formatUnits } from 'viem';
 import { cn } from '@/lib/cn';
 import { familyMainnetId, formatNumber, getChainIcon, getChainName } from '@/utils';
-import type { PendleMarketConfig } from '@/hooks';
+import { maturedPendleMarketName, type PendleMarketConfig } from '@/hooks';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { IconboxStatus } from '@/components/ui/iconbox';
@@ -56,12 +56,11 @@ export const PendleMaturedPositionCard = ({
   });
   const claimSymbol = market.usdsEquivalence === 'pegged' ? 'USDS' : market.underlyingSymbol;
 
-  // Off-chain, Claim stays enabled: the click switches the wallet first, then
-  // opens (usePendleRedeemModal) — so isPrepared only gates on the right chain.
-  // A Safe can't be switched from the dapp, so its off-chain Claim disables
-  // with the hint below instead (APP-486).
-  const { openRedeemModal, isRedeemable, isPrepared, onPendleChain, switchBlocked } =
-    usePendleRedeemModal(market);
+  // Claim stays enabled: off-chain the click switches the wallet first, then
+  // opens (usePendleRedeemModal), and the modal explains a quote Pendle can't
+  // give. A Safe can't be switched from the dapp, so its off-chain Claim
+  // disables with the hint below instead (APP-486).
+  const { openRedeemModal, isRedeemable, switchBlocked } = usePendleRedeemModal(market);
   // Where the claim executes — matches the redeem modal's Network cell (the
   // fork in dev sessions, mainnet otherwise).
   const engineChainId = familyMainnetId(useChainId());
@@ -96,7 +95,7 @@ export const PendleMaturedPositionCard = ({
 
       <div className="flex flex-col gap-3">
         <span className="text-fgPrimary font-circle text-xl leading-[22px] font-medium tracking-[-0.4px] md:text-2xl md:leading-[26px] md:tracking-[-0.48px]">
-          {market.name}
+          {maturedPendleMarketName(market)}
         </span>
         <Text variant="small" className="text-fgSecondary">
           <Trans>Your position matured on {maturityLabel} and is ready to claim.</Trans>
@@ -150,7 +149,7 @@ export const PendleMaturedPositionCard = ({
             variant="primary"
             size="l"
             onClick={openRedeemModal}
-            disabled={switchBlocked || !isRedeemable || (onPendleChain && !isPrepared)}
+            disabled={switchBlocked || !isRedeemable}
             data-testid="pendle-matured-redeem-button"
           >
             <Trans>Claim</Trans>

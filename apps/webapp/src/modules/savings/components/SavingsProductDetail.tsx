@@ -10,7 +10,8 @@ import {
   useOverallSkyData,
   useProductNetworks,
   useSavingsData,
-  useSkySavingsRateHistoricData
+  useSkySavingsRateHistoricData,
+  useSkySavingsTotals
 } from '@/hooks';
 import { formatDecimalPercentage, formatNumber } from '@/utils';
 import { parseBannerContent } from '@/utils/bannerContentParser';
@@ -50,6 +51,8 @@ export function SavingsProductDetail() {
   const showTxFilter = hasPosition || isMobile;
 
   const { data: overall, isLoading: overallLoading } = useOverallSkyData();
+  // TVL comes from the endpoint behind the TVL chart, so the two always agree.
+  const { data: totals, isLoading: totalsLoading } = useSkySavingsTotals();
   // "6M Rate" = trailing 6-month average APY. 🔶 confirm semantics with design
   // (trailing average vs forward estimate vs rate-as-of-6-months-ago).
   const { data: rateHistoric, isLoading: rateHistoricLoading } = useSkySavingsRateHistoricData({
@@ -77,11 +80,9 @@ export function SavingsProductDetail() {
   }, [rateHistoric, rateHistoricLoading]);
   const tvl = (
     <DetailValue
-      loading={overallLoading}
+      loading={totalsLoading}
       value={
-        overall?.skySavingsRateTvl
-          ? `$${formatNumber(parseFloat(overall.skySavingsRateTvl), { maxDecimals: 0 })}`
-          : undefined
+        totals?.totalSusds ? `$${formatNumber(parseFloat(totals.totalSusds), { maxDecimals: 0 })}` : undefined
       }
     />
   );
@@ -101,7 +102,7 @@ export function SavingsProductDetail() {
       id: 'current-rate',
       icon: <AudioLines className="h-3 w-3" />,
       label: <Trans>Current Rate</Trans>,
-      info: <RateInfo type="ssr" size={12} />,
+      info: <RateInfo type="ssr" />,
       value: currentRate
     },
     {
