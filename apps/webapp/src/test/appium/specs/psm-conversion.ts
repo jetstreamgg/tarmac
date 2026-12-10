@@ -2,9 +2,12 @@ import { browser } from '@wdio/globals';
 import { ConvertPage } from '../pages/ConvertPage';
 import { setSendRules } from '../pageRpc';
 
-// Shared PSM 1:1 cases. The URL deep link is mainnet-only, so it is not here.
+// Shared PSM 1:1 cases. The source_token deep link is mainnet-only, so it lives on that spec.
 
-export function runPsmConversionTests(chainName: 'Tenderly Base' | 'Tenderly Arbitrum') {
+export function runPsmConversionTests(
+  chainName:
+    'Tenderly Base' | 'Tenderly Arbitrum' | 'Tenderly Optimism' | 'Tenderly Unichain' | 'Tenderly Mainnet'
+) {
   // A rejected send must not stay armed for the next case.
   afterEach(async () => {
     try {

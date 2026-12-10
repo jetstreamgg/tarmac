@@ -29,8 +29,12 @@ export async function keepPendingBridgesOnLoad() {
   }
 }
 
-/** From the next load, `Date.now()` and `new Date()` run this far ahead. Timers keep real time. */
-export async function shiftPageClock(offsetMs: number) {
+/**
+ * From the next load, `Date.now()` and `new Date()` run this far ahead. Timers
+ * keep real time. The returned id removes the script; a new Chrome session does
+ * not keep it.
+ */
+export async function shiftPageClock(offsetMs: number): Promise<string | undefined> {
   await browser.execute(
     (key: string, offset: number) => {
       sessionStorage.setItem(key, String(offset));
@@ -39,7 +43,7 @@ export async function shiftPageClock(offsetMs: number) {
     offsetMs
   );
   try {
-    await addInitScript(`(() => {
+    return await addInitScript(`(() => {
       window.__pageClockInstalled = true;
       const RealDate = Date;
       const offset = ${offsetMs};
@@ -56,6 +60,7 @@ export async function shiftPageClock(offsetMs: number) {
     })();`);
   } catch {
     // Safari has no init-script hook. The mock build applies the stored offset.
+    return undefined;
   }
 }
 

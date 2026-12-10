@@ -34,20 +34,26 @@ const clickVisibleButton = async (label: string, options?: { enabled?: boolean }
 
 /** Chrome on a phone, for /convert. Selectors stay here. */
 export class ConvertPage {
-  async open() {
+  /**
+   * `search` is the convert query, such as `source_token=USDS`. The direction
+   * is read from that query on every render, so a recovered Chrome session has
+   * to load this same URL again. A drop returns here instead of the bare page.
+   */
+  async open(search = '') {
     const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
     // The account claim lands on "/" and the app forwards that to Earn. On the
     // emulator that forward can replace a convert navigation already in flight,
     // and Chrome can drop DevTools while the page loads. Either one leaves this
     // wait looking at the wrong document, so keep navigating until the card is up.
-    const target = new URL('/convert', base).href;
+    const target = new URL(search ? `/convert?${search}` : '/convert', base).href;
+    const onTarget = (url: string) => url.includes('/convert') && (!search || url.includes(search));
     let detail = 'the page did not answer';
     try {
       await browser.waitUntil(
         async () => {
           try {
             const url = await browser.getUrl();
-            if (!url.includes('/convert')) {
+            if (!onTarget(url)) {
               await visit(target);
               detail = url;
               return false;
@@ -244,16 +250,32 @@ export class ConvertPage {
   }
 
   async confirm() {
-    await browser.waitUntil(
-      () =>
-        browser.execute(() =>
-          [...document.querySelectorAll('button')].some(el => {
-            if (!(el instanceof HTMLButtonElement) || el.disabled) return false;
-            return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Confirm';
-          })
-        ),
-      { timeout: 60_000, interval: 500, timeoutMsg: 'Confirm stayed disabled' }
-    );
+    let detail = '';
+    await browser
+      .waitUntil(
+        async () => {
+          const state = await browser.execute(() => {
+            const buttons = [...document.querySelectorAll('button')].filter(
+              el => (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Confirm'
+            );
+            const alerts = [...document.querySelectorAll('[role="alert"]')]
+              .map(el => (el.textContent ?? '').replace(/\s+/g, ' ').trim())
+              .filter(Boolean)
+              .slice(0, 2);
+            return {
+              enabled: buttons.some(el => el instanceof HTMLButtonElement && !el.disabled),
+              alerts
+            };
+          });
+          if (state.enabled) return true;
+          detail = state.alerts.join(' | ');
+          return false;
+        },
+        { timeout: 60_000, interval: 500 }
+      )
+      .catch(() => {
+        throw new Error(detail ? `Confirm stayed disabled (${detail})` : 'Confirm stayed disabled');
+      });
     // The step list only exists while the modal is open, and a confirmed
     // transaction closes it before the next command. Watch from the click.
     const clicked = await browser.execute(() => {

@@ -1,6 +1,6 @@
 import { browser, $ } from '@wdio/globals';
 import { resetRpcShim } from '../pageRpc';
-import { visit } from '../visit';
+import { chromeWasJustRestored, isDevtoolsDisconnect, visit } from '../visit';
 
 /** Clicks by test id inside the page, so a control at the screen edge is still reached. */
 const clickInPage = async (testId: string) => {
@@ -32,10 +32,19 @@ const clickVisibleButton = async (label: string, options?: { enabled?: boolean }
   if (!clicked) throw new Error(`No visible button "${label}"`);
 };
 
-type Origin = 'USDS' | 'USDC';
+type Origin = 'USDS' | 'USDC' | 'DAI';
 
 /** Chrome on a phone, for /earn/savings. Selectors stay here. */
 export class SavingsPage {
+  /** Which dialog the flow opened, so a new Chrome session can open it again. */
+  private dialogKind: 'supply' | 'withdraw' | null = null;
+  /** Amount and origin already entered. A restored dialog starts empty, so they are put back. */
+  private stagedAmount: string | null = null;
+  private stagedOrigin: Origin | null = null;
+  private reopening = false;
+  private restoring = false;
+  private replayedAfterDrop = false;
+
   async open(search = 'geo_module_savings=true') {
     const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
     // Playwright fulfills geo-config with savings enabled. The device browser
@@ -63,6 +72,14 @@ export class SavingsPage {
             return false;
           } catch (error) {
             detail = error instanceof Error ? error.message : 'the page did not answer';
+            // A drop restores the last URL. If that was Earn, load this savings URL again.
+            if (isDevtoolsDisconnect(error)) {
+              try {
+                await visit(target);
+              } catch (retry) {
+                detail = retry instanceof Error ? retry.message : detail;
+              }
+            }
             return false;
           }
         },
@@ -206,11 +223,43 @@ export class SavingsPage {
     await resetRpcShim();
     await this.connect();
     await this.switchChain(chainName);
-    await browser.waitUntil(async () => this.shellPresent(), {
-      timeout: 30_000,
-      interval: 500,
-      timeoutMsg: `Savings card did not appear on ${chainName}`
-    });
+    let detail = 'the page did not answer';
+    try {
+      await browser.waitUntil(
+        async () => {
+          try {
+            const url = await browser.getUrl();
+            // A chain switch can be overtaken by Safari's in-flight forward to Earn.
+            if (!url.includes('/earn/savings')) {
+              detail = url;
+              await this.open();
+              return false;
+            }
+            if (await this.shellPresent()) return true;
+            detail = await browser.execute(() => {
+              const has = (id: string) =>
+                document.querySelector(`[data-testid="${id}"]`) instanceof HTMLElement;
+              const text = (document.body?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 180);
+              return `skeleton=${has('savings-position-card-skeleton')} error=${has('savings-position-card-error')} ${text}`;
+            });
+            return false;
+          } catch (error) {
+            detail = error instanceof Error ? error.message : detail;
+            if (isDevtoolsDisconnect(error)) {
+              try {
+                await this.open();
+              } catch (retry) {
+                detail = retry instanceof Error ? retry.message : detail;
+              }
+            }
+            return false;
+          }
+        },
+        { timeout: 45_000, interval: 500 }
+      );
+    } catch {
+      throw new Error(`Savings card did not appear on ${chainName} (${detail})`);
+    }
   }
 
   async switchChain(chainName: string) {
@@ -240,6 +289,7 @@ export class SavingsPage {
   }
 
   async openSupplyModal() {
+    this.noteDialog('supply');
     await browser.waitUntil(
       async () =>
         (await this.present('savings-position-supply')) || (await this.present('savings-supply-cta')),
@@ -258,6 +308,7 @@ export class SavingsPage {
   }
 
   async openWithdrawModal() {
+    this.noteDialog('withdraw');
     await browser.waitUntil(async () => this.present('savings-position-withdraw'), {
       timeout: 30_000,
       interval: 500,
@@ -268,16 +319,36 @@ export class SavingsPage {
   }
 
   async selectOrigin(symbol: Origin) {
-    // The closed trigger's typeahead selects the other token. A scripted click
-    // never reaches Radix's pointerup selection.
-    const typed = await browser.execute((next: string) => {
-      const trigger = document.querySelector('[data-testid="savings-origin-select"]');
-      if (!(trigger instanceof HTMLElement)) return false;
-      if ((trigger.textContent ?? '').includes(next)) return true;
-      trigger.focus();
-      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'U', bubbles: true, cancelable: true }));
-      return true;
-    }, symbol);
+    this.stagedOrigin = symbol;
+    if (!(await this.originShown(symbol)) && chromeWasJustRestored()) await this.restoreDialogIfNeeded();
+    try {
+      await this.applyOrigin(symbol);
+    } catch (error) {
+      if (!chromeWasJustRestored() && !isDevtoolsDisconnect(error)) throw error;
+      await this.restoreDialogIfNeeded();
+      await this.applyOrigin(symbol);
+    }
+  }
+
+  /**
+   * The closed trigger's typeahead selects the token. A scripted click never
+   * reaches Radix's pointerup selection. USDS and USDC both start with U, so
+   * that key moves between them; DAI is the D key.
+   */
+  private async applyOrigin(symbol: Origin) {
+    const key = symbol === 'DAI' ? 'D' : 'U';
+    const typed = await browser.execute(
+      (next: string, letter: string) => {
+        const trigger = document.querySelector('[data-testid="savings-origin-select"]');
+        if (!(trigger instanceof HTMLElement)) return false;
+        if ((trigger.textContent ?? '').includes(next)) return true;
+        trigger.focus();
+        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: letter, bubbles: true, cancelable: true }));
+        return true;
+      },
+      symbol,
+      key
+    );
     if (!typed) throw new Error('No token selector');
     let shown = '';
     await browser
@@ -293,8 +364,71 @@ export class SavingsPage {
       });
   }
 
+  /**
+   * The 100% chip. It is a no-op while the wallet balance is still the unresolved
+   * zero, so wait until the balance line has a number and the filled amount is
+   * above zero. A dropped DevTools connection reloads the savings page; this
+   * wait then finds the chip on that document.
+   */
+  async fillMax() {
+    const waitForChip = () =>
+      browser.waitUntil(
+        async () => {
+          const ready = await browser.execute(() => {
+            const open = [...document.querySelectorAll('[role="dialog"]')].find(
+              el => el instanceof HTMLElement && el.getAttribute('data-state') !== 'closed'
+            );
+            const text = (open?.textContent ?? '').replace(/\s+/g, ' ');
+            const chip = document.querySelector('[data-testid="savings-modal-amount-max"]');
+            return /Balance:\s*[1-9]/.test(text) && chip instanceof HTMLButtonElement && !chip.disabled;
+          });
+          if (ready) return true;
+          // A drop reloads the savings page and closes the modal. Open it again.
+          if (chromeWasJustRestored()) await this.restoreDialogIfNeeded();
+          return false;
+        },
+        { timeout: 30_000, interval: 200, timeoutMsg: 'Savings max chip stayed disabled' }
+      );
+    await waitForChip();
+    try {
+      await clickInPage('savings-modal-amount-max');
+    } catch (error) {
+      if (!chromeWasJustRestored() && !isDevtoolsDisconnect(error)) throw error;
+      await this.restoreDialogIfNeeded();
+      await waitForChip();
+      await clickInPage('savings-modal-amount-max');
+    }
+    let value = '';
+    await browser
+      .waitUntil(
+        async () => {
+          value = await browser.execute(() => {
+            const field = document.querySelector('[data-testid="savings-modal-amount-input"]');
+            return field instanceof HTMLInputElement ? field.value : '';
+          });
+          return parseFloat(value.replace(/,/g, '')) > 0;
+        },
+        { timeout: 15_000, interval: 200 }
+      )
+      .catch(() => {
+        throw new Error(`Max filled "${value}"`);
+      });
+    return parseFloat(value.replace(/,/g, ''));
+  }
+
   async fillAmount(amount: string) {
-    const set = await browser.execute((next: string) => {
+    this.stagedAmount = amount;
+    if (!(await this.dialogReady()) && chromeWasJustRestored()) await this.restoreDialogIfNeeded();
+    let set = await this.writeAmount(amount);
+    if (!set && chromeWasJustRestored()) {
+      await this.restoreDialogIfNeeded();
+      set = await this.writeAmount(amount);
+    }
+    if (!set) throw new Error('No savings amount field');
+  }
+
+  private async writeAmount(amount: string) {
+    return browser.execute((next: string) => {
       const field = document.querySelector('[data-testid="savings-modal-amount-input"]');
       if (!(field instanceof HTMLInputElement)) return false;
       const tracker = (
@@ -306,7 +440,6 @@ export class SavingsPage {
       field.dispatchEvent(new Event('change', { bubbles: true }));
       return true;
     }, amount);
-    if (!set) throw new Error('No savings amount field');
   }
 
   /** The entry Review stays disabled and the dialog shows the simulation reason. */
@@ -335,16 +468,14 @@ export class SavingsPage {
 
   async clickReview() {
     await browser.waitUntil(
-      () =>
-        browser.execute(() =>
-          [...document.querySelectorAll('button')].some(el => {
-            if (!(el instanceof HTMLButtonElement) || el.disabled) return false;
-            return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Review';
-          })
-        ),
-      { timeout: 30_000, interval: 200, timeoutMsg: 'Review stayed disabled' }
+      async () => {
+        if (await this.reviewEnabled()) return true;
+        if (chromeWasJustRestored()) await this.restoreDialogIfNeeded();
+        return false;
+      },
+      { timeout: 60_000, interval: 200, timeoutMsg: 'Review stayed disabled' }
     );
-    await clickVisibleButton('Review', { enabled: true });
+    await this.clickLabel('Review');
   }
 
   /** Confirm stays disabled, with its loader, while a screening verdict is still pending. */
@@ -380,16 +511,16 @@ export class SavingsPage {
 
   async clickConfirm() {
     await browser.waitUntil(
-      () =>
-        browser.execute(() =>
-          [...document.querySelectorAll('button')].some(el => {
-            if (!(el instanceof HTMLButtonElement) || el.disabled) return false;
-            return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Confirm';
-          })
-        ),
+      async () => {
+        const confirm = await this.confirmButton();
+        if (confirm.enabled) return true;
+        // A drop closes the review screen. Reopen the entry dialog and review once.
+        if (!confirm.found) await this.replayReviewAfterDrop();
+        return false;
+      },
       { timeout: 60_000, interval: 500, timeoutMsg: 'Confirm stayed disabled' }
     );
-    await clickVisibleButton('Confirm', { enabled: true });
+    await this.clickLabel('Confirm');
   }
 
   async reviewAndConfirm({ waitForSuccess = true } = {}) {
@@ -427,6 +558,238 @@ export class SavingsPage {
         )),
       { timeout: 10_000, interval: 200, timeoutMsg: 'Success toast stayed open' }
     );
+  }
+
+  /** Chart and transactions list. A drop reloads the savings URL, geo override included. */
+  async expectReadOnlyShell() {
+    await this.waitForSavings(
+      async () =>
+        (await this.present('savings-detail-chart')) && (await this.present('savings-transactions')),
+      'Savings chart or transactions did not appear'
+    );
+  }
+
+  async expectPositionCard() {
+    await this.waitForSavings(
+      async () => this.present('savings-position-card'),
+      'Savings position card did not appear'
+    );
+  }
+
+  async expectReviewDisabled() {
+    await this.waitForReview(false);
+  }
+
+  async expectReviewEnabled() {
+    await this.waitForReview(true);
+  }
+
+  async expectAmountError(message: string) {
+    let shown = '';
+    try {
+      await browser.waitUntil(
+        async () => {
+          shown = await this.amountErrorText();
+          if (shown.includes(message)) return true;
+          if (chromeWasJustRestored()) await this.restoreDialogIfNeeded();
+          return false;
+        },
+        { timeout: 15_000, interval: 200 }
+      );
+    } catch {
+      throw new Error(`Amount error was "${shown}"`);
+    }
+  }
+
+  async expectNoAmountError() {
+    let shown = '';
+    try {
+      await browser.waitUntil(
+        async () => {
+          shown = await this.amountErrorText();
+          if (shown.length === 0) return true;
+          if (chromeWasJustRestored()) await this.restoreDialogIfNeeded();
+          return false;
+        },
+        { timeout: 15_000, interval: 200 }
+      );
+    } catch {
+      throw new Error(`Amount error stayed "${shown}"`);
+    }
+  }
+
+  async expectSupplyRow() {
+    try {
+      await browser.waitUntil(
+        async () => {
+          if (await this.present('savings-modal-row-Supply')) return true;
+          if (chromeWasJustRestored()) await this.restoreDialogIfNeeded();
+          return false;
+        },
+        { timeout: 15_000, interval: 200 }
+      );
+    } catch {
+      throw new Error('Supply row did not appear');
+    }
+  }
+
+  private async waitForSavings(ready: () => Promise<boolean>, failure: string) {
+    const target = this.savingsUrl();
+    let detail = 'the page did not answer';
+    try {
+      await browser.waitUntil(
+        async () => {
+          try {
+            const url = await browser.getUrl();
+            if (!url.includes('/earn/savings')) {
+              await visit(target);
+              detail = url;
+              return false;
+            }
+            if (await ready()) return true;
+            detail = url;
+            return false;
+          } catch (error) {
+            detail = error instanceof Error ? error.message : detail;
+            if (isDevtoolsDisconnect(error)) {
+              try {
+                await visit(target);
+              } catch (retry) {
+                detail = retry instanceof Error ? retry.message : detail;
+              }
+            }
+            return false;
+          }
+        },
+        { timeout: 30_000, interval: 500 }
+      );
+    } catch {
+      throw new Error(`${failure} (${detail})`);
+    }
+  }
+
+  private savingsUrl() {
+    const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
+    return new URL('/earn/savings?geo_module_savings=true', base).href;
+  }
+
+  private async waitForReview(enabled: boolean) {
+    let detail = 'Review was missing';
+    try {
+      await browser.waitUntil(
+        async () => {
+          const review = await this.reviewButton();
+          detail = review.found ? `enabled=${review.enabled}` : 'Review was missing';
+          if (review.found && review.enabled === enabled) return true;
+          if (chromeWasJustRestored()) await this.restoreDialogIfNeeded();
+          return false;
+        },
+        { timeout: enabled ? 60_000 : 15_000, interval: 200 }
+      );
+    } catch {
+      throw new Error(enabled ? `Review stayed disabled (${detail})` : `Review was not disabled (${detail})`);
+    }
+  }
+
+  private noteDialog(kind: 'supply' | 'withdraw') {
+    this.dialogKind = kind;
+    if (this.reopening) return;
+    this.stagedAmount = null;
+    this.stagedOrigin = null;
+  }
+
+  private async dialogReady() {
+    return browser.execute(() =>
+      [...document.querySelectorAll('[role="dialog"]')].some(
+        el => el instanceof HTMLElement && el.getAttribute('data-state') !== 'closed'
+      )
+    );
+  }
+
+  /** The new session has the savings page and an empty dialog. Put the entered flow back. */
+  private async restoreDialogIfNeeded() {
+    if (this.restoring || this.reopening) return;
+    if (await this.dialogReady()) return;
+    if (!chromeWasJustRestored() || !this.dialogKind) return;
+    const amount = this.stagedAmount;
+    const origin = this.stagedOrigin;
+    this.restoring = true;
+    this.reopening = true;
+    try {
+      if (this.dialogKind === 'supply') await this.openSupplyModal();
+      else await this.openWithdrawModal();
+      if (origin && origin !== 'USDS') await this.applyOrigin(origin);
+      if (amount != null) await this.writeAmount(amount);
+    } finally {
+      this.reopening = false;
+      this.restoring = false;
+      this.stagedAmount = amount;
+      this.stagedOrigin = origin;
+    }
+  }
+
+  /** One review click per restored session. The confirm button is not on the entry screen. */
+  private async replayReviewAfterDrop() {
+    if (!chromeWasJustRestored()) {
+      this.replayedAfterDrop = false;
+      return;
+    }
+    if (this.replayedAfterDrop) return;
+    this.replayedAfterDrop = true;
+    await this.restoreDialogIfNeeded();
+    await this.clickReview();
+  }
+
+  private async reviewEnabled() {
+    const review = await this.reviewButton();
+    return review.enabled;
+  }
+
+  private async reviewButton() {
+    return browser.execute(() => {
+      const open = [...document.querySelectorAll('[role="dialog"]')].find(
+        el => el instanceof HTMLElement && el.getAttribute('data-state') !== 'closed'
+      );
+      const button = [...(open?.querySelectorAll('button') ?? [])].find(
+        el => (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Review'
+      );
+      if (!(button instanceof HTMLButtonElement)) return { found: false, enabled: false };
+      return { found: true, enabled: !button.disabled };
+    });
+  }
+
+  private async confirmButton() {
+    return browser.execute(() => {
+      const button = [...document.querySelectorAll('button')].find(el => {
+        if (!(el instanceof HTMLButtonElement)) return false;
+        return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Confirm';
+      });
+      if (!(button instanceof HTMLButtonElement)) return { found: false, enabled: false };
+      return { found: true, enabled: !button.disabled };
+    });
+  }
+
+  private async amountErrorText() {
+    return browser.execute(() =>
+      (document.querySelector('[data-testid="savings-modal-amount-error"]')?.textContent ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    );
+  }
+
+  private async originShown(symbol: Origin) {
+    return (await this.text('savings-origin-select')).includes(symbol);
+  }
+
+  private async clickLabel(label: string) {
+    try {
+      await clickVisibleButton(label, { enabled: true });
+    } catch (error) {
+      if (!chromeWasJustRestored() && !isDevtoolsDisconnect(error)) throw error;
+      await this.restoreDialogIfNeeded();
+      if (label === 'Confirm') await this.clickReview();
+      await clickVisibleButton(label, { enabled: true });
+    }
   }
 
   private async present(testId: string) {

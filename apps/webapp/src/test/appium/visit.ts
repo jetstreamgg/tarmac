@@ -211,6 +211,11 @@ export const recoverChrome = async () => {
   resetTestAccountScript();
   await installRpcInitScript();
   await installTestAccountScript();
+  // The screening mock is read while the document boots. The dead session's
+  // sessionStorage did not survive, so the script puts the armed mock back first.
+  const { resetComplianceBootScript, installComplianceBootScript } = await import('./complianceGate');
+  resetComplianceBootScript();
+  await installComplianceBootScript();
   keepScriptId = await addInitScript(
     `try { sessionStorage.setItem(${JSON.stringify(KEEP_PENDING_BRIDGES_KEY)}, '1'); } catch {}`
   );
