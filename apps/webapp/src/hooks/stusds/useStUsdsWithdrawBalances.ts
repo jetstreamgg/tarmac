@@ -16,9 +16,23 @@ export function useStUsdsWithdrawBalances() {
   // The route for withdrawing the whole position. A withdraw amount is USDS,
   // so it is the position's value, not the share balance: the selection sets
   // it against the native max and liquidity, which are USDS too.
+  //
+  // The value and the native max are separate reads. When they land a block
+  // apart the value is a block's yield above a max that covers the whole
+  // position, which would read as "above the native max" and send Max through
+  // Curve on a rate under the switch threshold. So while native liquidity
+  // covers the position, the amount never exceeds the native max.
+  const nativeMax = stUsdsData?.userMaxWithdrawBuffered ?? 0n;
+  const liquidityCoversPosition =
+    nativeBalance !== undefined && (stUsdsData?.availableLiquidityBuffered ?? 0n) >= nativeBalance;
+  const positionAmount =
+    liquidityCoversPosition && nativeMax > 0n && nativeMax < nativeBalance
+      ? nativeMax
+      : (nativeBalance ?? 0n);
+
   const providerSelection = useStUsdsProviderSelection({
     direction: StUsdsDirection.WITHDRAW,
-    amount: nativeBalance ?? 0n,
+    amount: positionAmount,
     userStUsdsBalance
   });
 
