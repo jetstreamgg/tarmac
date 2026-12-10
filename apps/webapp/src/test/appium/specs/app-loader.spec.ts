@@ -19,6 +19,7 @@ describe('app loader and portfolio decision cache', () => {
     await page.useEmptyWallet(throwawayAddress());
     await page.open('/portfolio');
     await page.waitForConnectButton();
+    await page.allowMotion();
     await page.expectNoLoader();
 
     await page.clickConnect();
@@ -51,6 +52,7 @@ describe('app loader and portfolio decision cache', () => {
     await page.open('/portfolio');
     await page.waitForConnectButton();
     await page.markPlayed();
+    await page.allowMotion();
 
     await page.clickConnect();
     await page.expectLoaderVisible();

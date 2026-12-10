@@ -62,6 +62,28 @@ export class AppLoaderPage {
     );
   }
 
+  /**
+   * CI sets `disable-animations`, and Chrome reports that as reduced motion.
+   * The loader stays down in that case. These covers are what the case is
+   * checking, so the query is answered as if motion is allowed.
+   */
+  async allowMotion() {
+    await browser.execute(() => {
+      const native = window.matchMedia.bind(window);
+      window.matchMedia = (query: string): MediaQueryList => {
+        const list = native(query);
+        if (!query.includes('prefers-reduced-motion')) return list;
+        return new Proxy(list, {
+          get(target, prop, receiver) {
+            if (prop === 'matches') return false;
+            const value = Reflect.get(target, prop, receiver);
+            return typeof value === 'function' ? value.bind(target) : value;
+          }
+        });
+      };
+    });
+  }
+
   async clickConnect() {
     await clickVisibleButton('Connect Mock Wallet');
   }

@@ -1,6 +1,6 @@
 import { browser, $ } from '@wdio/globals';
 import { resetRpcShim } from '../pageRpc';
-import { visit } from '../visit';
+import { isDevtoolsDisconnect, visit } from '../visit';
 
 /** Clicks by test id inside the page, so a control at the screen edge is still reached. */
 const clickInPage = async (testId: string) => {
@@ -36,27 +36,51 @@ const clickVisibleButton = async (label: string, options?: { enabled?: boolean }
 export class ConvertPage {
   async open() {
     const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
-    await visit(new URL('/convert', base).href);
-    let detail = '';
-    await browser.waitUntil(
-      async () => {
-        try {
-          await browser.execute(() => localStorage.setItem('governance-migration-notice-shown', 'true'));
-          const shown = await browser.execute(() => {
-            const page = document.querySelector('[data-testid="convert-page"]');
-            const card = document.querySelector('[data-testid="convert-card"]');
-            return page instanceof HTMLElement && card instanceof HTMLElement;
-          });
-          if (shown) return true;
-          detail = await browser.getUrl();
-          return false;
-        } catch (error) {
-          detail = error instanceof Error ? error.message : 'the page did not answer';
-          return false;
-        }
-      },
-      { timeout: 90_000, interval: 1_000, timeoutMsg: `Convert page did not appear (${detail})` }
-    );
+    // The account claim lands on "/" and the app forwards that to Earn. On the
+    // emulator that forward can replace a convert navigation already in flight,
+    // and Chrome can drop DevTools while the page loads. Either one leaves this
+    // wait looking at the wrong document, so keep navigating until the card is up.
+    const target = new URL('/convert', base).href;
+    let detail = 'the page did not answer';
+    try {
+      await browser.waitUntil(
+        async () => {
+          try {
+            const url = await browser.getUrl();
+            if (!url.includes('/convert')) {
+              await visit(target);
+              detail = url;
+              return false;
+            }
+            await browser.execute(() => localStorage.setItem('governance-migration-notice-shown', 'true'));
+            const shown = await browser.execute(() => {
+              const page = document.querySelector('[data-testid="convert-page"]');
+              const card = document.querySelector('[data-testid="convert-card"]');
+              return page instanceof HTMLElement && card instanceof HTMLElement;
+            });
+            if (shown) return true;
+            const heading = await browser.execute(() =>
+              (document.body?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 180)
+            );
+            detail = `${url} — ${heading}`;
+            return false;
+          } catch (error) {
+            detail = error instanceof Error ? error.message : 'the page did not answer';
+            if (isDevtoolsDisconnect(error)) {
+              try {
+                await visit(target);
+              } catch (retry) {
+                detail = retry instanceof Error ? retry.message : detail;
+              }
+            }
+            return false;
+          }
+        },
+        { timeout: 90_000, interval: 1_000 }
+      );
+    } catch {
+      throw new Error(`Convert page did not appear (${detail})`);
+    }
   }
 
   async connect() {

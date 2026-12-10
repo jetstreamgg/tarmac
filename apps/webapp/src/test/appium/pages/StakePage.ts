@@ -728,7 +728,19 @@ export class StakePage {
     if (!disabled) throw new Error('Repay confirm stayed enabled inside the dust gap');
   }
 
+  /**
+   * 100% of the debt, staged as wipe-all. The chip stays disabled until that
+   * debt resolves, and a click before then does not change the amount.
+   */
   async repayMax() {
+    await browser.waitUntil(
+      () =>
+        browser.execute(() => {
+          const el = document.querySelector('[data-testid="stake-manage-borrow-amount-chip-max"]');
+          return el instanceof HTMLButtonElement && !el.disabled;
+        }),
+      { timeout: 30_000, interval: 200, timeoutMsg: 'Repay 100% chip stayed disabled' }
+    );
     await clickInPage('stake-manage-borrow-amount-chip-max');
   }
 
@@ -923,14 +935,41 @@ export class StakePage {
   }
 
   private async confirm(testId: string) {
-    await browser.waitUntil(
-      () =>
-        browser.execute((id: string) => {
-          const el = document.querySelector(`[data-testid="${id}"]`);
-          return el instanceof HTMLButtonElement && !el.disabled;
-        }, testId),
-      { timeout: 60_000, interval: 500, timeoutMsg: `${testId} stayed disabled` }
-    );
+    let detail = '';
+    const ready = await browser
+      .waitUntil(
+        async () => {
+          const state = await browser.execute((id: string) => {
+            const el = document.querySelector(`[data-testid="${id}"]`);
+            const root = el?.closest('[data-testid$="-takeover"]') ?? document;
+            const alerts = [...root.querySelectorAll('[role="alert"]')]
+              .map(node => (node.textContent ?? '').replace(/\s+/g, ' ').trim())
+              .filter(text => text.length > 0);
+            const amount = [...root.querySelectorAll('input')].find(
+              (node): node is HTMLInputElement => node instanceof HTMLInputElement && node.value.length > 0
+            );
+            return {
+              enabled: el instanceof HTMLButtonElement && !el.disabled,
+              present: el instanceof HTMLButtonElement,
+              amount: amount?.value ?? '',
+              alerts: alerts.slice(0, 2).join(' | ')
+            };
+          }, testId);
+          detail = [
+            state.present ? 'present' : 'missing',
+            state.enabled ? 'enabled' : 'disabled',
+            state.amount ? `amount=${state.amount}` : 'amount empty',
+            state.alerts
+          ]
+            .filter(part => part.length > 0)
+            .join(', ');
+          return state.enabled;
+        },
+        { timeout: 60_000, interval: 500 }
+      )
+      .then(() => true)
+      .catch(() => false);
+    if (!ready) throw new Error(`${testId} stayed disabled (${detail})`);
     await clickInPage(testId);
     await this.expectSuccess();
   }

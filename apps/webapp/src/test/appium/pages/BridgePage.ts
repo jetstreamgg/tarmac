@@ -1,6 +1,6 @@
 import { browser, $, $$ } from '@wdio/globals';
 import { isAddress, type Address } from 'viem';
-import { isDevtoolsDisconnect, recoverChrome, visit } from '../visit';
+import { chromeWasJustRestored, isDevtoolsDisconnect, recoverChrome, visit } from '../visit';
 
 export type CctpSource = {
   chainName: 'Tenderly Base' | 'Tenderly Arbitrum' | 'Tenderly Optimism' | 'Tenderly Unichain';
@@ -727,8 +727,11 @@ export class BridgePage {
   private async restoreBridgeAfterDisconnect() {
     if (this.chromeRestored) throw new Error('Chrome lost DevTools again while reading the bridge card');
     this.chromeRestored = true;
-    console.warn('Chrome lost DevTools while reading the bridge card. Starting a new session.');
-    await recoverChrome();
+    // The shared command guard has usually started the new session already.
+    if (!chromeWasJustRestored()) {
+      console.warn('Chrome lost DevTools while reading the bridge card. Starting a new session.');
+      await recoverChrome();
+    }
     await this.open();
     await this.connect();
   }

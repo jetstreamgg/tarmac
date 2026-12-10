@@ -4,9 +4,162 @@ import { KEEP_PENDING_BRIDGES_KEY } from '../e2e/utils/mockStorage';
 import { addInitScript, removeInitScript } from './pendingStore';
 import { rpcConfigBootSource, setRpcConfigBootId } from './pageRpc';
 
+const errorText = (error: unknown): string => {
+  if (error instanceof Error) return `${error.message}\n${errorText(error.cause)}`;
+  return error == null ? '' : String(error);
+};
+
+/**
+ * ChromeDriver says this when the renderer dies and the DevTools socket goes
+ * with it. Chrome 113 reports "not connected to DevTools". A newer Chrome
+ * reports that the browser closed the connection and it cannot reach the renderer.
+ */
 export const isDevtoolsDisconnect = (error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error);
-  return message.includes('not connected to DevTools');
+  const message = errorText(error);
+  return (
+    message.includes('not connected to DevTools') ||
+    message.includes('Unable to receive message from renderer') ||
+    message.includes('session deleted as the browser has closed the connection')
+  );
+};
+
+type Command = (this: unknown, ...args: unknown[]) => Promise<unknown>;
+
+let lastUrl: string | undefined;
+let recovering = false;
+let restoredAt = 0;
+let recoveryInstalled = false;
+
+const remember = (url: unknown) => {
+  if (typeof url !== 'string' || url.length === 0 || url === 'about:blank' || url.startsWith('data:')) return;
+  lastUrl = url;
+};
+
+const sameDocument = (left: string, right: string) => {
+  try {
+    const a = new URL(left);
+    const b = new URL(right, left);
+    return (
+      a.origin === b.origin &&
+      a.pathname.replace(/\/$/, '') === b.pathname.replace(/\/$/, '') &&
+      a.search === b.search
+    );
+  } catch {
+    return left === right;
+  }
+};
+
+/** True when this session was just replaced, so a caller does not start a second one. */
+export const chromeWasJustRestored = () => Date.now() - restoredAt < 5_000;
+
+/**
+ * A new Chrome session, then the document the test was on. Browser commands
+ * retry once they are back. Element commands throw again: the old element id
+ * belongs to the dead document, and the caller finds it on the restored page.
+ */
+const restoreAfterDevtoolsDisconnect = async () => {
+  if (recovering) throw new Error('Chrome lost DevTools again after a new session');
+  recovering = true;
+  const restore = lastUrl;
+  const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
+  console.warn('Chrome lost DevTools. Starting a new session and returning to the page.');
+  try {
+    await recoverChrome();
+    if (restore && !sameDocument(restore, base)) await browser.url(restore);
+    restoredAt = Date.now();
+  } finally {
+    recovering = false;
+  }
+};
+
+const guard = (retry: boolean) =>
+  async function (this: unknown, orig: Command, ...args: unknown[]) {
+    const run = () => orig.apply(this, args);
+    if (recovering) return run();
+    try {
+      return await run();
+    } catch (error) {
+      if (!isDevtoolsDisconnect(error)) throw error;
+      await restoreAfterDevtoolsDisconnect();
+      if (!retry) throw error;
+      return run();
+    }
+  };
+
+/**
+ * Every page command, not only `visit`. A wait that catches the disconnect
+ * used to poll the dead session until its timeout; the next test was the
+ * first thing that started a new one.
+ */
+export const installDevtoolsRecovery = async () => {
+  if (recoveryInstalled) return;
+  recoveryInstalled = true;
+  const browserCommands = [
+    'url',
+    'execute',
+    'executeAsync',
+    'getUrl',
+    'getTitle',
+    'refresh',
+    'back',
+    'pause',
+    'keys',
+    'getPageSource',
+    'switchFrame',
+    'getWindowHandles',
+    'switchWindow',
+    'actions',
+    '$',
+    '$$'
+  ];
+  const elementCommands = [
+    'click',
+    'doubleClick',
+    'isDisplayed',
+    'isExisting',
+    'isEnabled',
+    'isClickable',
+    'getText',
+    'getValue',
+    'setValue',
+    'clearValue',
+    'getAttribute',
+    'getProperty',
+    'getHTML',
+    'waitForDisplayed',
+    'waitForExist',
+    'waitForEnabled',
+    'waitForClickable',
+    'scrollIntoView',
+    'selectByVisibleText',
+    'selectByAttribute',
+    'selectByIndex'
+  ];
+  const required = new Set(['url', 'execute', 'getUrl']);
+  for (const name of browserCommands) {
+    const note =
+      name === 'url'
+        ? (_result: unknown, args: unknown[]) => remember(args[0])
+        : name === 'getUrl'
+          ? (result: unknown) => remember(result)
+          : undefined;
+    try {
+      await browser.overwriteCommand(name, async function (this: unknown, orig: Command, ...args: unknown[]) {
+        const result = await guard(true).call(this, orig, ...args);
+        note?.(result, args);
+        return result;
+      });
+    } catch (error) {
+      if (required.has(name)) throw error;
+    }
+  }
+  for (const name of elementCommands) {
+    try {
+      await browser.overwriteCommand(name, guard(false), { attachToElement: true });
+    } catch {
+      // This session has no element command by that name.
+    }
+  }
 };
 
 let keepScriptId: string | undefined;

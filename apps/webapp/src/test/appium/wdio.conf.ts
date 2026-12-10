@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { browser } from '@wdio/globals';
 import type {} from '@wdio/types';
-import { visit } from './visit';
+import { installDevtoolsRecovery, visit } from './visit';
 
 const baseUrl = process.env.APPIUM_BASE_URL ?? 'http://127.0.0.1:3000';
 const platform = (process.env.APPIUM_PLATFORM ?? 'android').toLowerCase();
@@ -143,6 +143,7 @@ export const config: WebdriverIO.Config = {
     );
   },
   before: async () => {
+    await installDevtoolsRecovery();
     if (platform === 'ios') {
       await browser.waitUntil(
         async () => {
