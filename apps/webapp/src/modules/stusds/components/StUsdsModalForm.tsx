@@ -192,12 +192,15 @@ export function StUsdsModalForm({
       ? t`An error occurred while preparing the transaction`
       : undefined;
   // The confirm can become held while the user sits on review: the route stops
-  // quoting, or the price moves past what was accepted (the checkbox lives on the
-  // entry screen). This line explains the disabled confirm in place.
+  // quoting, or a price needs accepting, whether it moved past what was accepted
+  // or crossed the threshold for the first time (the checkbox lives on the entry
+  // screen). This line explains the disabled confirm in place.
   const reviewBlocker =
     routeHeldCopy ??
     (premiumToAcceptBps !== undefined && !priceAccepted
-      ? t`The price has moved since you accepted it. Go back to accept the new price before confirming.`
+      ? isSupply
+        ? t`The price is now ${premiumDisplay}% above the protocol price. Go back to accept it before confirming.`
+        : t`The price is now ${premiumDisplay}% below the protocol price. Go back to accept it before confirming.`
       : undefined);
   // Curve route: the floor the tolerance set on the entry puts under the swap
   // (stUSDS on a supply, USDS on a withdraw) — the same figure the engine sends
