@@ -1,4 +1,5 @@
 import { TransactionReplacedError, TransactionRevertedError } from '@/hooks/shared/useTransactionOutcome';
+import type { MinedLeg } from '@/hooks/hooks';
 import type { TxCallbacks } from '@/modules/ui/context/transactionContract';
 import { isBundleFailure } from './sourceRecording';
 
@@ -16,7 +17,9 @@ import { isBundleFailure } from './sourceRecording';
  * go out only after the one before mined (not for a Safe, whose start hash is
  * its Safe tx hash); the run's last leg then confirms as part of it. A wallet
  * bundle starts with no hash: `readBundle` gives the calls id it was recorded
- * as sent under, which a failed bundle reverts.
+ * as sent under, which a failed bundle reverts. `onLegMined` takes each leg sent
+ * one at a time from its receipt: the action's own leg confirms it there when
+ * later legs follow, so it confirms even if their prompts never open.
  */
 export function withActionRecording(
   getCallbacks: () => TxCallbacks,
@@ -36,7 +39,7 @@ export function withActionRecording(
     confirmOnNextLeg?: boolean;
     readBundle?: () => string | undefined;
   }
-): TxCallbacks {
+): TxCallbacks & { onLegMined: (leg: MinedLeg) => void } {
   let sent: string | undefined;
   let bundle: string | undefined;
   let current: string | undefined;
@@ -46,6 +49,13 @@ export function withActionRecording(
   const isOtherLeg = (functionName?: string) =>
     !!actionFunctionName && !!functionName && functionName !== actionFunctionName;
   return {
+    // The run's last leg still confirms at onSuccess: a card settled earlier would end the run before its receipt.
+    onLegMined: leg => {
+      if (leg.isLast || confirmed || isOtherLeg(leg.functionName)) return;
+      confirmed = true;
+      current = leg.hash;
+      onConfirmed(leg.hash);
+    },
     onMutate: variables => {
       prompted = variables?.functionName;
       if (confirmOnNextLeg && current && !confirmed && isOtherLeg(prompted)) {

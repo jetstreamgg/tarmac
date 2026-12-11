@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { TransactionReceipt } from 'viem';
+import type { MinedLeg } from '@/hooks/hooks';
 import type { TxCallbacks } from '@/modules/ui/context/transactionContract';
 import { TransactionReplacedError, TransactionRevertedError } from '@/hooks/shared/useTransactionOutcome';
 import { withActionRecording } from './actionRecording';
@@ -295,5 +297,74 @@ describe('withActionRecording, an action sent as a wallet bundle', () => {
     const early = bundleSetup();
     early.callbacks.onError(batchFailed);
     expect(early.onReverted).not.toHaveBeenCalled();
+  });
+});
+
+// APP-665: a leg's receipt confirms the action, without waiting for the next leg's prompt.
+describe('withActionRecording, legs reported from their receipts', () => {
+  const mined = (index: number, functionName: string, hash: string, isLast = false): MinedLeg => ({
+    index,
+    isLast,
+    hash,
+    sentHash: hash,
+    functionName,
+    receipt: { status: 'success', transactionHash: hash } as unknown as TransactionReceipt
+  });
+  const setupLegs = () => {
+    const onSent = vi.fn();
+    const onConfirmed = vi.fn();
+    const onReverted = vi.fn();
+    const inner: TxCallbacks = { onMutate: vi.fn(), onStart: vi.fn(), onSuccess: vi.fn(), onError: vi.fn() };
+    const callbacks = withActionRecording(() => inner, {
+      onSent,
+      onConfirmed,
+      onReverted,
+      actionFunctionName: 'receiveMessage'
+    });
+    const leg = (functionName: string, hash: string) => {
+      callbacks.onMutate({ functionName });
+      callbacks.onStart(hash);
+    };
+    return { inner, onSent, onConfirmed, onReverted, callbacks, leg };
+  };
+
+  it("confirms the action from its own leg's receipt when later legs follow, though their prompts never open", () => {
+    const { onConfirmed, onReverted, callbacks, leg } = setupLegs();
+    leg('receiveMessage', '0xreceive');
+    callbacks.onLegMined(mined(0, 'receiveMessage', '0xreceive'));
+    expect(onConfirmed).toHaveBeenCalledExactlyOnceWith('0xreceive');
+    callbacks.onError(new Error('The simulation failed'), '');
+    expect(onReverted).not.toHaveBeenCalled();
+  });
+
+  it('confirms under the hash that mined, and the sale joins it at the run end', () => {
+    const { onConfirmed, callbacks, leg } = setupLegs();
+    leg('receiveMessage', '0xreceive');
+    callbacks.onStart('0xfaster');
+    callbacks.onLegMined(mined(0, 'receiveMessage', '0xfaster'));
+    leg('sellGem', '0xsell');
+    callbacks.onLegMined(mined(1, 'sellGem', '0xsell', true));
+    callbacks.onSuccess('0xsell');
+    expect(onConfirmed.mock.calls).toEqual([['0xfaster'], ['0xfaster', ['0xfaster', '0xsell']]]);
+  });
+
+  it('records nothing from another leg, nor from the action again', () => {
+    const { onConfirmed, callbacks, leg } = setupLegs();
+    leg('receiveMessage', '0xreceive');
+    callbacks.onLegMined(mined(0, 'receiveMessage', '0xreceive'));
+    callbacks.onLegMined(mined(0, 'receiveMessage', '0xreceive'));
+    leg('approve', '0xapprove');
+    callbacks.onLegMined(mined(1, 'approve', '0xapprove'));
+    expect(onConfirmed).toHaveBeenCalledExactlyOnceWith('0xreceive');
+  });
+
+  // A card settled before the engine's onSuccess would end the run as a chain read.
+  it("leaves the run's last leg to confirm at onSuccess", () => {
+    const { onConfirmed, callbacks, leg } = setupLegs();
+    leg('receiveMessage', '0xreceive');
+    callbacks.onLegMined(mined(0, 'receiveMessage', '0xreceive', true));
+    expect(onConfirmed).not.toHaveBeenCalled();
+    callbacks.onSuccess('0xreceive', 5n);
+    expect(onConfirmed).toHaveBeenCalledExactlyOnceWith('0xreceive');
   });
 });
