@@ -37,6 +37,9 @@ import { NO_VALUE } from '@/lib/constants';
  * Position-aware action card for the rewards product page (ProductDetailTemplate
  * `position` slot). The staked balance picks the card:
  *  - no position (incl. disconnected) → the no-position "Supply" entry card.
+ *    A full withdrawal calls `withdraw()`, not `exit()`, so it leaves the
+ *    accrued rewards behind: with `earned > 0` that card also carries the
+ *    unclaimed amount and a Claim button (APP-689).
  *  - has position → the "My position" summary below, with Supply / Claim rewards
  *    / Withdraw buttons that each open their shared modal. Claim goes through
  *    the D5 claim panel scoped to this contract (`{kind: 'reward-contract'}`).
@@ -113,25 +116,6 @@ export function RewardsPositionCard({
     return <PositionCardSkeleton testId="rewards-position-card-skeleton" />;
   }
 
-  const staked = suppliedBalance ?? 0n;
-  const hasPosition = staked > 0n;
-  if (!hasPosition) {
-    return (
-      <RewardsSupplyCard
-        contract={contract}
-        isPointsFarm={isPointsFarm}
-        rate={rate}
-        // Deprecated farms are withdraw/claim-only; no supply entry point.
-        onSupply={isDeprecated ? undefined : () => openSupply(modalArgs)}
-      />
-    );
-  }
-
-  // Position value in supply-token units (USDS is $1-pegged, so it doubles as
-  // the USD value used for the projection).
-  const positionValue = parseFloat(formatUnits(staked, decimals));
-  const projectedEarnings = projectAnnualEarnings(positionValue, rate);
-
   const rewardSymbol = contract.rewardToken.symbol;
   const accruedRewards =
     rewardsBalance !== undefined
@@ -142,10 +126,34 @@ export function RewardsPositionCard({
           }
         )
       : NO_VALUE;
+  const hasClaimable = (rewardsBalance ?? 0n) > 0n;
+  const onClaim = () => openClaim({ kind: 'reward-contract', address: contractAddress });
+
+  const staked = suppliedBalance ?? 0n;
+  const hasPosition = staked > 0n;
+  if (!hasPosition) {
+    return (
+      <RewardsSupplyCard
+        contract={contract}
+        isPointsFarm={isPointsFarm}
+        rate={rate}
+        // Deprecated farms are withdraw/claim-only; no supply entry point.
+        onSupply={isDeprecated ? undefined : () => openSupply(modalArgs)}
+        // Rewards a full withdrawal left behind stay claimable from here.
+        unclaimed={hasClaimable ? { amount: accruedRewards, onClaim } : undefined}
+        showDeprecatedNotice={isDeprecated && hasClaimable}
+      />
+    );
+  }
+
+  // Position value in supply-token units (USDS is $1-pegged, so it doubles as
+  // the USD value used for the projection).
+  const positionValue = parseFloat(formatUnits(staked, decimals));
+  const projectedEarnings = projectAnnualEarnings(positionValue, rate);
+
   const accruedPoints = pointsData?.rewardBalance
     ? formatNumber(parseFloat(pointsData.rewardBalance), { maxDecimals: 2, compact: true })
     : NO_VALUE;
-  const hasClaimable = (rewardsBalance ?? 0n) > 0n;
 
   const supplyIcon = (
     <TokenIcon
@@ -238,12 +246,7 @@ export function RewardsPositionCard({
           )}
           <ProductActions>
             {hasClaimable && (
-              <Button
-                variant="secondary"
-                size="l"
-                onClick={() => openClaim({ kind: 'reward-contract', address: contractAddress })}
-                data-testid="rewards-position-claim"
-              >
+              <Button variant="secondary" size="l" onClick={onClaim} data-testid="rewards-position-claim">
                 <Trans>Claim rewards</Trans>
               </Button>
             )}
