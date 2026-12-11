@@ -25,9 +25,11 @@ function mapWireAction(wireAction: string): PendleHistoryAction | undefined {
  * Resolves the wire `market` field against PENDLE_MARKETS. The /v1/pnl/transactions
  * feed returns the raw address ("0xc5b32…") even though other Pendle endpoints
  * use a "<chainId>-<address>" form — so we accept both. Returns `undefined`
- * for markets we don't support so those rows are filtered out.
+ * for markets we don't support so those rows are filtered out, and for a
+ * missing or non-string `market` (the payload is cast, not validated).
  */
-function resolveMarket(wireMarket: string): PendleMarketConfig | undefined {
+function resolveMarket(wireMarket: unknown): PendleMarketConfig | undefined {
+  if (typeof wireMarket !== 'string') return undefined;
   const dash = wireMarket.indexOf('-');
   const addr = dash >= 0 ? wireMarket.slice(dash + 1) : wireMarket;
   if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) return undefined;

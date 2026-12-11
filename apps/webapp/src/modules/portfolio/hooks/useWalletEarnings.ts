@@ -35,6 +35,7 @@ import { computeMorphoEarnings } from '../earnings/computeMorphoEarnings';
 import { computePendleEarnings } from '../earnings/computePendleEarnings';
 import { computeRewardFarmMonth, computeRewardFarmTotal } from '../earnings/computeRewardFarmEarnings';
 import { computeSavingsEarnings } from '../earnings/computeSavingsEarnings';
+import { FAILED_EARNINGS, FAILED_FIGURE, guardEarnings } from '../earnings/guardEarnings';
 import { monthToDateWindow } from '../earnings/monthWindow';
 import {
   morphoVaultSourceId,
@@ -106,6 +107,9 @@ const REWARD_FARM_STALE_MS = 5 * 60_000;
 /** The transient not-yet-settled gap: 'source-error' once the query failed, 'loading' before. */
 const gapFor = (error: unknown) => notAvailable(error ? 'source-error' : 'loading');
 
+/** Stable empty list, so the memo and query keys built from it don't churn. */
+const NO_TOKENS: string[] = [];
+
 const MAX_TIMEOUT_MS = 2 ** 31 - 1; // setTimeout clamps beyond this (~24.8 days)
 
 /**
@@ -152,6 +156,8 @@ const monthStartSecSnapshot = (): number => monthToDateWindow(Date.now()).startS
  * stUSDS and the Sky Token Rewards farms (APP-589). Each source runs its own queries with its own
  * isLoading/error (marketplace row discipline) so one failing API never sinks
  * the rest; failures degrade that source to `notAvailable('source-error')`.
+ * Each calculation runs through `guardEarnings` for the same reason: a payload
+ * it can't handle degrades that source to `notAvailable('reconciliation-failed')`.
  *
  * Scope is MAINNET regardless of the connected network: these products only
  * exist there, and mixing per-chain lookups into a wallet-level figure would
@@ -211,10 +217,16 @@ export function useWalletEarnings(): WalletEarnings {
     staleTime: MERKL_CLAIMS_STALE_MS
   });
 
-  const attributedTokens = useMemo(
-    () => (merklRewardsQuery.data ? attributedRewardTokenAddresses(merklRewardsQuery.data, FLAGSHIP) : []),
-    [merklRewardsQuery.data]
-  );
+  // Guarded like the calculations below: this reads the same cast Merkl payload
+  // during render. `null` marks a payload it couldn't handle, which degrades
+  // the Merkl source rather than pricing it against an empty token list.
+  const attribution = useMemo(() => {
+    const rewards = merklRewardsQuery.data;
+    if (!rewards) return NO_TOKENS;
+    return guardEarnings('merkl', () => attributedRewardTokenAddresses(rewards, FLAGSHIP), null);
+  }, [merklRewardsQuery.data]);
+  const attributionFailed = attribution === null;
+  const attributedTokens = attribution ?? NO_TOKENS;
 
   // Dependent stage: only the attributed reward tokens need a price history.
   // Not user-scoped — a token's daily series is global and cache-shareable.
@@ -399,12 +411,18 @@ export function useWalletEarnings(): WalletEarnings {
 
     const morphoVaults: ProtocolEarnings[] = MORPHO_MAINNET_VAULTS.map(v => {
       const isFlagship = v.address.toLowerCase() === FLAGSHIP.toLowerCase();
+      const id = morphoVaultSourceId(v.address);
+      const data = morphoQuery.data;
       return {
-        id: morphoVaultSourceId(v.address),
+        id,
         label: v.name,
         rowIds: [`vault-morpho-${v.address.toLowerCase()}`],
-        ...(morphoQuery.data
-          ? computeMorphoEarnings({ ...morphoQuery.data, vaultAddress: v.address, window })
+        ...(data
+          ? guardEarnings(
+              id,
+              () => computeMorphoEarnings({ ...data, vaultAddress: v.address, window }),
+              FAILED_EARNINGS
+            )
           : { totalEarned: gapFor(morphoQuery.error), earnedThisMonth: gapFor(morphoQuery.error) }),
         // Non-Flagship vaults ship PnL without their Merkl rewards for now —
         // announce the gap on the row instead of silently under-counting.
@@ -422,14 +440,21 @@ export function useWalletEarnings(): WalletEarnings {
       return {
         id: 'merkl',
         rowIds: [FLAGSHIP_ROW_ID],
-        ...(ready
-          ? computeMerklEarnings({
-              rewards: merklRewardsQuery.data!,
-              claims: merklClaimsQuery.data!,
-              historicPricesByToken: pricesQuery.data ?? new Map(),
-              flagshipVaultAddress: FLAGSHIP
-            })
-          : { totalEarned: gapFor(error), earnedThisMonth: gapFor(error) }),
+        ...(attributionFailed
+          ? FAILED_EARNINGS
+          : ready
+            ? guardEarnings(
+                'merkl',
+                () =>
+                  computeMerklEarnings({
+                    rewards: merklRewardsQuery.data!,
+                    claims: merklClaimsQuery.data!,
+                    historicPricesByToken: pricesQuery.data ?? new Map(),
+                    flagshipVaultAddress: FLAGSHIP
+                  }),
+                FAILED_EARNINGS
+              )
+            : { totalEarned: gapFor(error), earnedThisMonth: gapFor(error) }),
         isLoading:
           merklRewardsQuery.isLoading ||
           merklClaimsQuery.isLoading ||
@@ -445,32 +470,45 @@ export function useWalletEarnings(): WalletEarnings {
       const ready = !!pendleRowsQuery.data && !!pendleGainedQuery.data && !!pendleDashboardQuery.data;
       const isLoading =
         pendleRowsQuery.isLoading || pendleGainedQuery.isLoading || pendleDashboardQuery.isLoading;
-      return PENDLE_MARKETS.map(market => ({
-        id: pendleMarketSourceId(market.marketAddress),
-        label: market.name,
-        rowIds: [pendleRowId(market.marketAddress)],
-        ...(ready
-          ? computePendleEarnings({
-              gainedPositions: pendleGainedQuery.data!,
-              dashboardPositions: pendleDashboardQuery.data!,
-              pnlRows: pendleRowsQuery.data!,
-              window,
-              markets: [market]
-            })
-          : { totalEarned: gapFor(error), earnedThisMonth: gapFor(error) }),
-        isLoading,
-        error
-      }));
+      return PENDLE_MARKETS.map(market => {
+        const id = pendleMarketSourceId(market.marketAddress);
+        return {
+          id,
+          label: market.name,
+          rowIds: [pendleRowId(market.marketAddress)],
+          ...(ready
+            ? guardEarnings(
+                id,
+                () =>
+                  computePendleEarnings({
+                    gainedPositions: pendleGainedQuery.data!,
+                    dashboardPositions: pendleDashboardQuery.data!,
+                    pnlRows: pendleRowsQuery.data!,
+                    window,
+                    markets: [market]
+                  }),
+                FAILED_EARNINGS
+              )
+            : { totalEarned: gapFor(error), earnedThisMonth: gapFor(error) }),
+          isLoading,
+          error
+        };
+      });
     })();
 
     const savings: ProtocolEarnings = (() => {
       // The two endpoints map one-to-one onto the two figures, so each
       // degrades on its own — a broken beta call never hides the total.
-      const computed = computeSavingsEarnings({
-        totalReturns: savingsTotalQuery.data ?? {},
-        partialReturns: savingsPartialQuery.data ?? {},
-        window
-      });
+      const computed = guardEarnings(
+        'savings',
+        () =>
+          computeSavingsEarnings({
+            totalReturns: savingsTotalQuery.data ?? {},
+            partialReturns: savingsPartialQuery.data ?? {},
+            window
+          }),
+        FAILED_EARNINGS
+      );
       return {
         id: 'savings' as const,
         rowIds: ['savings'],
@@ -490,11 +528,16 @@ export function useWalletEarnings(): WalletEarnings {
     const stusds: ProtocolEarnings = (() => {
       // Same per-figure independence as savings; stUSDS cut() can make earned
       // negative, which computeSavingsEarnings passes through signed.
-      const computed = computeSavingsEarnings({
-        totalReturns: stusdsTotalQuery.data ?? {},
-        partialReturns: stusdsPartialQuery.data ?? {},
-        window
-      });
+      const computed = guardEarnings(
+        'stusds',
+        () =>
+          computeSavingsEarnings({
+            totalReturns: stusdsTotalQuery.data ?? {},
+            partialReturns: stusdsPartialQuery.data ?? {},
+            window
+          }),
+        FAILED_EARNINGS
+      );
       return {
         id: 'stusds' as const,
         rowIds: ['stusds'],
@@ -519,6 +562,7 @@ export function useWalletEarnings(): WalletEarnings {
     const monthError = monthQueries.find(q => q.error)?.error ?? null;
 
     const rewardFarms: ProtocolEarnings[] = REWARD_FARMS.map(farm => {
+      const id = rewardFarmSourceId(farm.address);
       const rawPrice = currentPrices?.[farm.token.symbol]?.price;
       const currentPrice = rawPrice === undefined ? undefined : Number(rawPrice);
       const historicPrices = farmHistoricPricesQuery.data?.get(farm.token.address);
@@ -545,23 +589,28 @@ export function useWalletEarnings(): WalletEarnings {
       const totalEarned = unpriceable
         ? notAvailable('source-error')
         : totalReady
-          ? computeRewardFarmTotal(base)
+          ? guardEarnings(id, () => computeRewardFarmTotal(base), FAILED_FIGURE)
           : gapFor(totalError);
       const earnedThisMonth = unpriceable
         ? notAvailable('source-error')
         : totalReady && monthStartBlock !== undefined && earnedAtMonthStart !== undefined
-          ? computeRewardFarmMonth({
-              claims: base.claims,
-              earnedNow: base.earnedNow,
-              earnedAtMonthStart,
-              monthStartBlock: BigInt(monthStartBlock),
-              currentPrice: base.currentPrice,
-              token: farm.token
-            })
+          ? guardEarnings(
+              id,
+              () =>
+                computeRewardFarmMonth({
+                  claims: base.claims,
+                  earnedNow: base.earnedNow,
+                  earnedAtMonthStart,
+                  monthStartBlock: BigInt(monthStartBlock),
+                  currentPrice: base.currentPrice,
+                  token: farm.token
+                }),
+              FAILED_FIGURE
+            )
           : gapFor(monthError);
 
       return {
-        id: rewardFarmSourceId(farm.address),
+        id,
         label: farm.name,
         rowIds: [farm.rowId],
         totalEarned,
@@ -576,6 +625,7 @@ export function useWalletEarnings(): WalletEarnings {
     connected,
     window,
     attributedTokens,
+    attributionFailed,
     morphoQuery,
     merklRewardsQuery,
     merklClaimsQuery,

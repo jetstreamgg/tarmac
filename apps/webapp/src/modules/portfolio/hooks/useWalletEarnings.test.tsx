@@ -27,8 +27,11 @@ const h = vi.hoisted(() => ({
   fetchRewardFarmClaims: vi.fn(),
   fetchRewardFarmEarned: vi.fn(),
   findFirstBlockAtOrAfter: vi.fn(),
-  currentPrices: undefined as Record<string, { price: string }> | undefined
+  currentPrices: undefined as Record<string, { price: string }> | undefined,
+  reportError: vi.fn()
 }));
+
+vi.mock('@/modules/sentry/reportError', () => ({ reportError: h.reportError }));
 
 vi.mock('wagmi', () => ({
   useConnection: () => ({ address: h.address })
@@ -620,5 +623,89 @@ describe('useWalletEarnings', () => {
     const spk = protocolById(result.current, SPK_FARM_ID);
     expect(spk.totalEarned.status).toBe('ok');
     expect(spk.earnedThisMonth).toEqual({ status: 'notAvailable', reason: 'loading' });
+  });
+
+  // APP-687: a payload a calculation can't handle degrades that source alone.
+  it('degrades only the source whose calculation throws and reports it once', async () => {
+    // No `pnl` on an in-scope position: computePendleEarnings throws reading it.
+    h.fetchPendlePnlGainedPositions.mockResolvedValue([{ market: PENDLE_MARKET, chainId: 1 }]);
+    const { result, rerender } = renderEarnings();
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    rerender();
+
+    const pendle = protocolById(result.current, PENDLE_SOURCE_ID);
+    expect(pendle.totalEarned).toEqual({ status: 'notAvailable', reason: 'reconciliation-failed' });
+    expect(pendle.earnedThisMonth).toEqual({ status: 'notAvailable', reason: 'reconciliation-failed' });
+
+    expect(protocolById(result.current, MORPHO_FLAGSHIP_ID).totalEarned.status).toBe('ok');
+    expect(protocolById(result.current, 'merkl').totalEarned.status).toBe('ok');
+    expect(protocolById(result.current, 'savings').totalEarned.status).toBe('ok');
+    expect(protocolById(result.current, 'stusds').totalEarned.status).toBe('ok');
+    expect(protocolById(result.current, SPK_FARM_ID).totalEarned.status).toBe('ok');
+
+    expect(result.current.combined.totalEarnedUsd).toBeCloseTo(20 + 4 + 46.4 + 30 + 6, 10);
+    expect(result.current.combined.missingFromTotal).toEqual([PENDLE_SOURCE_ID]);
+
+    // The memo recomputes on every query update; the report is sent once.
+    expect(h.reportError).toHaveBeenCalledTimes(1);
+    expect(h.reportError).toHaveBeenCalledWith(expect.any(TypeError), {
+      module: 'portfolio',
+      flow: 'earnings',
+      action: PENDLE_SOURCE_ID
+    });
+  });
+
+  it('isolates a throwing Morpho calculation to the Morpho vaults', async () => {
+    h.fetchUserVaultV2Pnl.mockResolvedValue([null]);
+    const { result } = renderEarnings();
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    const morpho = protocolById(result.current, MORPHO_FLAGSHIP_ID);
+    expect(morpho.totalEarned).toEqual({ status: 'notAvailable', reason: 'reconciliation-failed' });
+    expect(protocolById(result.current, PENDLE_SOURCE_ID).totalEarned.status).toBe('ok');
+    expect(protocolById(result.current, 'savings').totalEarned.status).toBe('ok');
+    expect(h.reportError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ module: 'portfolio', flow: 'earnings', action: MORPHO_FLAGSHIP_ID })
+    );
+  });
+
+  it('degrades only Merkl when a reward cannot be attributed to a token', async () => {
+    // No `breakdowns`: the attribution step throws before any calculation runs.
+    h.fetchMerklUserRewards.mockResolvedValue([{ ...merklRewards[0], breakdowns: undefined }]);
+    const { result } = renderEarnings();
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    const merkl = protocolById(result.current, 'merkl');
+    expect(merkl.totalEarned).toEqual({ status: 'notAvailable', reason: 'reconciliation-failed' });
+    expect(merkl.earnedThisMonth).toEqual({ status: 'notAvailable', reason: 'reconciliation-failed' });
+    expect(protocolById(result.current, MORPHO_FLAGSHIP_ID).totalEarned.status).toBe('ok');
+    expect(protocolById(result.current, PENDLE_SOURCE_ID).totalEarned.status).toBe('ok');
+    expect(result.current.combined.missingFromTotal).toEqual(['merkl']);
+    expect(h.reportError).toHaveBeenCalledWith(expect.any(TypeError), {
+      module: 'portfolio',
+      flow: 'earnings',
+      action: 'merkl'
+    });
+  });
+
+  // Sentry WEBAPP-KG: the row that crashed every earnings page.
+  it('skips a Pendle transactions row with no market and keeps every figure', async () => {
+    h.fetchPendlePnlTransactionsForUser.mockResolvedValue([
+      ...pendleRawRows,
+      { chainId: 1, timestamp: '2026-08-11T00:00:00.000Z', action: 'transfer', txHash: '0xbad' }
+    ]);
+    const { result } = renderEarnings();
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    const pendle = protocolById(result.current, PENDLE_SOURCE_ID);
+    expect(pendle.totalEarned).toEqual({ status: 'ok', value: { usd: 70 } });
+    expect(pendle.earnedThisMonth).toEqual({ status: 'ok', value: { usd: 7 } });
+    expect(result.current.combined.missingFromTotal).toEqual([]);
+    expect(h.reportError).not.toHaveBeenCalled();
   });
 });
