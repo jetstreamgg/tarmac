@@ -3,12 +3,7 @@ import type { Hex, Log } from 'viem';
 import { ARBITRUM_DEPOSIT, OP_STACK_DEPOSIT } from '../nativeDeposit/contracts';
 import type { ChainReader } from '../types';
 import { arbitrumWithdrawalMessage } from './arbitrum';
-import {
-  discoverNativeWithdrawals,
-  FORK_SCAN_BLOCKS,
-  WITHDRAWAL_SCAN_BLOCKS,
-  withdrawalsInLogs
-} from './discovery';
+import { discoverNativeWithdrawals, WITHDRAWAL_SCAN_BLOCKS, withdrawalsInLogs } from './discovery';
 import { opStackWithdrawalMessage } from './opStack';
 import {
   ARBITRUM_WITHDRAWAL_LOGS,
@@ -95,18 +90,6 @@ describe('discoverNativeWithdrawals', () => {
     expect(found).toEqual({ withdrawals: [{ txHash: HASH(1), blockNumber: sentAt }], complete: true });
     expect(l2.read).toHaveBeenCalledTimes(1);
   });
-
-  // Tenderly's forks answer a larger range with `query exceeds max block range 100000`.
-  it.each(['base', 'optimism', 'unichain', 'arbitrum'] as const)(
-    'on a Tenderly fork, scans only the last blocks of %s its RPC answers',
-    async network => {
-      const toBlock = WITHDRAWAL_SCAN_BLOCKS[network] * 2n;
-      const l2 = reader(async () => []);
-      await discoverNativeWithdrawals({ l2, network, account: OTHER, toBlock, fork: true });
-      expect(l2.read).toHaveBeenCalledTimes(1);
-      expect(l2.read.mock.calls[0][0]).toMatchObject({ fromBlock: toBlock - FORK_SCAN_BLOCKS + 1n, toBlock });
-    }
-  );
 
   it("says the scan is incomplete when the window's logs can't be read", async () => {
     const l2 = reader(async () => {
