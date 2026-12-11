@@ -26,6 +26,7 @@ import {
 } from '../components/SavingsOriginSelect';
 import { useSavingsSupplyMinAmountOut } from './useSavingsSupplyMinAmountOut';
 import { useUsdcSupplyGate, type UsdcSupplyBlockedReason } from './useUsdcSupplyGate';
+import { usePsmLiquidityGate, type PsmLiquidityBlock } from './usePsmLiquidityGate';
 import { type SavingsLaunchFlow, type UseSavingsLaunchParams } from './useSavingsLaunch';
 import { useTransactionRunActive } from '@/modules/ui/hooks/useTransactionRunActive';
 
@@ -90,6 +91,12 @@ export interface SavingsTransactionForm {
    * renders the reason under the amount field.
    */
   usdcBlockedReason?: UsdcSupplyBlockedReason;
+  /**
+   * Set when an L2 swap would pay out more than the PSM3 holds of its output
+   * token (the withdraw destination, or sUSDS on a supply). Blocks `amountReady`;
+   * the surface renders the reason under the amount field.
+   */
+  psmLiquidityBlock?: PsmLiquidityBlock;
 
   // Display
   /** USDS-denominated savings balance (position). */
@@ -275,6 +282,18 @@ export function useSavingsTransactionForm({
     originToken
   );
 
+  // The L2 PSM3 pays the swap out of its own balance, so an output above that
+  // balance reverts. A withdraw pays the destination token: the typed amount, or
+  // the whole converted balance on Max (which skips the balance check below, so
+  // it needs its own figure here). A supply pays sUSDS, bounded below by the
+  // min-out. Compared live for a withdraw, like `insufficient`.
+  const liquidityGate = usePsmLiquidityGate({
+    enabled: isL2,
+    output: isSupply ? 'sUSDS' : originSymbol === 'USDC' ? 'USDC' : 'USDS',
+    required: isSupply ? minAmountOut : max ? convertedBalance.value : amount
+  });
+  const psmLiquidityBlock = liquidityGate.block;
+
   // Mainnet supply preview: the USDS that reaches the vault → sUSDS shares via its
   // ERC-4626 convertToShares. USDS/DAI are already wad; a USDC amount is the 6-dec
   // input widened to the wad the PSM mints for it. Read-only; the supply still routes
@@ -290,12 +309,19 @@ export function useSavingsTransactionForm({
   // The savings gate is wider than the shared one (`useAmountForm` computes
   // the plain rule): a max withdraw bypasses the balance check — the redeem is
   // driven by the flag, not the displayed (rounded) value — and a mainnet USDC
-  // supply also waits on the PSM gate above. A max withdraw of an empty position
+  // supply also waits on the PSM gate above, and an L2 swap on the PSM3 liquidity gate. A max withdraw of an empty position
   // is still zero and stays blocked. Like the shared gate, it waits for the amount
   // to settle so the confirm never arms on reads keyed to a stale amount.
   const insufficient = isConnected && !max && availableKnown && amount > available;
   const amountReady =
-    isConnected && usdcGateReady && availableKnown && !isZero && !insufficient && !debouncePending;
+    isConnected &&
+    usdcGateReady &&
+    liquidityGate.ready &&
+    !psmLiquidityBlock &&
+    availableKnown &&
+    !isZero &&
+    !insufficient &&
+    !debouncePending;
 
   const runActive = useTransactionRunActive();
   const engineParams: SavingsEngineParams = {
@@ -374,6 +400,7 @@ export function useSavingsTransactionForm({
     insufficient,
     amountReady,
     usdcBlockedReason,
+    psmLiquidityBlock,
     position,
     apyDisplay,
     rate,
