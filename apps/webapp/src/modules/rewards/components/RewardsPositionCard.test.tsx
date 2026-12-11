@@ -1,0 +1,157 @@
+import { i18n } from '@lingui/core';
+import { I18nProvider } from '@lingui/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RewardContract } from '@/hooks';
+
+i18n.load('en', {});
+i18n.activate('en');
+
+const USER = '0xc12f7C1F2DCE119e2d0b77D65eC479Bfc32b0327' as const;
+const SPK_FARM = '0x173e314C7635B45322cd8Cb14f44b312e079F3af' as const;
+// The deprecated farm: `isDeprecatedRewardContract` (unmocked) matches on it.
+const SKY_FARM = '0x0650CAF159C5A49f711e8169D4336ECB9b950275' as const;
+const WAD = 10n ** 18n;
+
+const h = vi.hoisted(() => ({
+  staked: 0n as bigint | undefined,
+  earned: 0n as bigint | undefined,
+  openClaim: vi.fn(),
+  openSupply: vi.fn()
+}));
+
+vi.mock('wagmi', async importOriginal => {
+  const actual = await importOriginal<typeof import('wagmi')>();
+  return { ...actual, useConnection: () => ({ address: USER, isConnected: true }) };
+});
+
+vi.mock('@/hooks', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/hooks')>();
+  return {
+    ...actual,
+    getTokenDecimals: () => 18,
+    useRewardsSuppliedBalance: () => ({ data: h.staked, mutate: () => {} }),
+    useRewardsRewardsBalance: () => ({ data: h.earned, mutate: () => {} }),
+    useUserRewardsBalance: () => ({ data: undefined }),
+    useTokenBalance: () => ({ data: { value: 0n } })
+  };
+});
+
+vi.mock('@/modules/ui/components/TokenIcon', () => ({ TokenIcon: () => null }));
+vi.mock('@/components/product/RateInfo', () => ({ RateInfo: () => null }));
+vi.mock('@/modules/ui/context/ConnectThenActContext', () => ({
+  useConnectThenAct: (action: () => void) => action
+}));
+vi.mock('../hooks/useRewardsModal', () => ({
+  useRewardsModal: () => ({ openSupply: h.openSupply, openWithdraw: () => {} })
+}));
+vi.mock('@/modules/claim', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/modules/claim')>();
+  return { ...actual, useClaimRewardsModal: () => ({ openClaim: h.openClaim }) };
+});
+// "Accrued to date" is not under test: skip the aggregator and hand the stat
+// the "no source" slice.
+vi.mock('@/modules/portfolio/hooks/useWalletEarnings', () => ({ useWalletEarnings: () => undefined }));
+vi.mock('@/modules/portfolio/earnings/earningsForPosition', () => ({ earningsForPosition: () => null }));
+
+import { RewardsPositionCard } from './RewardsPositionCard';
+
+const farm = (contractAddress: `0x${string}`, rewardSymbol: string) =>
+  ({
+    contractAddress,
+    chainId: 1,
+    name: `With: USDS Get: ${rewardSymbol}`,
+    supplyToken: {
+      symbol: 'USDS',
+      name: 'USDS',
+      address: { 1: '0xdC035D45d973E3EC169d2276DDab16f1e407384F' }
+    },
+    rewardToken: { symbol: rewardSymbol, name: rewardSymbol, address: {} }
+  }) as unknown as RewardContract;
+
+const renderCard = (contract: RewardContract, isPointsFarm = false) =>
+  render(
+    <I18nProvider i18n={i18n}>
+      <RewardsPositionCard contract={contract} isPointsFarm={isPointsFarm} rate={0.05} />
+    </I18nProvider>
+  );
+
+describe('RewardsPositionCard with nothing staked (APP-689)', () => {
+  beforeEach(() => {
+    h.staked = 0n;
+    h.earned = 0n;
+    h.openClaim.mockClear();
+    h.openSupply.mockClear();
+  });
+  afterEach(cleanup);
+
+  it('offers Claim next to Supply when a full withdrawal left rewards behind', () => {
+    h.earned = WAD / 4n;
+    renderCard(farm(SPK_FARM, 'SPK'));
+
+    expect(screen.getByTestId('rewards-supply-card')).toBeTruthy();
+    expect(screen.getByTestId('rewards-supply-claimable').textContent).toBe('0.25');
+    expect(screen.getByTestId('rewards-supply-cta')).toBeTruthy();
+    expect(screen.queryByTestId('rewards-supply-deprecated')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('rewards-supply-claim'));
+    expect(h.openClaim).toHaveBeenCalledWith({ kind: 'reward-contract', address: SPK_FARM });
+  });
+
+  it('offers Claim and the deprecation notice, but no Supply, on the deprecated SKY farm', () => {
+    h.earned = 13n * WAD;
+    renderCard(farm(SKY_FARM, 'SKY'));
+
+    expect(screen.getByTestId('rewards-supply-claimable').textContent).toBe('13.00');
+    expect(screen.getByTestId('rewards-supply-deprecated')).toBeTruthy();
+    expect(screen.queryByTestId('rewards-supply-cta')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('rewards-supply-claim'));
+    expect(h.openClaim).toHaveBeenCalledWith({ kind: 'reward-contract', address: SKY_FARM });
+  });
+
+  it('keeps the plain supply pitch when nothing was earned', () => {
+    renderCard(farm(SPK_FARM, 'SPK'));
+
+    expect(screen.getByTestId('rewards-supply-cta')).toBeTruthy();
+    expect(screen.queryByTestId('rewards-supply-claim')).toBeNull();
+    expect(screen.queryByTestId('rewards-supply-claimable')).toBeNull();
+  });
+
+  it('shows neither Claim nor the notice on the deprecated farm when nothing was earned', () => {
+    renderCard(farm(SKY_FARM, 'SKY'));
+
+    expect(screen.getByTestId('rewards-supply-card')).toBeTruthy();
+    expect(screen.queryByTestId('rewards-supply-claim')).toBeNull();
+    expect(screen.queryByTestId('rewards-supply-deprecated')).toBeNull();
+    expect(screen.queryByTestId('rewards-supply-cta')).toBeNull();
+  });
+
+  it('never shows Claim on the points farm, whose on-chain earned stays zero', () => {
+    renderCard(farm('0x10ab606B067C9C461d8893c47C7512472E19e2Ce', 'CLE'), true);
+
+    expect(screen.getByTestId('rewards-supply-cta')).toBeTruthy();
+    expect(screen.queryByTestId('rewards-supply-claim')).toBeNull();
+  });
+
+  it('holds the supply pitch while the earned read is still in flight', () => {
+    h.earned = undefined;
+    renderCard(farm(SPK_FARM, 'SPK'));
+
+    expect(screen.queryByTestId('rewards-supply-claim')).toBeNull();
+  });
+});
+
+describe('RewardsPositionCard with a position', () => {
+  afterEach(cleanup);
+
+  it('keeps Claim on the position card', () => {
+    h.staked = 1000n * WAD;
+    h.earned = WAD / 4n;
+    renderCard(farm(SPK_FARM, 'SPK'));
+
+    expect(screen.getByTestId('rewards-position-card')).toBeTruthy();
+    expect(screen.getByTestId('rewards-position-claim')).toBeTruthy();
+    expect(screen.queryByTestId('rewards-supply-card')).toBeNull();
+  });
+});
