@@ -102,12 +102,15 @@ type DeriveInput = {
 
 /**
  * A send refused before the wallet saw it (a preflight read, a send already
- * out), or one the wallet never broadcast (its prompt expired or was closed,
- * its gas estimate failed — APP-722): nothing of the attempt went out, so the
- * failed row tells why instead of claiming a rollback. `reason` is user copy, when the refusal has some;
+ * out): nothing of the attempt went out, so the failed row tells why instead
+ * of claiming a rollback. `reason` is user copy, when the refusal has some;
  * `final` when sending again can't succeed, so no retry is offered.
+ * `mayHaveSent` marks a write the wallet never reported sending (its prompt
+ * expired or was closed, its gas estimate failed — APP-722): most likely
+ * nothing went out, but a lost response can hide a send, so the row asks the
+ * user to check their wallet instead of saying nothing was sent.
  */
-export type SendRefusal = { reason?: string; final: boolean };
+export type SendRefusal = { reason?: string; final: boolean; mayHaveSent?: boolean };
 
 /**
  * A send that went out but whose outcome can't be read (`markUnconfirmed`): it
@@ -208,11 +211,13 @@ export function deriveTransactionStepItems({
   // An on-chain step of this run already went through; a signed terms row is off-chain.
   const sentEarlier =
     !bundled && normalized.some((step, i) => step.kind !== 'signature' && writes[i] < currentStep);
-  const refusalCopy = refusal
-    ? [refusal.reason ?? t`The transaction could not be sent.`, sentEarlier ? '' : t`Nothing was sent.`]
-        .filter(Boolean)
-        .join(' ')
-    : undefined;
+  const refusalCopy = refusal?.mayHaveSent
+    ? t`Your wallet didn't confirm the transaction was sent. Check your wallet's activity before trying again.`
+    : refusal
+      ? [refusal.reason ?? t`The transaction could not be sent.`, sentEarlier ? '' : t`Nothing was sent.`]
+          .filter(Boolean)
+          .join(' ')
+      : undefined;
 
   // Bundled failure (Figma 1030:139111): the bundle fails as one unit, so the
   // list collapses to a failed summary slot plus a slot holding the retry pill —

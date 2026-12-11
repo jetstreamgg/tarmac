@@ -219,7 +219,13 @@ describe('TransactionModal failure & recovery', () => {
       renderUnsentFailure(supplySteps, expiredRequest());
 
       expect(screen.getByText('Approve not sent')).toBeDefined();
-      expect(screen.getByText('The transaction could not be sent. Nothing was sent.')).toBeDefined();
+      // A lost response can hide a send, so it never claims nothing went out.
+      expect(
+        screen.getByText(
+          "Your wallet didn't confirm the transaction was sent. Check your wallet's activity before trying again."
+        )
+      ).toBeDefined();
+      expect(screen.queryByText(/Nothing was sent/)).toBeNull();
       expect(screen.queryByText(/rolled back/)).toBeNull();
       expect(screen.getByTestId('transaction-status-badge').textContent).toContain('Not sent');
       expect(screen.getByRole('heading', { name: 'Transaction not sent' })).toBeDefined();
@@ -242,10 +248,16 @@ describe('TransactionModal failure & recovery', () => {
       act(() => cb.onStart('0xapprove'));
       // The approval mined; the supply's prompt is closed without a Reject.
       act(() => cb.onMutate());
-      act(() => cb.onError(new Error('Connection request reset. Please try again.'), ''));
+      // A sequential engine hands back the approve's hash here: its mutation
+      // callback still closes over the last settled mutation's data.
+      act(() => cb.onError(new Error('Connection request reset. Please try again.'), '0xapprove'));
 
       expect(screen.getByText('Supply not sent')).toBeDefined();
-      expect(screen.getByText('The transaction could not be sent.')).toBeDefined();
+      expect(
+        screen.getByText(
+          "Your wallet didn't confirm the transaction was sent. Check your wallet's activity before trying again."
+        )
+      ).toBeDefined();
       expect(screen.queryByText(/Nothing was sent/)).toBeNull();
       expect(screen.queryByText(/rolled back/)).toBeNull();
     });
@@ -256,7 +268,12 @@ describe('TransactionModal failure & recovery', () => {
       renderUnsentFailure(supplySteps, expiredRequest());
 
       expect(screen.getAllByText('Transaction not sent').length).toBeGreaterThan(0);
-      expect(screen.getByText('The transaction could not be sent. Nothing was sent.')).toBeDefined();
+      expect(
+        screen.getByText(
+          "Your wallet didn't confirm the transaction was sent. Check your wallet's activity before trying again."
+        )
+      ).toBeDefined();
+      expect(screen.queryByText(/Nothing was sent/)).toBeNull();
       expect(screen.queryByText(/rolled back/)).toBeNull();
       expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
     });

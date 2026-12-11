@@ -255,7 +255,7 @@ type TransactionModalView = {
   hasMinedStep: boolean;
   /** The ERROR on screen is a wallet Reject — the modal words it as declined, not rolled back. */
   userRejected: boolean;
-  /** The ERROR on screen is a send that never went out (refused, or never broadcast by the wallet). */
+  /** The ERROR on screen is a send that never went out, or that the wallet never reported sending. */
   refusal: SendRefusal | null;
   /** The ERROR on screen is a send that went out with an outcome the app can't read: it may still mine. */
   unconfirmed: SendUnconfirmed | null;
@@ -341,7 +341,7 @@ export function TransactionProvider({
   const [userRejected, setUserRejected] = useState(false);
   // Same lifecycle: written on every ERROR, so a stale reason never outlives its failure.
   const [failureReason, setFailureReason] = useState<string | undefined>(undefined);
-  // Written with it: the ERROR is a send refused before the wallet saw it.
+  // Written with it: the ERROR is a send that never went out, or that the wallet never reported sending.
   const [refusal, setRefusal] = useState<SendRefusal | null>(null);
   // Written with it: the ERROR ends a send whose outcome can't be read.
   const [unconfirmed, setUnconfirmed] = useState<SendUnconfirmed | null>(null);
@@ -414,6 +414,12 @@ export function TransactionProvider({
   // Hash of the write this session is tracking, latched at onStart, so a
   // settle carrying a DIFFERENT hash is recognisable as another transaction's.
   const writeHashRef = useRef<string | undefined>(undefined);
+  // The wallet accepted the current attempt's write (its onStart fired).
+  // Cleared when a write or a Retry starts, so it answers for the attempt that
+  // failed, not for an earlier step. Not the hash an engine passes to onError:
+  // a sequential engine can hand back the PREVIOUS step's hash there (its
+  // mutation callback closes over the last settled mutation's data).
+  const writeSentRef = useRef(false);
   // Mirrors txStatus for reads inside callbacks (avoids setState-inside-updater impurity).
   const txStatusRef = useRef<TxStatus>(TxStatus.IDLE);
   // In-flight gate latch: the generation whose verdict is currently pending,
@@ -645,6 +651,7 @@ export function TransactionProvider({
       setTxStatus(TxStatus.IDLE);
       txStatusRef.current = TxStatus.IDLE;
       txHashRef.current = undefined;
+      writeSentRef.current = false;
       setCurrentStep(0);
       setHasMinedStep(false);
       hasMinedStepRef.current = false;
@@ -1222,6 +1229,8 @@ export function TransactionProvider({
         resetTransactionProgress();
       }
 
+      // A new attempt: until the wallet accepts a write, nothing of it went out.
+      writeSentRef.current = false;
       if (configRef.current?.onRetry) {
         configRef.current.onRetry();
         return;
@@ -1264,6 +1273,7 @@ export function TransactionProvider({
       // synchronously from the user's confirm, so it can trust its closure.
       writeGenRef.current = sessionGenRef.current;
       writeHashRef.current = undefined;
+      writeSentRef.current = false;
       // The engine taking over ends the gate's turn at the copy and the
       // status: from here the flow's own narration applies (otherwise "sign
       // in your wallet" would hang over the whole transaction), and an
@@ -1304,6 +1314,7 @@ export function TransactionProvider({
     (hash?: string) => {
       if (isStaleWrite(sessionGen)) return;
       writeHashRef.current = hash;
+      writeSentRef.current = true;
       setTxStatus(TxStatus.LOADING);
       txStatusRef.current = TxStatus.LOADING;
       if (hash) {
@@ -1426,12 +1437,13 @@ export function TransactionProvider({
       ) {
         return;
       }
-      // No hash, and the write was still waiting on the wallet: onMutate put it
-      // at INITIALIZED and only onStart, once the wallet accepts it, moves it
-      // on. A failure there never reached the network (the prompt expired or
-      // was closed, the wallet's gas estimate or RPC call failed), and neither
-      // did a stalled step, whose call stopped simulating before the wallet saw it.
-      const neverBroadcast = !hash && (txStatusRef.current === TxStatus.INITIALIZED || isStalledStep(error));
+      // The wallet never reported sending this attempt's write: its prompt
+      // expired or was closed, its gas estimate or RPC call failed, or a Retry
+      // was refused before any write. A stalled step's call stopped simulating
+      // before the wallet saw it. Not proof nothing went out: a send whose
+      // response was lost, or a bundle the wallet ran as separate transactions,
+      // can land too, so the copy for it asks the user to check (APP-722).
+      const neverBroadcast = !writeSentRef.current || isStalledStep(error);
       setTxStatus(TxStatus.ERROR);
       txStatusRef.current = TxStatus.ERROR;
       const rejected = isUserRejectedRequestError(error);
@@ -1447,14 +1459,17 @@ export function TransactionProvider({
       setFailureReason(reason);
       const unconfirmedCopy = unconfirmedReason(error);
       // A bridge refusal can come on a Retry too, after the first attempt failed.
-      // A write the wallet never broadcast, with nothing more specific to say,
-      // reads as not sent: the rollback copy is for a transaction the network saw (APP-722).
+      // A write the wallet never reported sending, with nothing more specific
+      // to say, reads as not sent, not rolled back: the rollback copy is for a
+      // transaction the network saw (APP-722).
       setRefusal(
         error instanceof TransactionRefusedError
           ? { reason: error.message, final: error.final }
-          : preWriteRefusal || (neverBroadcast && !rejected && !unknown && !reason && !unconfirmedCopy)
+          : preWriteRefusal
             ? { final: false }
-            : null
+            : neverBroadcast && !rejected && !unknown && !reason && !unconfirmedCopy
+              ? { final: false, mayHaveSent: true }
+              : null
       );
       setUnconfirmed(unconfirmedCopy ? { reason: unconfirmedCopy } : null);
       if (hash) {
