@@ -1,7 +1,8 @@
 import { useConnection, useChainId } from 'wagmi';
-import { WriteHook, WriteHookParams } from '../hooks';
+import { BatchWriteHook, BatchWriteHookParams } from '../hooks';
 import { usdsRiskCapitalVaultAbi } from '../generated';
-import { useWriteContractFlow } from '../shared/useWriteContractFlow';
+import { getWriteContractCall, withGas } from '../shared/getWriteContractCall';
+import { useTransactionFlow } from '../shared/useTransactionFlow';
 
 /**
  * Hook for withdrawing assets from an ERC-4626 vault.
@@ -30,27 +31,32 @@ export function useVaultWithdraw({
   onError = () => null,
   onStart = () => null,
   enabled: activeTabEnabled = true
-}: WriteHookParams & {
+}: Omit<BatchWriteHookParams, 'shouldUseBatch'> & {
   amount: bigint;
   vaultAddress: `0x${string}`;
-}): WriteHook {
+}): BatchWriteHook {
   const { address: connectedAddress, isConnected } = useConnection();
   const chainId = useChainId();
 
   const enabled =
     isConnected && !!amount && amount !== 0n && activeTabEnabled && !!connectedAddress && !!vaultAddress;
 
-  return useWriteContractFlow({
-    address: vaultAddress,
+  // ERC-4626 withdraw signature: withdraw(uint256 assets, address receiver, address owner)
+  // receiver: who receives the underlying assets (the user)
+  // owner: who owns the shares being burned (the user)
+  const withdrawCall = getWriteContractCall({
+    to: vaultAddress,
     abi: usdsRiskCapitalVaultAbi,
     functionName: 'withdraw',
-    // ERC-4626 withdraw signature: withdraw(uint256 assets, address receiver, address owner)
-    // receiver: who receives the underlying assets (the user)
-    // owner: who owns the shares being burned (the user)
-    args: [amount, connectedAddress!, connectedAddress!],
+    args: [amount, connectedAddress!, connectedAddress!]
+  });
+
+  // A single call: it always goes out as one sequential transaction.
+  return useTransactionFlow({
+    calls: vaultAddress ? [withGas(withdrawCall, gas)] : [],
     chainId,
-    gas,
     enabled,
+    shouldUseBatch: false,
     onMutate,
     onSuccess,
     onError,
