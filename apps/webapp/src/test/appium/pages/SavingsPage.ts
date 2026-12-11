@@ -1,6 +1,9 @@
 import { browser, $ } from '@wdio/globals';
+import { disableBundling } from '../bundling';
 import { resetRpcShim } from '../pageRpc';
 import { chromeWasJustRestored, isDevtoolsDisconnect, visit } from '../visit';
+
+const SIGNATURE_STEP_LABEL = 'Sign Terms of Use & Privacy Policy';
 
 /** Clicks by test id inside the page, so a control at the screen edge is still reached. */
 const clickInPage = async (testId: string) => {
@@ -38,6 +41,8 @@ type Origin = 'USDS' | 'USDC' | 'DAI';
 export class SavingsPage {
   /** Which dialog the flow opened, so a new Chrome session can open it again. */
   private dialogKind: 'supply' | 'withdraw' | null = null;
+  /** Sequential cases turn bundling off. A reload turns it back on. */
+  private sequential = false;
   /** Amount and origin already entered. A restored dialog starts empty, so they are put back. */
   private stagedAmount: string | null = null;
   private stagedOrigin: Origin | null = null;
@@ -150,6 +155,33 @@ export class SavingsPage {
     );
   }
 
+  /**
+   * The terms modal has to appear. A connect that skips it would let the
+   * "no signature step" cases pass against checks that never ran.
+   */
+  private async connectExpectingTerms() {
+    let sawTerms = false;
+    await browser.waitUntil(
+      async () => {
+        try {
+          const terms = $('[data-testid="terms-modal"]');
+          if ((await terms.isExisting()) && (await terms.isDisplayed())) {
+            sawTerms = true;
+            await terms.$('[role="checkbox"]').click();
+            await clickVisibleButton('Agree and continue');
+          } else if (!/0x/.test(await this.chipText())) {
+            await clickVisibleButton('Connect Batch Mock Wallet');
+          }
+          return sawTerms && /0x/.test(await this.chipText());
+        } catch (error) {
+          if (isDevtoolsDisconnect(error)) return false;
+          return false;
+        }
+      },
+      { timeout: 90_000, interval: 500, timeoutMsg: 'The terms modal did not open before connect' }
+    );
+  }
+
   /** The Safe connector reconnects on load. Call it after the device Safe host is stored. */
   async gotoAsSafe() {
     await this.open();
@@ -218,10 +250,11 @@ export class SavingsPage {
   }
 
   /** The claimed pool account is already funded on every fork. Callers pass the Tenderly chain. */
-  async gotoConnected(chainName = 'Tenderly Base') {
+  async gotoConnected(chainName = 'Tenderly Base', options?: { expectTerms?: boolean }) {
     await this.open();
     await resetRpcShim();
-    await this.connect();
+    if (options?.expectTerms) await this.connectExpectingTerms();
+    else await this.connect();
     await this.switchChain(chainName);
     let detail = 'the page did not answer';
     try {
@@ -272,6 +305,120 @@ export class SavingsPage {
       async () => (await browser.execute(() => window.__MOCK_APP_CHAIN__?.().name)) === chainName,
       { timeout: 15_000, timeoutMsg: `Wallet did not switch to ${chainName}` }
     );
+  }
+
+  /** Bundled transactions are the default. Sequential cases turn them off, and a reload does too. */
+  async beginSequential() {
+    this.sequential = true;
+    await this.prepareSequential();
+  }
+
+  async positionAmount() {
+    await browser.waitUntil(
+      async () => (await this.present('savings-position-card')) || (await this.present('savings-supply-cta')),
+      { timeout: 15_000, interval: 200, timeoutMsg: 'Savings position did not settle' }
+    );
+    const card = await browser
+      .waitUntil(async () => this.present('savings-position-card'), { timeout: 5_000, interval: 200 })
+      .then(() => true)
+      .catch(() => false);
+    if (!card) return 0;
+    const text = await this.text('savings-position-card');
+    return parseFloat(text.replace(/,/g, '').match(/(\d+(\.\d+)?)/)?.[1] ?? '0');
+  }
+
+  async expectPositionDelta(before: number, delta: number) {
+    let got = Number.NaN;
+    await browser
+      .waitUntil(
+        async () => {
+          try {
+            if (!(await browser.getUrl()).includes('/earn/savings')) await this.open();
+            if (!/0x/.test(await this.chipText())) await this.connect();
+            got = (await this.positionAmount()) - before;
+            return Math.abs(got - delta) < 0.5;
+          } catch (error) {
+            if (!isDevtoolsDisconnect(error)) throw error;
+            return false;
+          }
+        },
+        { timeout: 30_000, interval: 500 }
+      )
+      .catch(() => {
+        throw new Error(`Savings position grew by ${Number.isNaN(got) ? 'nothing' : got}, expected ${delta}`);
+      });
+  }
+
+  /**
+   * Review and confirm without waiting for the toast. The caller asserts the
+   * dialog closing, or the rejected step. A drop reopens the dialog and confirms again.
+   */
+  async reviewAndConfirmSequential() {
+    if (!(await this.dialogReady())) await this.prepareSequential();
+    await this.clickReview();
+    await this.clickConfirm();
+  }
+
+  async expectApproveStep() {
+    await browser.waitUntil(
+      async () => {
+        if (await this.dialogIncludes('Approve')) return true;
+        if (chromeWasJustRestored()) {
+          await this.replayReviewAfterDrop();
+          await this.clickConfirm();
+        }
+        return false;
+      },
+      { timeout: 60_000, interval: 500, timeoutMsg: 'Approve step did not appear' }
+    );
+  }
+
+  async expectFlowCompleted() {
+    await browser.waitUntil(
+      async () => {
+        if (chromeWasJustRestored()) {
+          await this.replayReviewAfterDrop();
+          await this.clickConfirm();
+          return false;
+        }
+        return !(await this.dialogReady());
+      },
+      { timeout: 90_000, interval: 500, timeoutMsg: 'Savings dialog stayed open' }
+    );
+  }
+
+  /** The supply was rejected after the approve mined, so Back stays disabled. */
+  async expectRejectedStep() {
+    await browser.waitUntil(
+      async () => {
+        const rejected = await this.rejectedStep();
+        if (rejected) return true;
+        if (chromeWasJustRestored()) {
+          await this.replayReviewAfterDrop();
+          await this.clickConfirm();
+        }
+        return false;
+      },
+      { timeout: 60_000, interval: 500, timeoutMsg: 'Try again was not offered' }
+    );
+  }
+
+  async closeTransactionModal() {
+    try {
+      if (!(await this.dialogReady())) {
+        this.noteDialog(null);
+        return;
+      }
+      await clickInPage('transaction-modal-close');
+    } catch (error) {
+      if (!chromeWasJustRestored() && !isDevtoolsDisconnect(error)) throw error;
+    }
+    await browser.waitUntil(async () => !(await this.dialogReady()), {
+      timeout: 15_000,
+      interval: 200,
+      timeoutMsg: 'Savings dialog stayed open'
+    });
+    this.noteDialog(null);
   }
 
   async supply(amount: string, origin?: Origin) {
@@ -467,14 +614,26 @@ export class SavingsPage {
   }
 
   async clickReview() {
-    await browser.waitUntil(
-      async () => {
-        if (await this.reviewEnabled()) return true;
-        if (chromeWasJustRestored()) await this.restoreDialogIfNeeded();
-        return false;
-      },
-      { timeout: 60_000, interval: 200, timeoutMsg: 'Review stayed disabled' }
-    );
+    let detail = '';
+    try {
+      await browser.waitUntil(
+        async () => {
+          if (await this.reviewEnabled()) return true;
+          detail = await browser
+            .execute(() => (document.body?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 240))
+            .catch(() => detail);
+          if (chromeWasJustRestored()) await this.restoreDialogIfNeeded();
+          return false;
+        },
+        { timeout: 60_000, interval: 200 }
+      );
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('Review stayed disabled')) {
+        throw new Error(`Review stayed disabled (${detail})`);
+      }
+      if (!(error instanceof Error) || !/timeout|still not existing/i.test(error.message)) throw error;
+      throw new Error(`Review stayed disabled (${detail})`);
+    }
     await this.clickLabel('Review');
   }
 
@@ -535,12 +694,15 @@ export class SavingsPage {
     await browser
       .waitUntil(
         async () => {
-          toast = await browser.execute(() =>
-            [...document.querySelectorAll('[data-testid="transaction-success-toast"]')]
-              .map(el => (el.textContent ?? '').replace(/\s+/g, ' ').trim())
-              .join('\n')
-          );
-          return toast.length > 0;
+          try {
+            toast = await this.successToast();
+            if (toast.length > 0) return true;
+            if (chromeWasJustRestored()) await this.replayConfirm();
+            return false;
+          } catch (error) {
+            if (!isDevtoolsDisconnect(error)) throw error;
+            return false;
+          }
         },
         { timeout: 90_000, interval: 500 }
       )
@@ -558,6 +720,101 @@ export class SavingsPage {
         )),
       { timeout: 10_000, interval: 200, timeoutMsg: 'Success toast stayed open' }
     );
+  }
+
+  /** Exact label, so the failed retitle ("… failed") does not satisfy it. */
+  async expectSignatureStep() {
+    await browser.waitUntil(
+      async () => {
+        try {
+          if (await this.exactText(SIGNATURE_STEP_LABEL)) return true;
+          if (await this.exactText(`${SIGNATURE_STEP_LABEL} failed`)) {
+            throw new Error('Signature step failed before it could be observed');
+          }
+          if (chromeWasJustRestored()) await this.replayConfirm();
+          return false;
+        } catch (error) {
+          if (error instanceof Error && error.message.startsWith('Signature step failed')) throw error;
+          if (!isDevtoolsDisconnect(error)) throw error;
+          return false;
+        }
+      },
+      { timeout: 60_000, interval: 200, timeoutMsg: 'Signature step did not appear' }
+    );
+  }
+
+  async expectSignatureRejected() {
+    let detail = '';
+    await browser.waitUntil(
+      async () => {
+        try {
+          const failed = await this.exactText(`${SIGNATURE_STEP_LABEL} failed`);
+          const sentence = await this.bodyIncludes(
+            'The signature request was declined or could not be completed.'
+          );
+          detail = `label=${failed} sentence=${sentence}`;
+          if (failed && sentence) return true;
+          if (chromeWasJustRestored()) await this.replayConfirm();
+          return false;
+        } catch (error) {
+          if (!isDevtoolsDisconnect(error)) throw error;
+          return false;
+        }
+      },
+      { timeout: 60_000, interval: 200, timeoutMsg: `Signature rejection did not appear (${detail})` }
+    );
+  }
+
+  /** Try again re-runs the gate. A restored session has no failed step, so Confirm runs it again. */
+  async retrySignature() {
+    await browser.waitUntil(
+      async () => {
+        try {
+          if ((await this.successToast()).length > 0) return true;
+          const clicked = await browser.execute(() => {
+            const button = [...document.querySelectorAll('button')].find(el => {
+              if (!(el instanceof HTMLButtonElement) || el.disabled) return false;
+              return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Try again';
+            });
+            if (!(button instanceof HTMLElement)) return false;
+            button.click();
+            return true;
+          });
+          if (clicked) return true;
+          if (chromeWasJustRestored()) await this.replayConfirm();
+          return false;
+        } catch (error) {
+          if (!isDevtoolsDisconnect(error)) throw error;
+          return false;
+        }
+      },
+      { timeout: 45_000, interval: 300, timeoutMsg: 'Try again was not offered' }
+    );
+  }
+
+  /**
+   * The step and the success toast race. The first sample decides: a later
+   * sample would see the step gone because success closes the dialog.
+   */
+  async expectNoSignatureStep() {
+    let sawStep = false;
+    await browser.waitUntil(
+      async () => {
+        try {
+          const sample = await this.signatureSample();
+          if (sample.step) sawStep = true;
+          if (sample.step || sample.toast) return true;
+          if (chromeWasJustRestored()) await this.replayConfirm();
+          return false;
+        } catch (error) {
+          if (!isDevtoolsDisconnect(error)) throw error;
+          return false;
+        }
+      },
+      { timeout: 90_000, interval: 200, timeoutMsg: 'Supply did not finish' }
+    );
+    if (sawStep) throw new Error('Signature step rendered');
+    await this.expectSuccess();
   }
 
   /** Chart and transactions list. A drop reloads the savings URL, geo override included. */
@@ -691,11 +948,45 @@ export class SavingsPage {
     }
   }
 
-  private noteDialog(kind: 'supply' | 'withdraw') {
+  private noteDialog(kind: 'supply' | 'withdraw' | null) {
     this.dialogKind = kind;
-    if (this.reopening) return;
+    if (this.reopening || kind === null) {
+      if (kind === null) {
+        this.dialogKind = null;
+        this.stagedAmount = null;
+        this.stagedOrigin = null;
+      }
+      return;
+    }
     this.stagedAmount = null;
     this.stagedOrigin = null;
+  }
+
+  private async prepareSequential() {
+    if (!this.sequential) return;
+    if (!(await browser.getUrl()).includes('/earn/savings')) await this.open();
+    if (!/0x/.test(await this.chipText())) await this.connect();
+    await disableBundling();
+  }
+
+  private async dialogIncludes(text: string) {
+    return browser.execute((needle: string) => {
+      const open = [...document.querySelectorAll('[role="dialog"]')].filter(
+        (el): el is HTMLElement => el instanceof HTMLElement && el.getAttribute('data-state') !== 'closed'
+      );
+      return open.some(el => (el.textContent ?? '').includes(needle));
+    }, text);
+  }
+
+  private async rejectedStep() {
+    return browser.execute(() => {
+      const tryAgain = [...document.querySelectorAll('button')].some(el => {
+        if (!(el instanceof HTMLButtonElement)) return false;
+        return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Try again';
+      });
+      const back = document.querySelector('[data-testid="transaction-modal-back"]');
+      return tryAgain && back instanceof HTMLButtonElement && back.disabled;
+    });
   }
 
   private async dialogReady() {
@@ -711,6 +1002,7 @@ export class SavingsPage {
     if (this.restoring || this.reopening) return;
     if (await this.dialogReady()) return;
     if (!chromeWasJustRestored() || !this.dialogKind) return;
+    if (this.sequential) await this.prepareSequential();
     const amount = this.stagedAmount;
     const origin = this.stagedOrigin;
     this.restoring = true;
@@ -725,6 +1017,56 @@ export class SavingsPage {
       this.restoring = false;
       this.stagedAmount = amount;
       this.stagedOrigin = origin;
+    }
+  }
+
+  private async successToast() {
+    return browser.execute(() =>
+      [...document.querySelectorAll('[data-testid="transaction-success-toast"]')]
+        .map(el => (el.textContent ?? '').replace(/\s+/g, ' ').trim())
+        .join('\n')
+    );
+  }
+
+  private async exactText(needle: string) {
+    return browser.execute((label: string) => {
+      const normalized = (value: string) => value.replace(/\s+/g, ' ').trim();
+      return [...document.querySelectorAll('body *')].some(el => {
+        if (normalized(el.textContent ?? '') !== label) return false;
+        return [...el.children].every(child => normalized(child.textContent ?? '') !== label);
+      });
+    }, needle);
+  }
+
+  private async bodyIncludes(needle: string) {
+    return browser.execute((label: string) => (document.body?.innerText ?? '').includes(label), needle);
+  }
+
+  private async signatureSample() {
+    return browser.execute((label: string) => {
+      const normalized = (value: string) => value.replace(/\s+/g, ' ').trim();
+      const step = [...document.querySelectorAll('body *')].some(el => {
+        if (normalized(el.textContent ?? '') !== label) return false;
+        return [...el.children].every(child => normalized(child.textContent ?? '') !== label);
+      });
+      return {
+        step,
+        toast: document.querySelector('[data-testid="transaction-success-toast"]') instanceof HTMLElement
+      };
+    }, SIGNATURE_STEP_LABEL);
+  }
+
+  /** One review and confirm after a restored session. The dialog is gone with the old document. */
+  private async replayConfirm() {
+    if (await this.dialogReady()) {
+      const confirm = await this.confirmButton();
+      if (confirm.found) return;
+    }
+    await this.replayReviewAfterDrop();
+    try {
+      await this.clickLabel('Confirm');
+    } catch {
+      // Confirm is not on this screen yet. The next poll tries again.
     }
   }
 

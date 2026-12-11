@@ -1,5 +1,5 @@
 import { browser } from '@wdio/globals';
-import { visit } from '../visit';
+import { isDevtoolsDisconnect, visit } from '../visit';
 
 const clickInPage = async (selector: string) => {
   const clicked = await browser.execute((query: string) => {
@@ -131,6 +131,51 @@ export class WalletGatePage {
     );
   }
 
+  /**
+   * Connect the plain mock wallet. The terms `/check` is aborted, so the card
+   * offers Retry and Disconnect rather than Agree. A dropped DevTools connection
+   * reloads logged out, and the next poll connects again.
+   */
+  async expectTermsCheckFailure() {
+    let detail = 'the error card did not open';
+    try {
+      await browser.waitUntil(
+        async () => {
+          try {
+            await this.suppressNotice();
+            const card = await this.termsCheckError();
+            if (card) {
+              const aborts = await browser.execute(() => window.__termsCheckAborts ?? 0);
+              detail = `aborts ${aborts}`;
+              return aborts >= 1;
+            }
+            if (await this.connectVisible('Connect Mock Wallet')) {
+              await clickVisibleButton('Connect Mock Wallet');
+            }
+            return false;
+          } catch (error) {
+            detail = error instanceof Error ? error.message : detail;
+            if (
+              !isDevtoolsDisconnect(error) &&
+              !(error instanceof Error && error.message.startsWith('No visible'))
+            ) {
+              throw error;
+            }
+            try {
+              await visit(this.home());
+            } catch (retry) {
+              detail = retry instanceof Error ? retry.message : detail;
+            }
+            return false;
+          }
+        },
+        { timeout: 45_000, interval: 500 }
+      );
+    } catch {
+      throw new Error(`Terms check failure did not surface (${detail})`);
+    }
+  }
+
   async expectBlockedWithoutTerms() {
     let detail = '';
     await browser
@@ -148,6 +193,42 @@ export class WalletGatePage {
       .catch(() => {
         throw new Error(`A screened-out wallet did not stay blocked (${detail})`);
       });
+  }
+
+  private home() {
+    const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
+    return new URL('/', base).href;
+  }
+
+  private async suppressNotice() {
+    await browser.execute(() => localStorage.setItem('governance-migration-notice-shown', 'true'));
+  }
+
+  /** The error card, scoped to the terms dialog. Agree is a different card. */
+  private async termsCheckError() {
+    return browser.execute(() => {
+      const modal = document.querySelector('[data-testid="terms-modal"]');
+      if (!(modal instanceof HTMLElement) || modal.getClientRects().length === 0) return false;
+      const text = (modal.textContent ?? '').replace(/\s+/g, ' ');
+      const labels = [...modal.querySelectorAll('button')].map(el =>
+        (el.textContent ?? '').replace(/\s+/g, ' ').trim()
+      );
+      return (
+        text.includes('Something went wrong') &&
+        /verify your terms acceptance/i.test(text) &&
+        labels.includes('Retry') &&
+        labels.includes('Disconnect Wallet')
+      );
+    });
+  }
+
+  private async connectVisible(label: string) {
+    return browser.execute((name: string) => {
+      return [...document.querySelectorAll('button')].some(el => {
+        if (!(el instanceof HTMLButtonElement) || el.getClientRects().length === 0) return false;
+        return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === name;
+      });
+    }, label);
   }
 
   private async termsOpen() {

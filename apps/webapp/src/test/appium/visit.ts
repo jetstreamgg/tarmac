@@ -216,6 +216,10 @@ export const recoverChrome = async () => {
   const { resetComplianceBootScript, installComplianceBootScript } = await import('./complianceGate');
   resetComplianceBootScript();
   await installComplianceBootScript();
+  // The page clock is read while the document boots. The dead session's script
+  // did not survive, so put the armed offset back before the first load.
+  const { installArmedPageClockScript, publishArmedPageClockStorage } = await import('./pendingStore');
+  await installArmedPageClockScript();
   keepScriptId = await addInitScript(
     `try { sessionStorage.setItem(${JSON.stringify(KEEP_PENDING_BRIDGES_KEY)}, '1'); } catch {}`
   );
@@ -232,6 +236,7 @@ export const recoverChrome = async () => {
   }
   await republishTestAccount();
   await republishRpcConfig();
+  await publishArmedPageClockStorage();
 };
 
 /** `browser.url`, and a new Chrome session when the last one lost DevTools. */

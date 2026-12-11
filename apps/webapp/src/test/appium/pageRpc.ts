@@ -16,6 +16,8 @@ export type SendRule = {
   to?: string;
   /** Calldata prefix. Unset matches every send to `to`. */
   dataPrefix?: string;
+  /** Calldata prefix this rule skips. An abort then lets an approve through and rejects the action. */
+  passDataPrefix?: string;
   action: 'pass' | 'abort' | 'hold' | 'error' | 'fakeHash' | 'swallow';
   code?: number;
   message?: string;
@@ -96,6 +98,8 @@ type RpcConfig = {
   arbitrumShimUrl: string;
   /** Answer for the batch pre-send simulation. Null lets the fork run it. */
   batchSimulation: { action: 'revert'; reason: string } | { action: 'unsupported' } | null;
+  /** `hold` waits until this changes. Unset lets `eth_sign` reach the fork. */
+  personalSign: 'hold' | 'sign' | 'reject' | null;
 };
 
 /**
@@ -129,6 +133,23 @@ const SHIM_SOURCE = `(() => {
   };
   const answer = (request, input, init) => {
     const cfg = readConfig();
+    if ((request.method === 'eth_sign' || request.method === 'personal_sign') && (cfg.personalSign === 'hold' || cfg.personalSign === 'sign' || cfg.personalSign === 'reject')) {
+      const signResult = '0x' + 'ab'.repeat(65);
+      const finish = mode => mode === 'sign'
+        ? json({ jsonrpc: '2.0', id: request.id, result: signResult })
+        : json({ jsonrpc: '2.0', id: request.id, error: { code: 4001, message: 'User rejected the request.' } });
+      if (cfg.personalSign !== 'hold') return Promise.resolve(finish(cfg.personalSign));
+      return new Promise(resolve => {
+        const started = Date.now();
+        const tick = () => {
+          const mode = readConfig().personalSign;
+          if (mode === 'sign' || mode === 'reject') { resolve(finish(mode)); return; }
+          if (Date.now() - started > 90000) { resolve(finish('reject')); return; }
+          setTimeout(tick, 50);
+        };
+        tick();
+      });
+    }
     if (request.method === 'eth_call' && cfg.failCallIncludes) {
       const data = String((request.params && request.params[0] && request.params[0].data) || '').toLowerCase();
       if (data.includes(String(cfg.failCallIncludes).toLowerCase())) {
@@ -150,9 +171,14 @@ const SHIM_SOURCE = `(() => {
     if (request.method === 'eth_sendTransaction') {
       const tx = (request.params && request.params[0]) || {};
       const to = String(tx.to || '');
+      const data = String(tx.data || tx.input || '').toLowerCase();
       shim.sent.push({ to, data: String(tx.data || tx.input || ''), value: String(tx.value || '0x0') });
       const rules = cfg.rules || [];
-      const rule = rules.find(item => !item.to || item.to === to.toLowerCase());
+      const rule = rules.find(item => {
+        if (item.to && item.to !== to.toLowerCase()) return false;
+        if (item.passDataPrefix && data.startsWith(String(item.passDataPrefix).toLowerCase())) return false;
+        return true;
+      });
       if (rule && rule.action === 'abort') return Promise.reject(new TypeError('Failed to fetch'));
       if (rule && rule.action === 'error') {
         return Promise.resolve(json({ jsonrpc: '2.0', id: request.id, error: { code: rule.code == null ? 4001 : rule.code, message: rule.message || 'User rejected the request.' } }));
@@ -216,7 +242,8 @@ const emptyConfig = (): RpcConfig => ({
   countLogsIncluding: '',
   callStubs: [],
   arbitrumShimUrl: '',
-  batchSimulation: null
+  batchSimulation: null,
+  personalSign: null
 });
 
 let config: RpcConfig = emptyConfig();
@@ -348,6 +375,11 @@ export async function resetRpcShim() {
 
 export async function setSendRules(rules: SendRule[]) {
   await writeConfig({ rules });
+}
+
+/** Holds, signs, or rejects the next `eth_sign`. `null` lets the fork answer it. */
+export async function setPersonalSign(personalSign: 'hold' | 'sign' | 'reject' | null) {
+  await writeConfig({ personalSign });
 }
 
 /** How the batch pre-send simulation is answered. `null` lets the fork run it. */

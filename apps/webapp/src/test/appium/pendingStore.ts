@@ -2,6 +2,10 @@ import { browser } from '@wdio/globals';
 import type { Hash } from 'viem';
 import { KEEP_PENDING_BRIDGES_KEY, PAGE_CLOCK_OFFSET_KEY } from '../e2e/utils/mockStorage';
 
+/** The offset the current test asked for. A new Chrome session has to install it again. */
+let armedClockOffset: number | undefined;
+let clockScriptId: string | undefined;
+
 const PREFIX = 'bridgePending:v1:';
 
 /**
@@ -34,33 +38,80 @@ export async function keepPendingBridgesOnLoad() {
  * keep real time. The returned id removes the script; a new Chrome session does
  * not keep it.
  */
-export async function shiftPageClock(offsetMs: number): Promise<string | undefined> {
-  await browser.execute(
-    (key: string, offset: number) => {
-      sessionStorage.setItem(key, String(offset));
-    },
-    PAGE_CLOCK_OFFSET_KEY,
-    offsetMs
-  );
+const clockSource = (offsetMs: number) => `(() => {
+  window.__pageClockInstalled = true;
+  const RealDate = Date;
+  const offset = ${offsetMs};
+  class ShiftedDate extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) super(RealDate.now() + offset);
+      else super(...args);
+    }
+    static now() { return RealDate.now() + offset; }
+  }
+  ShiftedDate.parse = RealDate.parse;
+  ShiftedDate.UTC = RealDate.UTC;
+  globalThis.Date = ShiftedDate;
+})();`;
+
+/** Writes the armed offset into the document that is up now. Safari reads it on the next load. */
+export async function publishArmedPageClockStorage() {
+  if (armedClockOffset == null) return;
   try {
-    return await addInitScript(`(() => {
-      window.__pageClockInstalled = true;
-      const RealDate = Date;
-      const offset = ${offsetMs};
-      class ShiftedDate extends RealDate {
-        constructor(...args) {
-          if (args.length === 0) super(RealDate.now() + offset);
-          else super(...args);
-        }
-        static now() { return RealDate.now() + offset; }
-      }
-      ShiftedDate.parse = RealDate.parse;
-      ShiftedDate.UTC = RealDate.UTC;
-      globalThis.Date = ShiftedDate;
-    })();`);
+    await browser.execute(
+      (key: string, offset: number) => {
+        sessionStorage.setItem(key, String(offset));
+      },
+      PAGE_CLOCK_OFFSET_KEY,
+      armedClockOffset
+    );
   } catch {
-    // Safari has no init-script hook. The mock build applies the stored offset.
-    return undefined;
+    // No document yet. The init script still covers Chrome.
+  }
+}
+
+/** Installs the armed offset before the next document. A recovered Chrome session calls this. */
+export async function installArmedPageClockScript() {
+  if (armedClockOffset == null) return;
+  if (clockScriptId) {
+    try {
+      await removeInitScript(clockScriptId);
+    } catch {
+      // The session that installed it is already gone.
+    }
+    clockScriptId = undefined;
+  }
+  try {
+    clockScriptId = await addInitScript(clockSource(armedClockOffset));
+  } catch {
+    // Safari has no init-script hook. The stored offset is enough.
+    clockScriptId = undefined;
+  }
+}
+
+export async function shiftPageClock(offsetMs: number): Promise<string | undefined> {
+  armedClockOffset = offsetMs;
+  await publishArmedPageClockStorage();
+  await installArmedPageClockScript();
+  return clockScriptId;
+}
+
+/** The next test keeps real time. A recovered session must not put this offset back. */
+export async function clearArmedPageClock() {
+  armedClockOffset = undefined;
+  const identifier = clockScriptId;
+  clockScriptId = undefined;
+  if (identifier) {
+    try {
+      await removeInitScript(identifier);
+    } catch {
+      // The session that installed it is already gone.
+    }
+  }
+  try {
+    await browser.execute((key: string) => sessionStorage.removeItem(key), PAGE_CLOCK_OFFSET_KEY);
+  } catch {
+    // The page may already be gone.
   }
 }
 

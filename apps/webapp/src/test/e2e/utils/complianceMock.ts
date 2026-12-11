@@ -20,6 +20,15 @@ export type ComplianceMockConfig = {
   /** Hold every standard screening until the test sets `window.__screeningReleased`. */
   hold: boolean;
   termsAccepted: boolean;
+  /**
+   * Reject `POST /terms-acceptance/check` like a dropped connection. The check
+   * retries, then the error card offers Retry and Disconnect.
+   */
+  abortTermsCheck?: boolean;
+  /** `/ip/status` country. Unset stays non-US, so Confirm does not ask for a signature. */
+  countryCode?: string;
+  /** `signedForCurrentVersion` on `/terms-acceptance/check`. */
+  signed?: boolean;
 };
 
 declare global {
@@ -28,6 +37,8 @@ declare global {
     __complianceOrder?: string[];
     __screeningCount?: number;
     __screeningReleased?: boolean;
+    /** How many `/terms-acceptance/check` calls this load rejected. */
+    __termsCheckAborts?: number;
   }
 }
 
@@ -68,6 +79,7 @@ export function installComplianceMock() {
   window.__complianceOrder = [];
   window.__screeningCount = 0;
   window.__screeningReleased = !config.hold;
+  window.__termsCheckAborts = 0;
 
   const original = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -76,7 +88,11 @@ export function installComplianceMock() {
     const path = pathname(url);
 
     if (path.endsWith('/ip/status')) {
-      return json({ country_code: 'XX', is_vpn: false, is_restricted_region: false });
+      return json({
+        country_code: config.countryCode ?? 'XX',
+        is_vpn: false,
+        is_restricted_region: false
+      });
     }
     if (path.endsWith('/address/status/enhanced')) {
       return json({ error: 'enhanced address screening is not mocked' }, 500);
@@ -91,9 +107,13 @@ export function installComplianceMock() {
     }
     if (path.endsWith('/terms-acceptance/check') && method === 'POST') {
       window.__complianceOrder?.push('check');
+      if (config.abortTermsCheck) {
+        window.__termsCheckAborts = (window.__termsCheckAborts ?? 0) + 1;
+        throw new TypeError('Failed to fetch');
+      }
       return json({
         accepted: config.termsAccepted,
-        signedForCurrentVersion: false,
+        signedForCurrentVersion: config.signed === true,
         latestVersion: COMPLIANCE_TERMS_VERSION,
         effectiveDate: '2026-08-01',
         messageToSign:

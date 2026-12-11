@@ -8,7 +8,7 @@ import {
 import { MORPHO_LIQUIDITY_KEY, STAKE_INDEXER_KEY } from '../e2e/utils/browserRpcShim';
 import { COMPLIANCE_MOCK_KEY } from '../e2e/utils/complianceMock';
 import { APPIUM_TEST_ACCOUNT_KEY } from '../e2e/utils/testWallets';
-import { addInitScript } from './pendingStore';
+import { addInitScript, clearArmedPageClock } from './pendingStore';
 import { clearArmedComplianceMock, dropComplianceBootScript } from './complianceGate';
 import { dropKeepOnLoad, visit } from './visit';
 
@@ -50,7 +50,8 @@ export async function installTestAccountScript() {
  */
 export async function claimTestAccount(title: string, baseUrl: string) {
   await dropKeepOnLoad();
-  // The previous test's mock must not ride along on a session Chrome already replaced.
+  // The previous test's mock and page clock must not ride along on this session.
+  await clearArmedPageClock();
   clearArmedComplianceMock();
   await dropComplianceBootScript();
   const holderId =

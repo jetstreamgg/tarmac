@@ -4,7 +4,7 @@ import { URL_SKY_INDEXER } from '@/hooks/constants';
 import { STAKE_INDEXER_KEY, type StakeIndexerAnswers } from '../../e2e/utils/browserRpcShim';
 import { SKY_FARM, SPK_FARM, USDS_FARM } from '../../e2e/utils/stakeOnChain';
 import { resetRpcShim } from '../pageRpc';
-import { visit } from '../visit';
+import { chromeWasJustRestored, isDevtoolsDisconnect, visit } from '../visit';
 
 /** Clicks by test id inside the page, so a control at the screen edge is still reached. */
 const clickInPage = async (testId: string) => {
@@ -47,8 +47,15 @@ const retainedSearch = new Set([
   'geo_country'
 ]);
 
+const MOBILE_CONSENT = encodeURIComponent(JSON.stringify({ posthog: false, google_analytics: false }));
+const MOBILE_STAKE = '25000000';
+
 /** Chrome or Safari on a phone, for /stake. Selectors stay here. */
 export class StakePage {
+  /** Indexer rows for the positions tab. A new Chrome session needs them written again. */
+  private positionIndex: unknown[] | null = null;
+  /** How far the open-position overlay got, so a restored session can rebuild it. */
+  private takeoverProgress = { amount: false, borrow: false, delegate: false };
   async open() {
     const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
     // Stake stays enabled when the geo lookup fails. The param still pins it,
@@ -497,6 +504,11 @@ export class StakePage {
         }, testId),
       { timeout: 60_000, interval: 200, timeoutMsg: `${testId} stayed disabled` }
     );
+    const alreadyOn = await browser.execute((id: string) => {
+      const el = document.querySelector(`[data-testid="${id}"]`);
+      return el?.getAttribute('data-state') === 'checked';
+    }, testId);
+    if (alreadyOn) return;
     await clickInPage(testId);
     await browser.waitUntil(
       () =>
@@ -577,6 +589,192 @@ export class StakePage {
   async expectOverview() {
     await clickInPage('stake-tab-overview');
     await this.waitFor('stake-overview-links', 15_000, 'Overview links did not appear');
+  }
+
+  /** The cookie banner covers the phone footer. Seed it before the next load. */
+  async prepareMobile() {
+    await this.seedMobileConsent();
+  }
+
+  /**
+   * Full-screen overlay, 12px card inset, 22px amount, and a 48px Confirm.
+   * Playwright locks the window to 393×1292; the phone's own viewport is the measure.
+   */
+  async expectMobileTakeover() {
+    this.takeoverProgress = { amount: false, borrow: false, delegate: false };
+    let published: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await this.publishIndexer();
+        published = true;
+        break;
+      } catch (error) {
+        published = error;
+        if (attempt < 2) await browser.pause(2_000);
+      }
+    }
+    if (published !== true) {
+      const message = published instanceof Error ? published.message : 'Delegate list did not load';
+      throw new Error(message.replace(/https?:\/\/\S+/g, 'the indexer'), { cause: published });
+    }
+    const show = async () => {
+      await this.restoreTakeover();
+      await this.expectTakeoverFillsScreen();
+      await this.expectStakeCardInset();
+      await this.expectAmountFont();
+      await this.fillStakeAmount();
+      await this.enableBorrow();
+      this.takeoverProgress.borrow = true;
+      await this.waitFor('stake-takeover-min-stake', 30_000, 'Minimum stake did not appear');
+      await this.enableDelegate();
+      this.takeoverProgress.delegate = true;
+      await this.expectConfirmReachable();
+    };
+    try {
+      await show();
+    } catch (error) {
+      if (!isDevtoolsDisconnect(error)) throw error;
+      await show();
+    }
+  }
+
+  /** The 25% chip fills the amount, and Borrow collapses when toggled off. */
+  async expectMobilePercentChips() {
+    const loadBalance = async () => {
+      let balance = '';
+      await browser
+        .waitUntil(
+          async () => {
+            balance = await browser.execute(() => (document.body?.innerText ?? '').replace(/\s+/g, ' '));
+            return /Balance: [\d,.]+ SKY/.test(balance);
+          },
+          { timeout: 30_000, interval: 300 }
+        )
+        .catch((error: unknown) => {
+          if (isDevtoolsDisconnect(error)) throw error;
+          throw new Error('SKY balance did not load');
+        });
+    };
+    const finish = async () => {
+      const chip = await this.box('stake-takeover-stake-amount-percent-25');
+      if (!chip || Math.abs(chip.height - 32) > 1) {
+        throw new Error(`25% chip was ${chip ? chip.height : 'missing'}px tall`);
+      }
+      await clickInPage('stake-takeover-stake-amount-percent-25');
+      await this.expectStakeAmountFilled();
+      await this.enableSwitch('stake-takeover-borrow-card-toggle');
+      await this.waitFor('stake-takeover-borrow-amount', 30_000, 'Borrow amount did not appear');
+      await clickInPage('stake-takeover-borrow-card-toggle');
+      await browser.waitUntil(async () => !(await this.shown('stake-takeover-borrow-amount')), {
+        timeout: 15_000,
+        interval: 200,
+        timeoutMsg: 'Borrow amount stayed visible'
+      });
+    };
+    try {
+      await this.restoreTakeover();
+      await loadBalance();
+      await finish();
+    } catch (error) {
+      if (!isDevtoolsDisconnect(error)) throw error;
+      await this.restoreTakeover();
+      await loadBalance();
+      await finish();
+    }
+  }
+
+  /** Promo card above the chart, and the Governance link spans the phone. */
+  async expectMobileOverview() {
+    await this.deepLink();
+    let detail = '';
+    let restored = false;
+    await browser
+      .waitUntil(
+        async () => {
+          try {
+            if (!chromeWasJustRestored()) restored = false;
+            else if (!restored) {
+              restored = true;
+              await this.prepareMobile();
+              await this.open();
+              if (!(await this.connected())) await this.connect();
+              await this.deepLink();
+              return false;
+            }
+            if (!(await this.present('stake-product-page'))) return false;
+            const engine = await this.box('stake-engine-card');
+            const chart = await this.box('stake-rate-chart');
+            const governance = await this.governanceBox();
+            if (!engine || !chart || !governance) {
+              detail = `engine=${Boolean(engine)} chart=${Boolean(chart)} governance=${Boolean(governance)}`;
+              return false;
+            }
+            const wide = governance.width > Math.min(300, governance.innerWidth * 0.75);
+            detail = `engineY=${engine.y} chartY=${chart.y} link=${governance.width}px`;
+            return engine.y < chart.y && wide;
+          } catch (error) {
+            if (!isDevtoolsDisconnect(error)) throw error;
+            return false;
+          }
+        },
+        { timeout: 30_000, interval: 300 }
+      )
+      .catch(() => {
+        throw new Error(`Overview did not match the phone comp (${detail})`);
+      });
+  }
+
+  /** Subgraph rows for the positions tab. Remembered so a new Chrome session can publish them again. */
+  async publishPositionIndex(stakingUrns: unknown[]) {
+    this.positionIndex = stakingUrns;
+    const answers: StakeIndexerAnswers = {
+      rewards: [{ address: SKY_FARM }, { address: USDS_FARM }, { address: SPK_FARM }],
+      delegates: [],
+      stakingUrns
+    };
+    await browser.execute(
+      (key: string, value: string) => {
+        sessionStorage.setItem(key, value);
+      },
+      STAKE_INDEXER_KEY,
+      JSON.stringify(answers)
+    );
+  }
+
+  /**
+   * Summary, then Active positions, then My activity. Show inactive reveals the
+   * emptied urn, and Details opens the manage sheet.
+   */
+  async expectMobilePositions() {
+    await this.restorePositions();
+    await this.expectPositionOrder();
+    await this.expectInactiveToggle();
+    await this.expectPositionDetails();
+  }
+
+  /** The same stake, borrow, and delegate journey, reopened if the session dies before Confirm. */
+  async expectMobilePositionOpened() {
+    try {
+      await this.openPosition({ sky: MOBILE_STAKE, usds: '38000', delegate: true });
+    } catch (error) {
+      if (!isDevtoolsDisconnect(error)) throw error;
+      await this.prepareMobile();
+      await this.gotoConnected();
+      await this.gotoManage(0);
+      if (!(await this.present('stake-position-details'))) {
+        await this.openPosition({ sky: MOBILE_STAKE, usds: '38000', delegate: true });
+      }
+    }
+    try {
+      await this.gotoManage(0);
+      await this.expectStaked('25,000,000');
+      await this.expectDelegate(true);
+    } catch (error) {
+      if (!isDevtoolsDisconnect(error)) throw error;
+      await this.gotoManage(0);
+      await this.expectStaked('25,000,000');
+      await this.expectDelegate(true);
+    }
   }
 
   /** A non-numeric urn index leaves the destination shell up and opens nothing. */
@@ -1029,6 +1227,316 @@ export class StakePage {
       if (raw === null || raw === undefined || raw === '') return null;
       return Number(raw);
     });
+  }
+
+  private async seedMobileConsent() {
+    await browser.execute((value: string) => {
+      document.cookie = `sky_consent=${value}; path=/; max-age=31536000; SameSite=Lax`;
+    }, MOBILE_CONSENT);
+  }
+
+  private async connected() {
+    return /0x/.test(await this.chipText());
+  }
+
+  /** One open overlay. A restored session is logged out, so connect again and refill what was entered. */
+  private async restoreTakeover() {
+    await this.seedMobileConsent();
+    if (!(await this.present('stake-takeover')) || chromeWasJustRestored()) {
+      if (!(await this.present('stake-product-page')) || chromeWasJustRestored()) {
+        await this.open();
+        if (!(await this.connected())) await this.connect();
+      }
+      await this.deepLink('flow=open');
+    }
+    if (this.takeoverProgress.amount) await this.fill('stake-takeover-stake-amount', MOBILE_STAKE);
+    if (this.takeoverProgress.borrow) await this.enableSwitch('stake-takeover-borrow-card-toggle');
+    if (this.takeoverProgress.delegate) await this.enableSwitch('stake-takeover-delegate-card-toggle');
+  }
+
+  private async fillStakeAmount() {
+    await this.fill('stake-takeover-stake-amount', MOBILE_STAKE);
+    this.takeoverProgress.amount = true;
+  }
+
+  private async expectTakeoverFillsScreen() {
+    const box = await this.box('stake-takeover');
+    if (!box || Math.abs(box.width - box.innerWidth) > 2 || Math.abs(box.height - box.innerHeight) > 2) {
+      throw new Error(
+        box
+          ? `Takeover was ${Math.round(box.width)}×${Math.round(box.height)} in a ${box.innerWidth}×${box.innerHeight} viewport`
+          : 'Takeover was not on screen'
+      );
+    }
+  }
+
+  private async expectStakeCardInset() {
+    const box = await this.box('stake-takeover-stake-card');
+    if (!box) throw new Error('Stake card was not on screen');
+    const capped = box.innerWidth > 634;
+    const expectedX = capped ? (box.innerWidth - 610) / 2 : 12;
+    const expectedWidth = capped ? 610 : box.innerWidth - 24;
+    if (Math.abs(box.x - expectedX) > 2 || Math.abs(box.width - expectedWidth) > 2) {
+      throw new Error(
+        `Stake card was x=${Math.round(box.x)} width=${Math.round(box.width)} in a ${box.innerWidth}px viewport`
+      );
+    }
+  }
+
+  private async expectAmountFont() {
+    const box = await this.box('stake-takeover-stake-amount');
+    if (!box || box.fontSize !== '22px') {
+      throw new Error(`Stake amount was ${box?.fontSize ?? 'missing'}`);
+    }
+  }
+
+  private async expectConfirmReachable() {
+    let detail = '';
+    let restored = false;
+    await browser
+      .waitUntil(
+        async () => {
+          try {
+            if (!chromeWasJustRestored()) restored = false;
+            else if (!restored) {
+              restored = true;
+              await this.restoreTakeover();
+              return false;
+            }
+            detail = await browser.execute(() => {
+              const scroller = document.querySelector('[data-testid="stake-takeover"] .overflow-y-auto');
+              if (scroller instanceof HTMLElement) scroller.scrollTop = scroller.scrollHeight;
+              const button = document.querySelector('[data-testid="stake-takeover-confirm"]');
+              if (!(button instanceof HTMLElement)) return 'missing';
+              const rect = button.getBoundingClientRect();
+              const seen = rect.top < window.innerHeight && rect.bottom > 0;
+              return seen ? '' : `top=${Math.round(rect.top)}`;
+            });
+            return detail === '';
+          } catch (error) {
+            if (!isDevtoolsDisconnect(error)) throw error;
+            return false;
+          }
+        },
+        { timeout: 20_000, interval: 300 }
+      )
+      .catch((error: unknown) => {
+        if (isDevtoolsDisconnect(error)) throw error;
+        throw new Error(`Confirm was not reachable (${detail || 'missing'})`);
+      });
+    const box = await this.box('stake-takeover-confirm');
+    if (!box || Math.abs(box.height - 48) > 1) {
+      throw new Error(`Confirm was ${box ? Math.round(box.height) : 'missing'}px tall`);
+    }
+  }
+
+  private async expectStakeAmountFilled() {
+    let value = '';
+    await browser
+      .waitUntil(
+        async () => {
+          value = await browser.execute(() => {
+            const field = document.querySelector('[data-testid="stake-takeover-stake-amount"]');
+            return field instanceof HTMLInputElement ? field.value : '';
+          });
+          return value.replace(/,/g, '').length > 0;
+        },
+        { timeout: 15_000, interval: 200 }
+      )
+      .catch(() => {
+        throw new Error(`Stake amount stayed "${value}"`);
+      });
+  }
+
+  private async restorePositions() {
+    if (this.positionIndex) await this.publishPositionIndex(this.positionIndex);
+    await this.seedMobileConsent();
+    await this.open();
+    if (!(await this.connected())) await this.connect();
+    await this.deepLink('tab=positions');
+  }
+
+  private async expectPositionOrder() {
+    let detail = '';
+    let restored = false;
+    await browser
+      .waitUntil(
+        async () => {
+          try {
+            if (!chromeWasJustRestored()) restored = false;
+            else if (!restored) {
+              restored = true;
+              await this.restorePositions();
+              return false;
+            }
+            const order = await this.positionOrder();
+            detail = order.detail;
+            return order.ready;
+          } catch (error) {
+            if (!isDevtoolsDisconnect(error)) throw error;
+            await this.restorePositions();
+            return false;
+          }
+        },
+        { timeout: 45_000, interval: 400 }
+      )
+      .catch(() => {
+        throw new Error(`Positions did not stack (${detail})`);
+      });
+  }
+
+  private async expectInactiveToggle() {
+    let shown = false;
+    let restored = false;
+    await browser.waitUntil(
+      async () => {
+        if (!chromeWasJustRestored()) restored = false;
+        else if (!restored) {
+          restored = true;
+          shown = false;
+          await this.restorePositions();
+          return false;
+        }
+        if (await this.present('stake-show-inactive-unavailable')) {
+          throw new Error('Inactive positions could not be listed');
+        }
+        const count = await this.detailsCount();
+        if (!shown) {
+          if (count < 4) return false;
+          await clickInPage('stake-show-inactive-toggle');
+          shown = true;
+          return false;
+        }
+        return count === 5;
+      },
+      { timeout: 30_000, interval: 400, timeoutMsg: 'Show inactive did not reveal the emptied urn' }
+    );
+    await clickInPage('stake-show-inactive-toggle');
+    await browser.waitUntil(async () => (await this.detailsCount()) === 4, {
+      timeout: 15_000,
+      interval: 200,
+      timeoutMsg: 'Hide inactive left the emptied urn on screen'
+    });
+  }
+
+  private async expectPositionDetails() {
+    const opened = await browser.execute(() => {
+      const row = document.querySelector('[data-testid="stake-position-row-0"]');
+      const button = [...(row?.querySelectorAll('button') ?? [])].find(
+        el => (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Details'
+      );
+      if (!(button instanceof HTMLElement)) return false;
+      button.click();
+      return true;
+    });
+    if (!opened) throw new Error('No Details button on the first position');
+    await this.waitFor('stake-position-details', 30_000, 'Position details did not appear');
+    const footer = await browser.waitUntil(
+      async () =>
+        (await this.shown('stake-details-cta-stake')) || (await this.shown('stake-details-cta-reopen')),
+      { timeout: 30_000, interval: 300, timeoutMsg: 'Position footer did not appear' }
+    );
+    if (!footer) throw new Error('Position footer did not appear');
+    await clickInPage('stake-details-cta-manage');
+    await this.waitFor('stake-manage-sheet', 15_000, 'Manage sheet did not appear');
+    await browser.waitUntil(
+      async () =>
+        ((await this.shown('stake-manage-menu-manage-sheet')) ||
+          (await this.shown('stake-manage-menu-claim-sheet'))) &&
+        ((await this.shown('stake-manage-cta-claim-sheet')) ||
+          (await this.shown('stake-manage-cta-reopen-sheet'))),
+      { timeout: 15_000, interval: 200, timeoutMsg: 'Manage sheet menu did not appear' }
+    );
+    await clickInPage('stake-manage-sheet-close');
+    await browser.waitUntil(async () => !(await this.shown('stake-manage-sheet')), {
+      timeout: 15_000,
+      interval: 200,
+      timeoutMsg: 'Manage sheet stayed open'
+    });
+    if (!(await this.shown('stake-position-details')))
+      throw new Error('Position details closed with the sheet');
+    await clickInPage('stake-position-details-close');
+  }
+
+  private async positionOrder() {
+    return browser.execute(() => {
+      const box = (id: string) => {
+        const el = document.querySelector(`[data-testid="${id}"]`);
+        if (!(el instanceof HTMLElement) || el.getClientRects().length === 0) return null;
+        return el.getBoundingClientRect().y;
+      };
+      const heading = (name: string) => {
+        const el = [...document.querySelectorAll('h1,h2,h3,h4')].find(
+          node => (node.textContent ?? '').replace(/\s+/g, ' ').trim() === name
+        );
+        if (!(el instanceof HTMLElement) || el.getClientRects().length === 0) return null;
+        return el.getBoundingClientRect().y;
+      };
+      const summary = box('stake-summary-card');
+      const positions = heading('Active positions');
+      const activity = heading('My activity');
+      const manage = document.querySelector('[data-testid="stake-summary-manage-cta"]');
+      const manageShown = manage instanceof HTMLElement && manage.getClientRects().length > 0;
+      const ready =
+        summary !== null &&
+        positions !== null &&
+        activity !== null &&
+        summary < positions &&
+        positions < activity &&
+        !manageShown;
+      return {
+        ready,
+        detail: `summary=${summary} positions=${positions} activity=${activity} manage=${manageShown}`
+      };
+    });
+  }
+
+  private async detailsCount() {
+    return browser.execute(() => {
+      const rows = [...document.querySelectorAll('[data-testid^="stake-position-row-"]')];
+      return rows.filter(row => {
+        const button = [...row.querySelectorAll('button')].find(
+          el => (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Details'
+        );
+        return button instanceof HTMLElement && button.getClientRects().length > 0;
+      }).length;
+    });
+  }
+
+  private async governanceBox() {
+    return browser.execute(() => {
+      const root = document.querySelector('[data-testid="stake-overview-links"]');
+      const link = [...(root?.querySelectorAll('a') ?? [])].find(el =>
+        (el.textContent ?? '').includes('Governance')
+      );
+      if (!(link instanceof HTMLElement) || link.getClientRects().length === 0) return null;
+      const rect = link.getBoundingClientRect();
+      return { width: rect.width, innerWidth: window.innerWidth };
+    });
+  }
+
+  private async box(testId: string) {
+    return browser.execute((id: string) => {
+      const el = document.querySelector(`[data-testid="${id}"]`);
+      if (!(el instanceof HTMLElement) || el.getClientRects().length === 0) return null;
+      const rect = el.getBoundingClientRect();
+      return {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+        fontSize: getComputedStyle(el).fontSize,
+        innerWidth: window.innerWidth,
+        innerHeight: window.innerHeight
+      };
+    }, testId);
+  }
+
+  private async shown(testId: string) {
+    return browser.execute((id: string) => {
+      const el = document.querySelector(`[data-testid="${id}"]`);
+      return el instanceof HTMLElement && el.getClientRects().length > 0;
+    }, testId);
   }
 
   private async waitEnabled(testId: string, timeout: number) {

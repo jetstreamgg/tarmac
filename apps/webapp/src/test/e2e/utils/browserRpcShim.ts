@@ -44,6 +44,8 @@ type SendRule = {
   to?: string;
   /** Calldata prefix, matched case-insensitively. Unset matches every send to `to`. */
   dataPrefix?: string;
+  /** Calldata prefix this rule skips. An abort then lets an approve through and rejects the action. */
+  passDataPrefix?: string;
   action: 'pass' | 'abort' | 'hold' | 'error' | 'fakeHash' | 'swallow';
   code?: number;
   message?: string;
@@ -77,6 +79,11 @@ type RpcConfig = {
    * Unset lets the fork answer it. `unsupported` is an RPC that rejects the override.
    */
   batchSimulation?: { action: 'revert'; reason: string } | { action: 'unsupported' } | null;
+  /**
+   * `personal_sign` / `eth_sign`. `hold` waits until the stored mode changes, so a
+   * test can see the signature step before the wallet answers.
+   */
+  personalSign?: 'hold' | 'sign' | 'reject' | null;
 };
 
 type JsonRpc = {
@@ -310,6 +317,25 @@ export function installBrowserRpcShim() {
     solo: boolean
   ): Promise<Response | null> => {
     const cfg = readConfig();
+    if (
+      (request.method === 'eth_sign' || request.method === 'personal_sign') &&
+      (cfg.personalSign === 'hold' || cfg.personalSign === 'sign' || cfg.personalSign === 'reject')
+    ) {
+      const deadline = Date.now() + 90_000;
+      let mode = cfg.personalSign;
+      while (mode === 'hold' && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        mode = readConfig().personalSign ?? 'hold';
+      }
+      if (mode === 'sign') {
+        return json({ jsonrpc: '2.0', id: request.id, result: `0x${'ab'.repeat(65)}` });
+      }
+      return json({
+        jsonrpc: '2.0',
+        id: request.id,
+        error: { code: 4001, message: 'User rejected the request.' }
+      });
+    }
     const forward = async () => {
       try {
         return await orig(url, {
@@ -450,6 +476,8 @@ export function installBrowserRpcShim() {
       const rule = (cfg.rules ?? []).find(item => {
         if (item.to && item.to !== to.toLowerCase()) return false;
         if (item.dataPrefix && !data.toLowerCase().startsWith(item.dataPrefix.toLowerCase())) return false;
+        if (item.passDataPrefix && data.toLowerCase().startsWith(item.passDataPrefix.toLowerCase()))
+          return false;
         return true;
       });
       if (rule?.action === 'abort') return Promise.reject(new TypeError('Failed to fetch'));

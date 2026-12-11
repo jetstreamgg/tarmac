@@ -1,7 +1,6 @@
 import { browser, $ } from '@wdio/globals';
 import { PT_SUSDS_EXPIRY_SEC } from '../../e2e/utils/pendleE2e';
-import { PAGE_CLOCK_OFFSET_KEY } from '../../e2e/utils/mockStorage';
-import { removeInitScript, shiftPageClock } from '../pendingStore';
+import { clearArmedPageClock, shiftPageClock } from '../pendingStore';
 import { chromeWasJustRestored, isDevtoolsDisconnect, visit } from '../visit';
 
 const GEO = 'geo_module_savings=true&geo_module_rewards=true&geo_module_fixed=true&geo_module_expert=true';
@@ -28,7 +27,6 @@ export class NetworkSwitchPage {
    */
   private replay: (() => Promise<void>) | null = null;
   private replayed = false;
-  private clockScriptId: string | undefined;
   /** Screen text seen while a switch was settling, before the assertion wait. */
   private witnessed: string[] = [];
 
@@ -89,24 +87,11 @@ export class NetworkSwitchPage {
   async freezeFixedMarketClock() {
     const targetMs = (PT_SUSDS_EXPIRY_SEC - 30 * 86_400) * 1000;
     const offset = targetMs - Date.now();
-    this.clockScriptId = await shiftPageClock(offset);
+    await shiftPageClock(offset);
   }
 
   async clearFixedMarketClock() {
-    const scriptId = this.clockScriptId;
-    this.clockScriptId = undefined;
-    if (scriptId) {
-      try {
-        await removeInitScript(scriptId);
-      } catch {
-        // The session that installed it is already gone.
-      }
-    }
-    try {
-      await browser.execute((key: string) => sessionStorage.removeItem(key), PAGE_CLOCK_OFFSET_KEY);
-    } catch {
-      // The page may already be gone.
-    }
+    await clearArmedPageClock();
   }
 
   async clickNav(destination: 'stake' | 'earn' | 'portfolio') {
