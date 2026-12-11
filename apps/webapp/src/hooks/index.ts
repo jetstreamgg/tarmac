@@ -88,6 +88,13 @@ export {
 export { usePendleMarketsApiData } from './pendle/usePendleMarketsApiData';
 export { usePendleMarketChartData } from './pendle/usePendleMarketChartData';
 export { usePendleUserPtBalances } from './pendle/usePendleUserPtBalances';
+export { usePendleSyLimits } from './pendle/usePendleSyLimits';
+export {
+  maxPendleSupplyInput,
+  maxPendleSupplyPt,
+  pendlePtPrice,
+  type PendleSyLimits
+} from './pendle/computePendleSyLimits';
 export { usePendleClaimableRewards } from './pendle/usePendleClaimableRewards';
 export { usePendleMarketHistory } from './pendle/usePendleMarketHistory';
 export { useAllPendleMarketsHistory } from './pendle/useAllPendleMarketsHistory';
