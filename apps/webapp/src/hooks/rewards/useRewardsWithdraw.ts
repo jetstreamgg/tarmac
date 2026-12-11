@@ -1,8 +1,9 @@
 import { usdsSkyRewardAbi } from '../generated';
 import { useConnection, useChainId } from 'wagmi';
-import { WriteHook, WriteHookParams } from '../hooks';
+import { BatchWriteHook, BatchWriteHookParams } from '../hooks';
 import { ZERO_ADDRESS } from '../constants';
-import { useWriteContractFlow } from '../shared/useWriteContractFlow';
+import { getWriteContractCall, withGas } from '../shared/getWriteContractCall';
+import { useTransactionFlow } from '../shared/useTransactionFlow';
 
 export function useRewardsWithdraw({
   contractAddress,
@@ -13,23 +14,28 @@ export function useRewardsWithdraw({
   onStart = () => null,
   amount,
   enabled: paramEnabled
-}: WriteHookParams & {
+}: Omit<BatchWriteHookParams, 'shouldUseBatch'> & {
   contractAddress: `0x${string}`;
   amount: bigint;
-}): WriteHook {
+}): BatchWriteHook {
   const chainId = useChainId();
   const { address } = useConnection();
 
   const enabled = !!paramEnabled && !!address && address !== ZERO_ADDRESS && amount !== 0n;
 
-  return useWriteContractFlow({
-    address: contractAddress,
+  const withdrawCall = getWriteContractCall({
+    to: contractAddress,
     abi: usdsSkyRewardAbi, // we should be able to use any rewards contract abi here
     functionName: 'withdraw',
-    args: [amount],
+    args: [amount]
+  });
+
+  // A single call: it always goes out as one sequential transaction.
+  return useTransactionFlow({
+    calls: contractAddress ? [withGas(withdrawCall, gas)] : [],
     chainId,
     enabled,
-    gas,
+    shouldUseBatch: false,
     onMutate,
     onSuccess,
     onError,

@@ -14,13 +14,13 @@ vi.mock('./useStUsdsData', () => ({
   useStUsdsData: vi.fn()
 }));
 
-vi.mock('../shared/useWriteContractFlow', () => ({
-  useWriteContractFlow: vi.fn()
+vi.mock('../shared/useTransactionFlow', () => ({
+  useTransactionFlow: vi.fn()
 }));
 
 import { useConnection, useChainId } from 'wagmi';
 import { useStUsdsData } from './useStUsdsData';
-import { useWriteContractFlow } from '../shared/useWriteContractFlow';
+import { useTransactionFlow } from '../shared/useTransactionFlow';
 
 describe('useStUsdsWithdraw', () => {
   beforeEach(() => {
@@ -33,14 +33,13 @@ describe('useStUsdsWithdraw', () => {
 
     (useChainId as ReturnType<typeof vi.fn>).mockReturnValue(1);
 
-    (useWriteContractFlow as ReturnType<typeof vi.fn>).mockReturnValue({
-      data: undefined,
+    (useTransactionFlow as ReturnType<typeof vi.fn>).mockReturnValue({
       error: null,
       isLoading: false,
       execute: vi.fn(),
-      retryPrepare: vi.fn(),
-      prepareError: null,
-      prepared: false
+      prepared: false,
+      currentCallIndex: 0,
+      reset: vi.fn()
     });
   });
 
@@ -61,7 +60,7 @@ describe('useStUsdsWithdraw', () => {
       })
     );
 
-    const calls = (useWriteContractFlow as ReturnType<typeof vi.fn>).mock.calls;
+    const calls = (useTransactionFlow as ReturnType<typeof vi.fn>).mock.calls;
     const lastCall = calls[calls.length - 1]?.[0];
     expect(lastCall?.enabled).toBe(false);
   });
@@ -83,8 +82,30 @@ describe('useStUsdsWithdraw', () => {
       })
     );
 
-    const calls = (useWriteContractFlow as ReturnType<typeof vi.fn>).mock.calls;
+    const calls = (useTransactionFlow as ReturnType<typeof vi.fn>).mock.calls;
     const lastCall = calls[calls.length - 1]?.[0];
     expect(lastCall?.enabled).toBe(true);
+  });
+
+  it('sends one call, carrying a gas limit only when one is given', () => {
+    (useStUsdsData as ReturnType<typeof vi.fn>).mockReturnValue({
+      data: {
+        userStUsdsBalance: 10n,
+        userSuppliedUsds: 100n,
+        userMaxWithdrawBuffered: 150n
+      }
+    });
+    const lastCalls = () => {
+      const calls = (useTransactionFlow as ReturnType<typeof vi.fn>).mock.calls;
+      return calls[calls.length - 1]?.[0].calls;
+    };
+
+    renderHook(() => useStUsdsWithdraw({ amount: 100n, enabled: true }));
+    expect(lastCalls()).toHaveLength(1);
+    expect(lastCalls()[0].functionName).toBe('withdraw');
+    expect(lastCalls()[0]).not.toHaveProperty('gas');
+
+    renderHook(() => useStUsdsWithdraw({ amount: 100n, enabled: true, gas: 500_000n }));
+    expect(lastCalls()[0].gas).toBe(500_000n);
   });
 });
