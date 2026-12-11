@@ -80,7 +80,7 @@ type DeriveInput = {
    * the user something happened on-chain that never did.
    */
   userRejected?: boolean;
-  /** The failure is a send refused before the wallet saw it: see `SendRefusal`. */
+  /** The failure is a send that never went out: see `SendRefusal`. */
   refusal?: SendRefusal | null;
   /** The failure is a send that went out with an outcome the app can't read: see `SendUnconfirmed`. */
   unconfirmed?: SendUnconfirmed | null;
@@ -105,8 +105,21 @@ type DeriveInput = {
  * out): nothing of the attempt went out, so the failed row tells why instead
  * of claiming a rollback. `reason` is user copy, when the refusal has some;
  * `final` when sending again can't succeed, so no retry is offered.
+ * `mayHaveSent` marks a write the wallet never reported sending (its prompt
+ * expired or was closed, its gas estimate failed — APP-722): most likely
+ * nothing went out, but a lost response can hide a send, so the row, chip and
+ * title say "not confirmed" (the wallet's answer is what's missing) and ask
+ * the user to check their wallet instead of saying nothing was sent. Unlike
+ * `SendUnconfirmed`, which follows a send the app saw go out, it keeps Retry.
+ * `insufficientFunds` marks a send the node refused because the wallet can't
+ * pay its network fee: certainly not sent, with its own copy.
  */
-export type SendRefusal = { reason?: string; final: boolean };
+export type SendRefusal = {
+  reason?: string;
+  final: boolean;
+  mayHaveSent?: boolean;
+  insufficientFunds?: boolean;
+};
 
 /**
  * A send that went out but whose outcome can't be read (`markUnconfirmed`): it
@@ -207,11 +220,15 @@ export function deriveTransactionStepItems({
   // An on-chain step of this run already went through; a signed terms row is off-chain.
   const sentEarlier =
     !bundled && normalized.some((step, i) => step.kind !== 'signature' && writes[i] < currentStep);
-  const refusalCopy = refusal
-    ? [refusal.reason ?? t`The transaction could not be sent.`, sentEarlier ? '' : t`Nothing was sent.`]
-        .filter(Boolean)
-        .join(' ')
-    : undefined;
+  const refusalCopy = refusal?.mayHaveSent
+    ? t`Your wallet didn't confirm the transaction was sent. Check your wallet's activity before trying again.`
+    : refusal?.insufficientFunds
+      ? t`Your wallet doesn't have enough ETH to pay the network fee. Add ETH and try again.`
+      : refusal
+        ? [refusal.reason ?? t`The transaction could not be sent.`, sentEarlier ? '' : t`Nothing was sent.`]
+            .filter(Boolean)
+            .join(' ')
+        : undefined;
 
   // Bundled failure (Figma 1030:139111): the bundle fails as one unit, so the
   // list collapses to a failed summary slot plus a slot holding the retry pill —
@@ -256,7 +273,7 @@ export function deriveTransactionStepItems({
       : refusal
         ? {
             stepNumber: prelude.length + 1,
-            label: t`Transaction not sent`,
+            label: refusal.mayHaveSent ? t`Transaction not confirmed` : t`Transaction not sent`,
             tokenSymbol: undefined,
             state: 'failed',
             description: refusalCopy
@@ -312,7 +329,7 @@ export function deriveTransactionStepItems({
       if (refusal && !isSignature) {
         return {
           stepNumber: i + 1,
-          label: t`${label} not sent`,
+          label: refusal.mayHaveSent ? t`${label} not confirmed` : t`${label} not sent`,
           tokenSymbol: undefined,
           targetTokenSymbol: undefined,
           state: 'failed' as const,
@@ -382,7 +399,7 @@ export function deriveTransactionStepItems({
   if (failed && refusal && lastRowOfCurrentWrite === -1) {
     items.push({
       stepNumber: normalized.length + 1,
-      label: t`Transaction not sent`,
+      label: refusal.mayHaveSent ? t`Transaction not confirmed` : t`Transaction not sent`,
       tokenSymbol: undefined,
       state: 'failed',
       description: refusalCopy,

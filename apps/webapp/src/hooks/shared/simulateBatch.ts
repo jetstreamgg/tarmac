@@ -2,7 +2,6 @@ import {
   BaseError,
   decodeFunctionResult,
   getAbiItem,
-  InsufficientFundsError,
   type Address,
   type Call,
   type Hex,
@@ -12,6 +11,7 @@ import { decodeRevertData, type DecodedRevert } from '@/lib/revertMessages/decod
 import { extractErrorCode } from '../helpers';
 import { encodeBatchExecutorData, getCallData, multicall3Abi, totalCallValue } from './networkFee';
 import { getBatchExecutorCode } from './batchExecutorCode';
+import { isInsufficientFunds } from './isInsufficientFunds';
 
 /**
  * Why a batch simulation failed.
@@ -205,8 +205,9 @@ export async function simulateBatch({
       stateOverride: [{ address: account, code: executorCode }]
     }));
   } catch (error) {
-    // A node that checks the sender's balance is answering about the inputs. An outer
-    // revert is classified by classifyBundleRevert.
+    // A node that checks the sender's balance for the call's value (most don't on
+    // `eth_call`) is answering about the inputs. An outer revert is classified by
+    // classifyBundleRevert.
     const kind = isInsufficientFunds(error)
       ? 'reverted'
       : isExecutionRevert(error)
@@ -272,15 +273,6 @@ export async function simulateBatch({
   });
 
   return results;
-}
-
-/**
- * A node that checks the sender's balance for the call's value (most don't on `eth_call`).
- * viem recognises the node's wording and rewrites it into its own `InsufficientFundsError`,
- * whose message no longer says "insufficient funds" — so match the type, not the text.
- */
-function isInsufficientFunds(error: unknown): boolean {
-  return error instanceof BaseError && error.walk(e => e instanceof InsufficientFundsError) !== null;
 }
 
 /**

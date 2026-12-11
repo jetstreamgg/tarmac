@@ -367,7 +367,9 @@ describe('TransactionProvider pre-transaction gate', () => {
     act(() => cb.onMutate());
     act(() => cb.onStart('0xapprove'));
     act(() => cb.onError(markStalledStep(new Error('simulation reverted')), ''));
-    expect(screen.queryByText('Supply failed')).not.toBeNull();
+    // The stalled call never reached the wallet: not sent, not rolled back (APP-722).
+    expect(screen.queryByText('Supply not sent')).not.toBeNull();
+    expect(screen.queryByText(/rolled back/)).toBeNull();
     expect(screen.queryByText('Approve failed')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
