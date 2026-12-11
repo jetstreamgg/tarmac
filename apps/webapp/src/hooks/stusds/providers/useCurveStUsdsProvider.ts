@@ -148,14 +148,10 @@ export function useCurveStUsdsProvider(
       }
     }
 
-    // Check for excessive price impact
-    // Note: Price impact threshold is separate from slippage tolerance.
-    // Price impact measures how the trade affects pool price (size-dependent),
-    // while slippage is the acceptable deviation during execution (time-dependent).
-    if (quoteData.priceImpactBps > STUSDS_PROVIDER_CONFIG.maxPriceImpactBps) {
-      isValid = false;
-      invalidReason = 'Price impact too high';
-    }
+    // A high price impact does not invalidate the quote: the routes are compared on
+    // the rate they give, and a Curve swap with a large impact can still beat native
+    // (the pool trading well below the protocol price). The modal asks the user to
+    // accept the price instead.
 
     // Determine input/output amounts based on direction
     // For deposits: input = USDS, output = stUSDS
@@ -168,7 +164,7 @@ export function useCurveStUsdsProvider(
       outputAmount,
       effectiveRate: quoteData.effectiveRate,
       feeAmount: 0n, // Fees included in quote
-      estimatedSlippageBps: STUSDS_PROVIDER_CONFIG.maxSlippageBps,
+      estimatedSlippageBps: STUSDS_PROVIDER_CONFIG.defaultSlippageBps,
       priceImpactBps: quoteData.priceImpactBps
     };
 

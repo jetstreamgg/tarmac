@@ -29,7 +29,9 @@ export {
   StUsdsProviderType,
   StUsdsSelectionReason,
   StUsdsBlockedReason,
-  StUsdsDirection
+  StUsdsDirection,
+  STUSDS_PROVIDER_CONFIG,
+  calculateMinOutputWithSlippage
 } from './stusds';
 
 export type {

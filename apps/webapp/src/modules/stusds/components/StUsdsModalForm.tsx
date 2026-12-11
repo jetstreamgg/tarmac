@@ -4,7 +4,7 @@ import { formatUnits } from 'viem';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { StUsdsProviderType, TOKENS, stUsdsAddress } from '@/hooks';
+import { StUsdsProviderType, TOKENS, calculateMinOutputWithSlippage, stUsdsAddress } from '@/hooks';
 import { withdrawalWording } from '@/components/product/withdrawalAvailability';
 import {
   WITHDRAWALS_UNAVAILABLE_WORDING,
@@ -25,7 +25,7 @@ import { signedAmount } from '@/modules/analytics/constants';
 import { useStUsdsLaunch, type StUsdsLaunchFlow } from '../hooks/useStUsdsLaunch';
 import { useStUsdsTransactionForm, type StUsdsModalPreset } from '../hooks/useStUsdsTransactionForm';
 import { stUsdsPrepareErrorMessage } from '../lib/prepareErrorMessage';
-import { PRICE_IMPACT_HIGH_THRESHOLD_BPS, PRICE_IMPACT_WARNING_THRESHOLD_BPS } from '../lib/providerNotice';
+import { premiumToneClass } from '../lib/providerNotice';
 import { StUsdsProviderNotice } from './StUsdsProviderNotice';
 import { buildStUsdsEntryRows, buildStUsdsReviewRows } from './stUsdsModalRows';
 import { NO_VALUE, USER_RISKS_STUSDS_URL } from '@/lib/constants';
@@ -61,10 +61,11 @@ const formatUsds = (units: bigint) =>
  * field (label + 24px icon + Heading-3 input, balance + 25/50/100% chips +
  * static USDS chip), the two-column entry grid, and a review stage whose
  * breakdown pairs the from→to hero with the review grid. The provider-routing
- * surfaces stay: the route notice (reason/warning states), the ≥2%
- * price-impact acknowledgement, and the one-time expert-risk acknowledgement
- * on supply — both acknowledgements live on the entry below the grid and gate
- * the Review CTA, logic and copy untouched (restyle only).
+ * surfaces stay: the route notice (reason/warning states), the price
+ * acknowledgement (a Curve route 0.5% or more off the protocol price), the
+ * Curve route's slippage setting, and the expert-risk acknowledgement every
+ * supply asks for — both acknowledgements live on the entry below the grid and
+ * gate the Review CTA.
  *
  * Amounts are USDS-denominated in both flows (the withdraw input is the USDS
  * you want back; the Curve quote derives the stUSDS input). Analytics-free by
@@ -101,13 +102,15 @@ export function StUsdsModalForm({
     withdrawalsUnavailable,
     engineParams,
     providerSelection,
-    priceImpactBps,
-    needsImpactAcknowledgement,
-    impactAccepted,
-    setImpactAccepted,
-    needsRiskAcknowledgement,
+    premiumToAcceptBps,
+    protocolPriceUnknown,
+    curveQuoteFailed,
+    priceAccepted,
+    setPriceAccepted,
     riskAccepted,
-    acceptRisk,
+    setRiskAccepted,
+    slippageCell,
+    slippageBps,
     toast,
     transactionScreenContent,
     onInput,
@@ -132,10 +135,12 @@ export function StUsdsModalForm({
     !amountReady ||
     !prepared ||
     providerSelection.isLoading ||
-    (needsImpactAcknowledgement && !impactAccepted) ||
-    (needsRiskAcknowledgement && !riskAccepted);
+    protocolPriceUnknown ||
+    curveQuoteFailed ||
+    (premiumToAcceptBps !== undefined && !priceAccepted) ||
+    (isSupply && !riskAccepted);
 
-  const impactCheckboxId = useId();
+  const priceCheckboxId = useId();
   const riskCheckboxId = useId();
 
   const networkName = useNetworkName(chainId);
@@ -160,7 +165,8 @@ export function StUsdsModalForm({
     earningsBefore: projectEarnings(position),
     earningsAfter: projectEarnings(positionAfter),
     hasAmount: !isZero,
-    networkFee: feeCell.fee?.formatted ?? NO_VALUE
+    networkFee: feeCell.fee?.formatted ?? NO_VALUE,
+    slippage: slippageCell
   });
 
   // Review breakdown: the from→to hero the wallet screen also draws, over the
@@ -175,11 +181,36 @@ export function StUsdsModalForm({
     : amountDisplay;
   const earningsAfterDisplay = projectEarnings(positionAfter);
   const isCurveRoute = providerSelection.selectedProvider === StUsdsProviderType.CURVE;
-  const impactPercent = priceImpactBps !== undefined ? Math.floor(priceImpactBps / 100) : 0;
-  // A checked acknowledgement lapses if the impact floors above the accepted
-  // percent while the user sits on review (the checkbox lives on the entry
-  // screen) — this line explains the disabled confirm in place.
-  const impactLapsed = needsImpactAcknowledgement && !impactAccepted;
+  // The figure the acknowledgement checkbox names: how far the route is from the protocol price.
+  const premiumPercent = (premiumToAcceptBps ?? 0) / 100;
+  const premiumDisplay = formatNumber(premiumPercent, { maxDecimals: 2 });
+  // The Curve route can't go ahead: the pool couldn't quote the amount, or there is
+  // no protocol price to measure it against.
+  const routeHeldCopy = curveQuoteFailed
+    ? t`The Curve pool couldn't quote this amount. It may be more than the pool holds, so try a smaller amount.`
+    : protocolPriceUnknown
+      ? t`An error occurred while preparing the transaction`
+      : undefined;
+  // The confirm can become held while the user sits on review: the route stops
+  // quoting, or the price moves past what was accepted (the checkbox lives on the
+  // entry screen). This line explains the disabled confirm in place.
+  const reviewBlocker =
+    routeHeldCopy ??
+    (premiumToAcceptBps !== undefined && !priceAccepted
+      ? t`The price has moved since you accepted it. Go back to accept the new price before confirming.`
+      : undefined);
+  // Curve route: the floor the tolerance set on the entry puts under the swap
+  // (stUSDS on a supply, USDS on a withdraw) — the same figure the engine sends
+  // as the exchange's min-output.
+  const minReceivedDisplay = quote
+    ? formatBigInt(calculateMinOutputWithSlippage(quote.outputAmount, slippageBps), {
+        unit: DECIMALS,
+        minDecimals: 2,
+        maxDecimals: 2,
+        // A floor: never show more than the swap guarantees.
+        roundingMode: 'floor'
+      })
+    : NO_VALUE;
   // Resolved outside the memo so it keys on the string, not the i18n object.
   const withdrawalLabel = i18n._(
     withdrawalsUnavailable ? WITHDRAWALS_UNAVAILABLE_WORDING : withdrawalWording('stusds', flow)
@@ -206,22 +237,20 @@ export function StUsdsModalForm({
                 routeDetail: isCurveRoute ? t`Curve pool` : t`stUSDS module`,
                 withdrawal: withdrawalLabel,
                 network: networkName,
-                networkFee: feeCell.fee?.formatted ?? NO_VALUE
+                networkFee: feeCell.fee?.formatted ?? NO_VALUE,
+                slippage: slippageCell && { ...slippageCell, minReceived: minReceivedDisplay }
               }),
               'stusds-modal-row',
               feeCell
             )}
             dividerClassName="h-6"
           />
-          {impactLapsed && (
+          {reviewBlocker && (
             <Text
-              className="text-fgSecondary text-xs leading-[18px]"
-              data-testid="stusds-modal-review-impact-lapsed"
+              className={`text-xs leading-[18px] ${routeHeldCopy ? 'text-error' : 'text-fgSecondary'}`}
+              data-testid="stusds-modal-review-blocker"
             >
-              <Trans>
-                The price impact has risen and now exceeds {impactPercent}%. Go back to accept the new price
-                impact before confirming.
-              </Trans>
+              {reviewBlocker}
             </Text>
           )}
         </div>
@@ -237,8 +266,10 @@ export function StUsdsModalForm({
       isCurveRoute,
       networkName,
       feeCell,
-      impactLapsed,
-      impactPercent,
+      reviewBlocker,
+      routeHeldCopy,
+      slippageCell,
+      minReceivedDisplay,
       withdrawalLabel,
       showDepositWarning
     ]
@@ -284,13 +315,11 @@ export function StUsdsModalForm({
   });
 
   const prepareErrorMessage = useMemo(() => stUsdsPrepareErrorMessage(error), [error]);
+  // One error line under the entry grid: why the Curve route is held, else a prepare error.
+  const entryError = routeHeldCopy ?? (amountReady ? prepareErrorMessage : undefined);
 
-  const impactColor =
-    priceImpactBps !== undefined && priceImpactBps > PRICE_IMPACT_HIGH_THRESHOLD_BPS
-      ? 'text-error'
-      : priceImpactBps !== undefined && priceImpactBps > PRICE_IMPACT_WARNING_THRESHOLD_BPS
-        ? 'text-statusWarning'
-        : 'text-fgSecondary';
+  // Same scale as the route notice colours the premium on.
+  const priceColor = premiumToneClass(premiumPercent) ?? 'text-fgSecondary';
 
   const amountError = insufficient ? (
     <Text className="text-statusError text-sm" data-testid="stusds-modal-amount-error">
@@ -339,30 +368,38 @@ export function StUsdsModalForm({
 
         <ModalSummaryGrid rows={toGridCells(rows, 'stusds-modal-row', feeCell)} dividerClassName="h-8" />
 
-        {needsImpactAcknowledgement && (
-          <div className="flex items-start gap-2 pt-1" data-testid="stusds-modal-impact-acknowledgement">
+        {premiumToAcceptBps !== undefined && (
+          <div className="flex items-start gap-2 pt-1" data-testid="stusds-modal-price-acknowledgement">
             <Checkbox
-              id={impactCheckboxId}
-              checked={impactAccepted}
-              onCheckedChange={checked => setImpactAccepted(checked === true)}
+              id={priceCheckboxId}
+              checked={priceAccepted}
+              onCheckedChange={checked => setPriceAccepted(checked === true)}
               className="mt-0.5"
             />
-            <label htmlFor={impactCheckboxId} className="cursor-pointer">
-              <Text className={`font-graphik text-xs leading-[18px] ${impactColor}`}>
-                <Trans>
-                  I understand the price impact exceeds {impactPercent}% and choose to proceed anyway
-                </Trans>
+            <label htmlFor={priceCheckboxId} className="cursor-pointer">
+              <Text className={`font-graphik text-xs leading-[18px] ${priceColor}`}>
+                {isSupply ? (
+                  <Trans>
+                    I understand that I’m buying stUSDS on the market {premiumDisplay}% above the protocol
+                    price and choose to proceed anyway.
+                  </Trans>
+                ) : (
+                  <Trans>
+                    I understand that I’m selling stUSDS on the market {premiumDisplay}% below the protocol
+                    price and choose to proceed anyway.
+                  </Trans>
+                )}
               </Text>
             </label>
           </div>
         )}
 
-        {needsRiskAcknowledgement && (
+        {isSupply && (
           <div className="flex items-start gap-2 pt-1" data-testid="stusds-modal-risk-acknowledgement">
             <Checkbox
               id={riskCheckboxId}
               checked={riskAccepted}
-              onCheckedChange={checked => acceptRisk(checked === true)}
+              onCheckedChange={checked => setRiskAccepted(checked === true)}
               className="mt-0.5"
             />
             <label htmlFor={riskCheckboxId} className="cursor-pointer">
@@ -380,9 +417,9 @@ export function StUsdsModalForm({
           </div>
         )}
 
-        {prepareErrorMessage && amountReady && (
+        {entryError && (
           <Text className="text-error text-sm" data-testid="stusds-modal-error">
-            {prepareErrorMessage}
+            {entryError}
           </Text>
         )}
       </div>

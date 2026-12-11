@@ -16,6 +16,9 @@ const h = vi.hoisted(() => ({
   withdrawBalances: undefined as Record<string, unknown> | undefined,
   selectedProvider: 'native',
   selectionQuote: undefined as Record<string, unknown> | undefined,
+  // Curve against native, in percent: negative = Curve is worse (a premium).
+  rateDifferencePercent: 0,
+  nativeRate: 10n ** 18n,
   // When set, useDebounce returns this instead of the live value — simulates
   // the settle window after an amount change.
   debounceLagged: undefined as bigint | undefined
@@ -44,10 +47,10 @@ vi.mock('@/hooks', async importOriginal => {
       selectedProvider: h.selectedProvider,
       selectionReason: 'native_default',
       selectedQuote: h.selectionQuote,
-      nativeProvider: undefined,
-      curveProvider: undefined,
+      nativeProvider: { quote: { rateInfo: { effectiveRate: h.nativeRate } } },
+      curveProvider: { quote: h.selectionQuote },
       allProvidersBlocked: false,
-      rateDifferencePercent: 0,
+      rateDifferencePercent: h.rateDifferencePercent,
       isSelectionLoading: false,
       isLoading: false,
       error: null,
@@ -55,14 +58,6 @@ vi.mock('@/hooks', async importOriginal => {
     })
   };
 });
-
-vi.mock('@/modules/config/hooks/useConfigContext', () => ({
-  useConfigContext: () => ({
-    expertRiskDisclaimerShown: true,
-    userConfig: {},
-    updateUserConfig: vi.fn()
-  })
-}));
 
 import { useStUsdsTransactionForm } from './useStUsdsTransactionForm';
 
@@ -107,6 +102,7 @@ describe('useStUsdsTransactionForm flag-driven max withdraw (APP-507)', () => {
     setState();
     h.selectedProvider = 'native';
     h.selectionQuote = undefined;
+    h.rateDifferencePercent = 0;
     h.debounceLagged = undefined;
   });
   afterEach(() => cleanup());
@@ -222,44 +218,46 @@ describe('useStUsdsTransactionForm flag-driven max withdraw (APP-507)', () => {
     expect(result.current.amountReady).toBe(false);
   });
 
-  it('price-impact acknowledgement holds while the max drifts at stable (or better) impact', () => {
+  it('price acknowledgement holds while the max drifts within the tolerance (or improves)', () => {
     setState({ curveMaxWithdraw: parseUnits('1005', 18), withdrawProvider: 'curve' });
     h.selectedProvider = 'curve';
-    h.selectionQuote = { rateInfo: { priceImpactBps: 350 }, outputAmount: 0n, inputAmount: 0n };
+    h.selectionQuote = { rateInfo: { priceImpactBps: 0 }, outputAmount: 0n, inputAmount: 0n };
+    h.rateDifferencePercent = -3.5;
     const { result, rerender } = renderForm();
 
     act(() => result.current.setMaxAmount());
-    expect(result.current.needsImpactAcknowledgement).toBe(true);
-    act(() => result.current.setImpactAccepted(true));
-    expect(result.current.impactAccepted).toBe(true);
+    expect(result.current.premiumToAcceptBps).toBe(350);
+    act(() => result.current.setPriceAccepted(true));
+    expect(result.current.priceAccepted).toBe(true);
 
-    // Amount drift within the same impact floor — no re-check treadmill.
+    // Amount drift within the tolerance — no re-check treadmill.
     setState({ curveMaxWithdraw: parseUnits('1010', 18), withdrawProvider: 'curve' });
-    h.selectionQuote = { rateInfo: { priceImpactBps: 390 }, outputAmount: 0n, inputAmount: 0n };
+    h.rateDifferencePercent = -3.58;
     rerender();
-    expect(result.current.impactAccepted).toBe(true);
+    expect(result.current.priceAccepted).toBe(true);
 
-    // Improving impact also holds — the user accepted worse.
-    h.selectionQuote = { rateInfo: { priceImpactBps: 250 }, outputAmount: 0n, inputAmount: 0n };
+    // An improving price also holds — the user accepted worse.
+    h.rateDifferencePercent = -2.5;
     rerender();
-    expect(result.current.impactAccepted).toBe(true);
+    expect(result.current.priceAccepted).toBe(true);
   });
 
-  it('price-impact acknowledgement lapses when the impact floors above the acknowledged percent', () => {
+  it('price acknowledgement lapses when the price moves past the tolerance', () => {
     setState({ curveMaxWithdraw: parseUnits('1005', 18), withdrawProvider: 'curve' });
     h.selectedProvider = 'curve';
-    h.selectionQuote = { rateInfo: { priceImpactBps: 350 }, outputAmount: 0n, inputAmount: 0n };
+    h.selectionQuote = { rateInfo: { priceImpactBps: 0 }, outputAmount: 0n, inputAmount: 0n };
+    h.rateDifferencePercent = -3.5;
     const { result, rerender } = renderForm();
 
     act(() => result.current.setMaxAmount());
-    act(() => result.current.setImpactAccepted(true));
-    expect(result.current.impactAccepted).toBe(true);
+    act(() => result.current.setPriceAccepted(true));
+    expect(result.current.priceAccepted).toBe(true);
 
-    // 3.5% → 4.2%: the checkbox would now read "exceeds 4%" — re-gate.
-    h.selectionQuote = { rateInfo: { priceImpactBps: 420 }, outputAmount: 0n, inputAmount: 0n };
+    // 3.5% → 3.7%: past the 0.1% tolerance — re-gate.
+    h.rateDifferencePercent = -3.7;
     rerender();
-    expect(result.current.impactAccepted).toBe(false);
-    expect(result.current.needsImpactAcknowledgement).toBe(true);
+    expect(result.current.priceAccepted).toBe(false);
+    expect(result.current.premiumToAcceptBps).toBeDefined();
   });
 
   describe('a typed amount above the native max', () => {
@@ -335,5 +333,92 @@ describe('useStUsdsTransactionForm flag-driven max withdraw (APP-507)', () => {
     setState({ nativeMax: parseUnits('700', 18) });
     rerender();
     expect(result.current.value).toBe('700');
+  });
+});
+
+describe('useStUsdsTransactionForm Curve route gates (APP-719)', () => {
+  const curveQuote = (priceImpactBps: number) => ({
+    rateInfo: { priceImpactBps },
+    outputAmount: parseUnits('99', 18),
+    inputAmount: parseUnits('100', 18)
+  });
+
+  beforeEach(() => {
+    setState();
+    h.selectedProvider = 'curve';
+    h.selectionQuote = curveQuote(0);
+    h.nativeRate = 10n ** 18n;
+    h.rateDifferencePercent = 0;
+    h.debounceLagged = undefined;
+  });
+  afterEach(() => cleanup());
+
+  it('asks for the price acknowledgement from a 0.5% premium over the protocol price', () => {
+    h.rateDifferencePercent = -0.49;
+    const { result, rerender } = renderForm('supply');
+    act(() => result.current.onInput('100'));
+    expect(result.current.premiumToAcceptBps).toBeUndefined();
+
+    h.rateDifferencePercent = -0.5;
+    rerender();
+    expect(result.current.premiumToAcceptBps).toBe(50);
+  });
+
+  it('asks nothing for price impact alone when Curve is not worse than the protocol price', () => {
+    // Buying below the protocol price, but the trade itself moves the pool 3%.
+    h.rateDifferencePercent = 8;
+    h.selectionQuote = curveQuote(300);
+    const { result } = renderForm('supply');
+    act(() => result.current.onInput('100'));
+    expect(result.current.premiumToAcceptBps).toBeUndefined();
+  });
+
+  it('holds the confirm as unknown when the native quote has no rate, rather than reading a discount', () => {
+    // A failed native preview compares as Curve being 100% better.
+    h.nativeRate = 0n;
+    h.rateDifferencePercent = 100;
+    const { result } = renderForm('supply');
+    act(() => result.current.onInput('100'));
+    expect(result.current.protocolPriceUnknown).toBe(true);
+    expect(result.current.premiumToAcceptBps).toBeUndefined();
+  });
+
+  it('states the supply premium as a price: 20% fewer stUSDS is 25% above the protocol price', () => {
+    h.selectionQuote = curveQuote(0);
+    h.rateDifferencePercent = -20;
+    const supply = renderForm('supply');
+    act(() => supply.result.current.onInput('100'));
+    expect(supply.result.current.premiumToAcceptBps).toBe(2500);
+
+    // On a withdraw the rate is USDS per stUSDS, so the difference is the discount itself.
+    const withdraw = renderForm('withdraw');
+    act(() => withdraw.result.current.onInput('100'));
+    expect(withdraw.result.current.premiumToAcceptBps).toBe(2000);
+  });
+
+  it('shows no price to accept when Curve could not quote the amount', () => {
+    // The failed quote's zero rate compares as 100% worse than the protocol price.
+    h.selectionQuote = { ...curveQuote(0), outputAmount: 0n, isValid: false };
+    h.rateDifferencePercent = -100;
+    const { result } = renderForm('supply');
+    act(() => result.current.onInput('100'));
+    expect(result.current.curveQuoteFailed).toBe(true);
+    expect(result.current.premiumToAcceptBps).toBeUndefined();
+    expect(result.current.protocolPriceUnknown).toBe(false);
+  });
+
+  it('asks nothing on the native route, whatever the rate difference', () => {
+    h.selectedProvider = 'native';
+    h.rateDifferencePercent = -5;
+    const { result } = renderForm('supply');
+    act(() => result.current.onInput('100'));
+    expect(result.current.premiumToAcceptBps).toBeUndefined();
+    expect(result.current.slippageCell).toBeUndefined();
+  });
+
+  it('hands the engine the default slippage and shows it on the Curve route', () => {
+    const { result } = renderForm('supply');
+    expect(result.current.engineParams.slippageBps).toBe(5);
+    expect(result.current.slippageCell).toMatchObject({ value: '0.05%', mode: 'Auto' });
   });
 });

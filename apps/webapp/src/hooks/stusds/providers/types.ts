@@ -202,14 +202,8 @@ export type StUsdsRateComparisonConfig = {
    */
   rateSwitchThresholdBps: number;
   /**
-   * Maximum acceptable slippage for swaps (basis points).
+   * Default slippage tolerance for swaps (basis points).
    * Slippage = deviation from quoted price during execution due to price movement.
    */
-  maxSlippageBps: number;
-  /**
-   * Maximum acceptable price impact for swaps (basis points).
-   * Price impact = how much the trade size affects the pool price.
-   * Typically higher than slippage as larger trades naturally have more impact.
-   */
-  maxPriceImpactBps: number;
+  defaultSlippageBps: number;
 };

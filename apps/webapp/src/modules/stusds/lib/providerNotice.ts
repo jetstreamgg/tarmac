@@ -1,18 +1,56 @@
 import { msg } from '@lingui/core/macro';
 import type { I18n } from '@lingui/core';
-import { StUsdsSelectionReason, StUsdsBlockedReason } from '@/hooks';
+import { StUsdsSelectionReason, StUsdsBlockedReason, type StUsdsProviderSelectionResult } from '@/hooks';
 import { createNumberFormatter, formatBigInt } from '@/utils';
 import type { StUsdsLaunchFlow } from '../hooks/useStUsdsLaunch';
 
 // Premium thresholds for color changes (percent) — carried over from the
-// retired StUSDSWidget so the routing copy behaves identically.
-export const STUSDS_PREMIUM_WARNING_THRESHOLD = 2; // Yellow warning above 2%
-export const STUSDS_PREMIUM_HIGH_THRESHOLD = 10; // Red/high premium above 10%
+// retired StUSDSWidget so the routing copy behaves identically. The price
+// acknowledgement checkbox uses the same scale.
+const STUSDS_PREMIUM_WARNING_THRESHOLD = 2; // Yellow warning above 2%
+const STUSDS_PREMIUM_HIGH_THRESHOLD = 10; // Red/high premium above 10%
 
-// Price impact thresholds (basis points)
-export const MAX_PRICE_IMPACT_BPS_WITHOUT_WARNING = 200; // 2% - requires user confirmation
-export const PRICE_IMPACT_WARNING_THRESHOLD_BPS = 500; // 5% - amber warning color
-export const PRICE_IMPACT_HIGH_THRESHOLD_BPS = 3000; // 30% - red error color
+/** Text colour for a premium over the protocol price (percent); undefined below the warning threshold. */
+export const premiumToneClass = (premiumPercent: number): string | undefined =>
+  premiumPercent > STUSDS_PREMIUM_HIGH_THRESHOLD
+    ? 'text-statusError'
+    : premiumPercent > STUSDS_PREMIUM_WARNING_THRESHOLD
+      ? 'text-statusWarning'
+      : undefined;
+
+// Premium thresholds (basis points)
+// A Curve route this much (or more) worse than the protocol price needs the
+// user's explicit acceptance (APP-719: down from 2%).
+export const MAX_PREMIUM_BPS_WITHOUT_ACKNOWLEDGEMENT = 50; // 0.5%
+// How far the price may drift past what the user accepted before they are asked again.
+export const PRICE_ACKNOWLEDGEMENT_TOLERANCE_BPS = 10; // 0.1%
+
+/**
+ * Whether the native quote carries a rate to measure a Curve route against.
+ * Without one (the preview read failed) the rate difference is meaningless:
+ * it reads as Curve being far better, whatever the pool price is.
+ */
+export const hasProtocolPrice = (providerSelection: StUsdsProviderSelectionResult): boolean =>
+  (providerSelection.nativeProvider?.quote?.rateInfo.effectiveRate ?? 0n) > 0n;
+
+/**
+ * How far the Curve price is from the protocol price, in percent; negative when
+ * Curve is worse. `rateDifferencePercent` compares what the user receives, which on
+ * a withdraw (USDS per stUSDS) is the price difference itself. On a supply it is
+ * stUSDS per USDS, so 20% fewer stUSDS means each one costs 1 / 0.8 - 1 = 25% more.
+ */
+export const priceDifferencePercent = (rateDifferencePercent: number, flow: StUsdsLaunchFlow): number =>
+  flow === 'supply' && rateDifferencePercent < 0 && rateDifferencePercent > -100
+    ? (rateDifferencePercent * 100) / (100 + rateDifferencePercent)
+    : rateDifferencePercent;
+
+/**
+ * Whether Curve could not quote the amount (typically more than the pool holds).
+ * Its failed quote is a zero-rate placeholder, which would otherwise read as a
+ * route 100% off the protocol price.
+ */
+export const curveQuoteFailed = (providerSelection: StUsdsProviderSelectionResult): boolean =>
+  providerSelection.curveProvider?.quote?.isValid === false;
 
 /**
  * The user-facing explanation of why a transaction is routed through Curve (or
@@ -48,7 +86,7 @@ export function getProviderMessage(
         case StUsdsBlockedReason.SUPPLY_CAPACITY_REACHED: {
           if (rateDifferencePercent < 0) {
             return i18n._(
-              msg`Routing through Curve with a ${rateText}% premium, as the supply capacity is reached`
+              msg`Protocol supply capacity is reached. Showing supply via Curve pool, which is currently ${rateText}% above the protocol price.`
             );
           } else if (rateDifferencePercent > 0) {
             return `${i18n._(msg`Routing through Curve for a better rate`)} (+${rateText}%)`;
@@ -68,12 +106,12 @@ export function getProviderMessage(
           }
           if (nativeMaxAmount === undefined) {
             return i18n._(
-              msg`Routing through Curve with a ${rateText}% premium, as the supply capacity is reached`
+              msg`Protocol supply capacity is reached. Showing supply via Curve pool, which is currently ${rateText}% above the protocol price.`
             );
           }
           const maxAmountText = formatBigInt(nativeMaxAmount, { compact: true });
           return i18n._(
-            msg`Routing through Curve with a ${rateText}% premium. Avoid the premium by supplying ${maxAmountText} USDS (the remaining native capacity) or less.`
+            msg`Showing supply via Curve pool, which is currently ${rateText}% above the protocol price. Avoid this by supplying ${maxAmountText} USDS (the remaining native capacity) or less.`
           );
         }
 
@@ -81,7 +119,7 @@ export function getProviderMessage(
         case StUsdsBlockedReason.LIQUIDITY_EXHAUSTED: {
           if (rateDifferencePercent < 0) {
             return i18n._(
-              msg`Routing through Curve with a ${rateText}% premium, as the liquidity is exhausted`
+              msg`Protocol liquidity is exhausted. Showing withdrawal via Curve pool, which is currently ${rateText}% below the protocol price.`
             );
           } else if (rateDifferencePercent > 0) {
             return `${i18n._(msg`Routing through Curve for a better rate`)} (+${rateText}%)`;
@@ -101,12 +139,12 @@ export function getProviderMessage(
           }
           if (nativeMaxAmount === undefined) {
             return i18n._(
-              msg`Routing through Curve with a ${rateText}% premium, as the liquidity is exhausted`
+              msg`Protocol liquidity is exhausted. Showing withdrawal via Curve pool, which is currently ${rateText}% below the protocol price.`
             );
           }
           const maxAmountText = formatBigInt(nativeMaxAmount, { compact: true });
           return i18n._(
-            msg`Routing through Curve with a ${rateText}% premium. Avoid the premium by withdrawing ${maxAmountText} USDS (the available native liquidity) or less.`
+            msg`Showing withdrawal via Curve pool, which is currently ${rateText}% below the protocol price. Avoid this by withdrawing ${maxAmountText} USDS (the available native liquidity) or less.`
           );
         }
 

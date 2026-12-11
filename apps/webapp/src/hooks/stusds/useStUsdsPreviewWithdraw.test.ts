@@ -53,4 +53,28 @@ describe('useStUsdsPreviewWithdraw', () => {
       })
     );
   });
+
+  it('scales the placeholder to the new amount, so the protocol price does not jump', () => {
+    const read = (data: bigint, isPlaceholderData: boolean) => ({
+      data,
+      isPlaceholderData,
+      isLoading: false,
+      error: null,
+      refetch: vi.fn()
+    });
+    mockRead.mockReturnValue(read(parseUnits('950', 18), false));
+    const { result, rerender } = renderHook(({ assets }) => useStUsdsPreviewWithdraw(assets), {
+      initialProps: { assets: parseUnits('1000', 18) }
+    });
+    expect(result.current.data).toBe(parseUnits('950', 18));
+
+    // New amount, read still pending: react-query hands back the previous shares.
+    mockRead.mockReturnValue(read(parseUnits('950', 18), true));
+    rerender({ assets: parseUnits('100', 18) });
+    expect(result.current.data).toBe(parseUnits('95', 18));
+
+    mockRead.mockReturnValue(read(parseUnits('95.1', 18), false));
+    rerender({ assets: parseUnits('100', 18) });
+    expect(result.current.data).toBe(parseUnits('95.1', 18));
+  });
 });

@@ -13,10 +13,17 @@ import {
 } from '@/hooks';
 import { calculateApyFromStr, formatNumber } from '@/utils';
 import { parseAmountInput } from '@/lib/amountInput';
-import { useConfigContext } from '@/modules/config/hooks/useConfigContext';
 import { useAmountToast, type AmountToastTitles } from '@/modules/ui/hooks/useAmountForm';
 import { useSettledAmount } from '@/modules/ui/hooks/useSettledAmount';
-import { MAX_PRICE_IMPACT_BPS_WITHOUT_WARNING } from '../lib/providerNotice';
+import {
+  curveQuoteFailed as isCurveQuoteFailed,
+  priceDifferencePercent,
+  MAX_PREMIUM_BPS_WITHOUT_ACKNOWLEDGEMENT,
+  PRICE_ACKNOWLEDGEMENT_TOLERANCE_BPS,
+  hasProtocolPrice
+} from '../lib/providerNotice';
+import { useStUsdsSlippage } from './useStUsdsSlippage';
+import type { StUsdsSlippageInput } from '../components/stUsdsModalRows';
 import { StUsdsAmountSummary } from '../components/StUsdsAmountSummary';
 import type { StUsdsEngineParams, StUsdsLaunchFlow } from './useStUsdsLaunch';
 import { useTransactionRunActive } from '@/modules/ui/hooks/useTransactionRunActive';
@@ -60,16 +67,31 @@ export interface StUsdsTransactionForm {
   withdrawalsUnavailable?: boolean;
   engineParams: StUsdsEngineParams;
   providerSelection: StUsdsProviderSelectionResult;
-  /** Price impact of the selected Curve quote (bps). */
-  priceImpactBps: number | undefined;
-  /** Curve route with ≥2% price impact — confirm requires the explicit checkbox. */
-  needsImpactAcknowledgement: boolean;
-  impactAccepted: boolean;
-  setImpactAccepted: (checked: boolean) => void;
-  /** First-time users must acknowledge the expert-module risks before supplying. */
-  needsRiskAcknowledgement: boolean;
+  /**
+   * How far the Curve route is from the protocol price (bps) — above it on a
+   * supply, below it on a withdraw — when it is 0.5% or more, so the confirm
+   * requires the explicit checkbox. Undefined when nothing needs accepting.
+   */
+  premiumToAcceptBps: number | undefined;
+  /**
+   * Curve route with no protocol price to measure it against (the native quote
+   * failed): the premium is unknown, so the confirm is held until it loads.
+   */
+  protocolPriceUnknown: boolean;
+  /**
+   * Curve is the only route but could not quote this amount (typically more than
+   * the pool holds). There is no price to show or accept, and nothing to send.
+   */
+  curveQuoteFailed: boolean;
+  priceAccepted: boolean;
+  setPriceAccepted: (checked: boolean) => void;
+  /** The expert-module risks, acknowledged on every supply whatever the route (APP-719). */
   riskAccepted: boolean;
-  acceptRisk: (checked: boolean) => void;
+  setRiskAccepted: (checked: boolean) => void;
+  /** Slippage tolerance of the Curve route, for the grids; undefined on the native route. */
+  slippageCell: StUsdsSlippageInput | undefined;
+  /** Slippage tolerance in bps behind the Curve swap's min-output. */
+  slippageBps: number;
   toast: StUsdsToastTitles;
   transactionScreenContent: ReactNode;
   onInput: (next: string) => void;
@@ -82,9 +104,8 @@ export interface StUsdsTransactionForm {
  * of `useSavingsTransactionForm`/`useVaultTransactionForm`, carrying the retired
  * widget's provider-aware derivations: the amount/Max state, native-vs-Curve
  * selection on the debounced amount, capacity/liquidity max limits, the
- * price-impact acknowledgement gate, and the one-time expert-risk
- * acknowledgement (persisted via the legacy `expertRiskDisclaimer*` config keys
- * so prior acknowledgments carry over).
+ * price acknowledgement gate, the Curve route's slippage tolerance, and the
+ * expert-risk acknowledgement every supply asks for.
  */
 export function useStUsdsTransactionForm({
   flow,
@@ -178,43 +199,42 @@ export function useStUsdsTransactionForm({
     (providerSelection.allProvidersBlocked ||
       (isSupply && moduleMaxSupplyAmount !== undefined && debouncedAmount > moduleMaxSupplyAmount));
 
-  // Curve price-impact gate (≥2% requires the explicit "proceed anyway" check).
-  // The acknowledgement is keyed to the whole-percent impact the checkbox named
-  // ("exceeds N%"): it holds while the max drifts at stable impact (no re-check
-  // treadmill on the review screen), and lapses only when the current impact
-  // floors above the acknowledged N. Explicit user edits still clear it in the
+  // Curve price gate: a route 0.5% or more worse than the protocol price requires
+  // the explicit "proceed anyway" check. The premium is the selected Curve quote
+  // against the native one, the same figure the route notice shows. The trade's
+  // own price impact on the pool is not gated separately (APP-719).
+  // The acknowledgement is keyed to the price the checkbox named: it holds while
+  // the price stays within a small tolerance of it or improves (no re-check
+  // treadmill as a max withdraw drifts on the review screen), and lapses once
+  // the price has moved past that. Explicit user edits still clear it in the
   // handlers below.
-  const priceImpactBps = providerSelection.selectedQuote?.rateInfo.priceImpactBps;
-  const impactPercentFloor = priceImpactBps !== undefined ? Math.floor(priceImpactBps / 100) : undefined;
-  const [impactAcceptedPercent, setImpactAcceptedPercent] = useState<number | null>(null);
-  const impactAccepted =
-    impactAcceptedPercent !== null &&
-    impactPercentFloor !== undefined &&
-    impactPercentFloor <= impactAcceptedPercent;
-  const setImpactAccepted = (checked: boolean) =>
-    setImpactAcceptedPercent(checked && impactPercentFloor !== undefined ? impactPercentFloor : null);
-  const needsImpactAcknowledgement =
-    isCurveSelected &&
-    priceImpactBps !== undefined &&
-    priceImpactBps >= MAX_PRICE_IMPACT_BPS_WITHOUT_WARNING &&
-    debouncedAmount > 0n;
+  const premiumBps = Math.round(-priceDifferencePercent(providerSelection.rateDifferencePercent, flow) * 100);
+  const curveQuoted =
+    isCurveSelected && providerSelection.selectedQuote !== undefined && debouncedAmount > 0n;
+  const curveQuoteFailed =
+    curveQuoted && !providerSelection.isLoading && isCurveQuoteFailed(providerSelection);
+  const protocolPriceUnknown =
+    curveQuoted && !providerSelection.isLoading && !curveQuoteFailed && !hasProtocolPrice(providerSelection);
+  const premiumToAcceptBps =
+    curveQuoted &&
+    !curveQuoteFailed &&
+    !protocolPriceUnknown &&
+    premiumBps >= MAX_PREMIUM_BPS_WITHOUT_ACKNOWLEDGEMENT
+      ? premiumBps
+      : undefined;
+  const [acceptedPremiumBps, setAcceptedPremiumBps] = useState<number | null>(null);
+  const priceAccepted =
+    acceptedPremiumBps !== null &&
+    premiumToAcceptBps !== undefined &&
+    premiumToAcceptBps <= acceptedPremiumBps + PRICE_ACKNOWLEDGEMENT_TOLERANCE_BPS;
+  const setPriceAccepted = (checked: boolean) =>
+    setAcceptedPremiumBps(checked ? (premiumToAcceptBps ?? null) : null);
 
-  // One-time expert-risk acknowledgement. The need is captured at mount so the
-  // checkbox row doesn't vanish mid-session once the config persists; the
-  // legacy keys are reused so users who dismissed the old banner skip this.
-  const { expertRiskDisclaimerShown, userConfig, updateUserConfig } = useConfigContext();
-  const [needsRiskAcknowledgement] = useState(() => isSupply && !expertRiskDisclaimerShown);
+  const { slippageBps, slippageCell } = useStUsdsSlippage();
+
+  // Expert-risk acknowledgement: every supply asks for it, on either route, each
+  // time the modal opens (APP-719) — nothing is remembered.
   const [riskAccepted, setRiskAccepted] = useState(false);
-  const acceptRisk = (checked: boolean) => {
-    setRiskAccepted(checked);
-    if (checked && !expertRiskDisclaimerShown) {
-      updateUserConfig({
-        ...userConfig,
-        expertRiskDisclaimerShown: true,
-        expertRiskDisclaimerDismissed: true
-      });
-    }
-  };
 
   // Max readiness needs a real max: zero (nothing to withdraw) or a still-loading
   // Curve max quote (whose transient fallback is the smaller native max) hold
@@ -236,15 +256,15 @@ export function useStUsdsTransactionForm({
   const onInput = (next: string) => {
     setMax(false);
     setValue(next);
-    // Any amount change invalidates a previous price-impact acknowledgement
-    // (widget behavior — the impact is amount-specific).
-    setImpactAccepted(false);
+    // Any amount change invalidates a previous price acknowledgement
+    // (widget behavior — the price is amount-specific).
+    setPriceAccepted(false);
   };
   const setMaxAmount = () => {
     setValue(formatUnits(available, DECIMALS));
     // On withdraw, Max redeems the whole share balance; supply just fills the amount.
     setMax(!isSupply);
-    setImpactAccepted(false);
+    setPriceAccepted(false);
   };
   // The 25/50/100% chips — 100% routes through Max so the withdraw keeps the
   // whole-share-balance redemption (no dust) the old Max link wired.
@@ -252,7 +272,7 @@ export function useStUsdsTransactionForm({
     if (pct >= 100) return setMaxAmount();
     setMax(false);
     setValue(formatUnits((available * BigInt(pct)) / 100n, DECIMALS));
-    setImpactAccepted(false);
+    setPriceAccepted(false);
   };
 
   const runActive = useTransactionRunActive();
@@ -263,6 +283,7 @@ export function useStUsdsTransactionForm({
     selectedProvider: providerSelection.selectedProvider,
     expectedOutput: providerSelection.selectedQuote?.outputAmount ?? 0n,
     stUsdsAmount: providerSelection.selectedQuote?.stUsdsAmount,
+    slippageBps,
     // Held on through a run the amount check no longer passes (see useTransactionRunActive).
     enabled: amountReady || runActive
   };
@@ -305,13 +326,15 @@ export function useStUsdsTransactionForm({
     ),
     engineParams,
     providerSelection,
-    priceImpactBps,
-    needsImpactAcknowledgement,
-    impactAccepted,
-    setImpactAccepted,
-    needsRiskAcknowledgement,
+    premiumToAcceptBps,
+    protocolPriceUnknown,
+    curveQuoteFailed,
+    priceAccepted,
+    setPriceAccepted,
     riskAccepted,
-    acceptRisk,
+    setRiskAccepted,
+    slippageCell: isCurveSelected ? slippageCell : undefined,
+    slippageBps,
     toast,
     transactionScreenContent,
     onInput,
