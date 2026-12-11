@@ -62,6 +62,10 @@ export function getProviderMessage(
           if (rateDifferencePercent > 0) {
             return `${i18n._(msg`Routing through Curve for a better rate`)} (+${rateText}%)`;
           }
+          // No native rate to compare (its quote failed): there is no premium to name.
+          if (rateDifferencePercent === 0) {
+            return i18n._(msg`Routing through Curve, as the supply capacity is reached`);
+          }
           if (nativeMaxAmount === undefined) {
             return i18n._(
               msg`Routing through Curve with a ${rateText}% premium, as the supply capacity is reached`
@@ -91,6 +95,10 @@ export function getProviderMessage(
           if (rateDifferencePercent > 0) {
             return `${i18n._(msg`Routing through Curve for a better rate`)} (+${rateText}%)`;
           }
+          // No native rate to compare (its quote failed): there is no premium to name.
+          if (rateDifferencePercent === 0) {
+            return i18n._(msg`Routing through Curve, as the liquidity is exhausted`);
+          }
           if (nativeMaxAmount === undefined) {
             return i18n._(
               msg`Routing through Curve with a ${rateText}% premium, as the liquidity is exhausted`
@@ -102,7 +110,16 @@ export function getProviderMessage(
           );
         }
 
+        // No blocked reason: native isn't closed, it just can't take this amount
+        // (above the user's native max) or couldn't quote it. Say what the route
+        // costs when there's a rate to compare.
         default:
+          if (rateDifferencePercent < 0) {
+            return i18n._(msg`Routing through Curve with a ${rateText}% premium`);
+          }
+          if (rateDifferencePercent > 0) {
+            return `${i18n._(msg`Routing through Curve for a better rate`)} (+${rateText}%)`;
+          }
           return flow === 'supply'
             ? i18n._(msg`Routing through Curve - native supply unavailable`)
             : i18n._(msg`Routing through Curve - native withdrawals unavailable`);
