@@ -159,7 +159,8 @@ export type TrustLevel = {
 };
 
 export type UseTransactionFlowParameters = {
-  calls: Call[];
+  /** A call's `gas` is honoured on the sequential route — see `UseSequentialTransactionFlowParameters`. */
+  calls: (Call & { gas?: bigint })[];
   shouldUseBatch?: boolean;
   enabled?: boolean;
   onMutate?: (variables?: TxMutateVariables) => void;

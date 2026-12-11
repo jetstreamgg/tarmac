@@ -15,9 +15,8 @@ const TEST_ADDRESS = '0xc12f7C1F2DCE119e2d0b77D65eC479Bfc32b0327' as const;
 // `vi.mock` factories so they can close over it.
 const h = vi.hoisted(() => ({
   capturedCalls: [] as RawCall[],
-  capturedWrite: undefined as RawWriteParams | undefined,
-  mockBatchExecute: vi.fn(),
-  mockWriteExecute: vi.fn(),
+  // Called with the function names of the calls the executed engine was given.
+  mockExecute: vi.fn(),
   allowance: 0n as bigint | undefined
 }));
 
@@ -27,14 +26,6 @@ type RawCall = {
   functionName: string;
   args: readonly unknown[];
   value?: bigint;
-};
-
-type RawWriteParams = {
-  address: `0x${string}`;
-  abi: readonly unknown[];
-  functionName: string;
-  args: readonly unknown[];
-  enabled?: boolean;
 };
 
 vi.mock('wagmi', async importOriginal => {
@@ -48,11 +39,12 @@ vi.mock('wagmi', async importOriginal => {
   };
 });
 
-// Capture the exact Call[] the engine hands to the transaction flow — this is
-// the only channel through which calldata leaves useBatchRewardsSupply, so it is
-// precisely "the calls that get signed". The engine itself is left unmodified.
-// The orchestrator also mounts the (disabled) withdraw engine; guard the capture
-// on `enabled` so only the routed engine's calls are recorded.
+// Capture the exact Call[] an engine hands to the transaction flow — this is
+// the only channel through which calldata leaves useBatchRewardsSupply and
+// useRewardsWithdraw, so it is precisely "the calls that get signed". The
+// engines themselves are left unmodified. The orchestrator mounts both engines,
+// one of them disabled; guard the capture on `enabled` so only the routed
+// engine's calls are recorded.
 vi.mock('@/hooks/shared/useTransactionFlow', () => ({
   useTransactionFlow: (params: { calls: RawCall[]; enabled?: boolean }) => {
     if (params.enabled) h.capturedCalls = params.calls;
@@ -60,28 +52,9 @@ vi.mock('@/hooks/shared/useTransactionFlow', () => ({
       error: null,
       isLoading: false,
       prepared: true,
-      execute: h.mockBatchExecute,
+      execute: () => h.mockExecute(params.calls.map(call => call.functionName)),
       currentCallIndex: 0,
       reset: () => undefined
-    };
-  }
-}));
-
-// The withdraw engine (useRewardsWithdraw) submits through useWriteContractFlow —
-// its parameters (address/abi/functionName/args) are exactly what gets simulated
-// and signed, so capture them at this seam. Guarded on `enabled` for the same
-// reason as above (the supply flow mounts the withdraw engine disabled).
-vi.mock('@/hooks/shared/useWriteContractFlow', () => ({
-  useWriteContractFlow: (params: RawWriteParams) => {
-    if (params.enabled) h.capturedWrite = params;
-    return {
-      error: null,
-      prepareError: null,
-      isLoading: false,
-      prepared: true,
-      execute: h.mockWriteExecute,
-      data: undefined,
-      retryPrepare: () => undefined
     };
   }
 }));
@@ -144,17 +117,6 @@ function normalize(call: RawCall) {
   };
 }
 
-function normalizeWrite(params: RawWriteParams) {
-  return {
-    to: params.address.toLowerCase(),
-    data: encodeFunctionData({
-      abi: params.abi as Parameters<typeof encodeFunctionData>[0]['abi'],
-      functionName: params.functionName,
-      args: params.args
-    })
-  };
-}
-
 function captureOrchestratorSupplyCalls(amount: bigint): RawCall[] {
   const { unmount } = renderHook(() =>
     useRewardsLaunch({ flow: 'supply', contractAddress: SPK_CONTRACT, supplyToken: TOKENS.usds, amount })
@@ -182,9 +144,7 @@ function captureEngineSupplyCalls(amount: bigint): RawCall[] {
 describe('useRewardsLaunch — mainnet USDS supply calldata parity', () => {
   beforeEach(() => {
     h.capturedCalls = [];
-    h.capturedWrite = undefined;
-    h.mockBatchExecute.mockClear();
-    h.mockWriteExecute.mockClear();
+    h.mockExecute.mockClear();
     h.allowance = 0n;
   });
   afterEach(() => cleanup());
@@ -259,8 +219,7 @@ describe('useRewardsLaunch — landmine #1: approve/allowance derivation stays i
 describe('useRewardsLaunch — withdraw calldata parity', () => {
   beforeEach(() => {
     h.capturedCalls = [];
-    h.capturedWrite = undefined;
-    h.mockWriteExecute.mockClear();
+    h.mockExecute.mockClear();
     h.allowance = HAS_ALLOWANCE;
   });
   afterEach(() => cleanup());
@@ -274,22 +233,22 @@ describe('useRewardsLaunch — withdraw calldata parity', () => {
         amount: AMOUNT
       })
     );
-    const orch = h.capturedWrite;
+    const orch = h.capturedCalls;
     unmount();
-    h.capturedWrite = undefined;
+    h.capturedCalls = [];
 
     const engine = renderHook(() =>
       useRewardsWithdraw({ contractAddress: SPK_CONTRACT, amount: AMOUNT, enabled: true })
     );
-    const direct = h.capturedWrite;
+    const direct = h.capturedCalls;
     engine.unmount();
 
-    expect(orch).toBeDefined();
-    expect(direct).toBeDefined();
-    expect(normalizeWrite(orch!)).toEqual(normalizeWrite(direct!));
-    expect(orch!.functionName).toBe('withdraw');
-    expect(orch!.args).toEqual([AMOUNT]);
-    expect(orch!.address.toLowerCase()).toBe(SPK_CONTRACT.toLowerCase());
+    expect(orch).toHaveLength(1);
+    expect(direct).toHaveLength(1);
+    expect(orch.map(normalize)).toEqual(direct.map(normalize));
+    expect(orch[0].functionName).toBe('withdraw');
+    expect(orch[0].args).toEqual([AMOUNT]);
+    expect(orch[0].to.toLowerCase()).toBe(SPK_CONTRACT.toLowerCase());
   });
 
   it('routes execute to the withdraw engine on the withdraw flow', () => {
@@ -302,8 +261,8 @@ describe('useRewardsLaunch — withdraw calldata parity', () => {
       })
     );
     result.current.execute();
-    expect(h.mockWriteExecute).toHaveBeenCalledTimes(1);
-    expect(h.mockBatchExecute).not.toHaveBeenCalled();
+    expect(h.mockExecute).toHaveBeenCalledTimes(1);
+    expect(h.mockExecute).toHaveBeenCalledWith(['withdraw']);
     unmount();
   });
 });
@@ -358,7 +317,6 @@ describe('useRewardsLaunch — step labels', () => {
 describe('useRewardsLaunch — form validity gates the engines', () => {
   beforeEach(() => {
     h.capturedCalls = [];
-    h.capturedWrite = undefined;
     h.allowance = 0n;
   });
   afterEach(() => cleanup());
@@ -385,7 +343,7 @@ describe('useRewardsLaunch — form validity gates the engines', () => {
         enabled: false
       })
     );
-    expect(h.capturedWrite).toBeUndefined();
+    expect(h.capturedCalls).toEqual([]);
     withdraw.unmount();
   });
 });
