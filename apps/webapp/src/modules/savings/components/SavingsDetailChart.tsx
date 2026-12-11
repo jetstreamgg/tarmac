@@ -8,6 +8,7 @@ import {
 } from '@/hooks';
 import { isL2ChainId } from '@/utils';
 import { TimeFrame, Data } from '@/modules/ui/components/Chart';
+import { useSettledTimeFrame } from '@/modules/ui/hooks/useSettledTimeFrame';
 import { useParseTvlChartData } from '@/modules/ui/hooks/useParseTvlChartData';
 import { getDayCountFromTimeFrame } from '@/modules/utils/getDayCountFromTimeFrame';
 import { RateTvlDetailChart } from '@/components/product/RateTvlDetailChart';
@@ -45,17 +46,21 @@ export function SavingsDetailChart() {
   const {
     data: tvlInfo,
     isLoading: tvlLoading,
-    error: tvlError
+    error: tvlError,
+    isPlaceholderData: tvlIsPlaceholder
   } = useSavingsChartInfo(chartChainId, { limit: getDayCountFromTimeFrame(timeFrame) });
-  const tvlData = useParseTvlChartData(timeFrame, tvlInfo || []);
+  const tvlTimeFrame = useSettledTimeFrame(timeFrame, tvlIsPlaceholder);
+  const tvlData = useParseTvlChartData(tvlTimeFrame, tvlInfo || []);
 
   // Rate series — BA Labs SSR historic. `rate` is a decimal fraction (same
   // scale as skySavingsRatecRate), so ×100 to plot percent units.
   const {
     data: rateInfo,
     isLoading: rateLoading,
-    error: rateError
+    error: rateError,
+    isPlaceholderData: rateIsPlaceholder
   } = useSkySavingsRateHistoricData({ daysAgo: ssrDaysAgoFromTimeFrame(timeFrame) });
+  const rateTimeFrame = useSettledTimeFrame(timeFrame, rateIsPlaceholder);
   const rateData = useMemo<Data[]>(
     () =>
       [...(rateInfo || [])]
@@ -76,8 +81,20 @@ export function SavingsDetailChart() {
     <RateTvlDetailChart
       dataTestId="savings-detail-chart"
       symbol="sUSDS"
-      rate={{ data: rateData, isLoading: rateLoading, error: rateError, displayValue: currentRate }}
-      tvl={{ data: tvlData, isLoading: tvlLoading, error: tvlError, displayValue: currentTvl }}
+      rate={{
+        data: rateData,
+        timeFrame: rateTimeFrame,
+        isLoading: rateLoading,
+        error: rateError,
+        displayValue: currentRate
+      }}
+      tvl={{
+        data: tvlData,
+        timeFrame: tvlTimeFrame,
+        isLoading: tvlLoading,
+        error: tvlError,
+        displayValue: currentTvl
+      }}
       onTimeFrameChange={setTimeFrame}
     />
   );
