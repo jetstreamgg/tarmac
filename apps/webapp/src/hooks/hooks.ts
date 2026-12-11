@@ -169,6 +169,20 @@ export type UseTransactionFlowParameters = {
   chainId?: number;
 };
 
+/** A step of a sequential run that mined successfully. */
+export type MinedLeg = {
+  /** The step's position in the calls frozen at execute(). */
+  index: number;
+  /** The run's last step: `onReceipt` and `onSuccess` follow. */
+  isLast: boolean;
+  /** The hash that mined (a speed-up's, or the on-chain hash behind a Safe App's safeTxHash). */
+  hash: string;
+  /** The hash the wallet returned for the prompt. */
+  sentHash: string;
+  functionName?: string;
+  receipt: TransactionReceipt;
+};
+
 export type UseSequentialTransactionFlowParameters = {
   /** A call's `gas` replaces the wallet's estimate, for a call whose estimate is known to be too low. */
   calls: (Call & { gas?: bigint })[];
@@ -179,6 +193,11 @@ export type UseSequentialTransactionFlowParameters = {
   onSuccess?: (hash: string, blockNumber?: bigint) => void;
   /** The last call's receipt, right before `onSuccess`, for a caller that reads its logs. */
   onReceipt?: (receipt: TransactionReceipt) => void;
+  /**
+   * Each step with a successful receipt, once, before the next step is prompted (and, for
+   * the last step, before `onReceipt`). `variables` is the object `onMutate` got for its prompt.
+   */
+  onLegMined?: (leg: MinedLeg, variables?: TxMutateVariables) => void;
   /** `variables` is set for a wallet error, as in `onStart`. */
   onError?: (error: Error, hash: string, variables?: TxMutateVariables) => void;
   chainId?: number;
