@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BaseError, InsufficientFundsError, TransactionExecutionError } from 'viem';
 import type { TxCallbacks } from './transactionContract';
 import type { TransactionStep } from '@/modules/ui/components/TransactionModal';
 import { assignSequentialWrites } from '@/modules/ui/components/transactionStepsModel';
@@ -156,6 +157,15 @@ function renderUnsentFailure(steps: TransactionStep[], error: Error): TxCallback
 // WalletConnect's wording when the user leaves the request open until it lapses.
 const expiredRequest = () => new Error('Request expired. Please try again.');
 
+// What viem hands back when the node answers a send with "insufficient funds": its
+// own typed error, whose message no longer carries those words.
+const insufficientFunds = () =>
+  new TransactionExecutionError(
+    new InsufficientFundsError({ cause: new BaseError('insufficient funds for gas * price + value') }),
+    { account: null }
+  );
+const NO_GAS_COPY = "Your wallet doesn't have enough ETH to pay the network fee. Add ETH and try again.";
+
 describe('TransactionModal failure & recovery', () => {
   beforeEach(() => {
     i18n.activate('en');
@@ -291,6 +301,31 @@ describe('TransactionModal failure & recovery', () => {
       expect(badge()).toContain('Not confirmed');
       expect(screen.getByText(notConfirmedSent)).toBeDefined();
       expect(screen.queryByText(/not sent|Not sent|Nothing was sent|rolled back/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
+    });
+
+    it('a send the node refused for insufficient funds is certainly not sent, with its own copy', () => {
+      renderUnsentFailure(supplySteps, insufficientFunds());
+
+      expect(screen.getByText('Approve not sent')).toBeDefined();
+      expect(screen.getByText(NO_GAS_COPY)).toBeDefined();
+      expect(badge()).toContain('Not sent');
+      expect(screen.getByRole('heading', { name: 'Transaction not sent' })).toBeDefined();
+      expect(screen.queryByText(/not confirmed|Nothing was sent|rolled back/i)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
+    });
+
+    it('bundled: a send refused for insufficient funds collapses to "Transaction not sent"', () => {
+      batch.enabled = true;
+      batch.supported = true;
+      renderUnsentFailure(supplySteps, insufficientFunds());
+
+      // The collapsed row and the title share the words; the chip has its own.
+      expect(screen.getAllByText('Transaction not sent')).toHaveLength(2);
+      expect(screen.getByRole('heading', { name: 'Transaction not sent' })).toBeDefined();
+      expect(badge()).toContain('Not sent');
+      expect(screen.getByText(NO_GAS_COPY)).toBeDefined();
+      expect(screen.queryByText(/not confirmed|Nothing was sent|rolled back/i)).toBeNull();
       expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
     });
 

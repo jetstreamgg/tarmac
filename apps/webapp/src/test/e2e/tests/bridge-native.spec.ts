@@ -242,7 +242,10 @@ test.describe('Bridge: Ethereum to L2 native deposits', () => {
       return route.abort();
     });
     await bridge.confirmButton().click();
-    await expect(isolatedPage.getByRole('dialog')).toContainText('Transaction failed', { timeout: 60_000 });
+    // The deposit never reached the node, but the wallet can't prove that (APP-722).
+    await expect(isolatedPage.getByRole('dialog')).toContainText('Transaction not confirmed', {
+      timeout: 60_000
+    });
     expect(deposits).toBe(1);
 
     await expectNothingSent(bridge, isolatedPage, testAccount, before, { approves });

@@ -36,6 +36,7 @@ import {
   unconfirmedReason
 } from '@/hooks/shared/useTransactionOutcome';
 import { TransactionOutcomeUnknownError } from '@/hooks/shared/useSendBatchTransactionFlow';
+import { isInsufficientFunds } from '@/hooks/shared/isInsufficientFunds';
 import { classifyTransactionError } from '@/modules/analytics/lib/classifyTransactionError';
 import { isUnauthorizedRequestError } from '@/modules/utils/isUnauthorizedRequestError';
 import { isUserRejectedRequestError } from '@/modules/utils/isUserRejectedRequestError';
@@ -1448,6 +1449,9 @@ export function TransactionProvider({
       const stalled = isStalledStep(error);
       const neverBroadcast = writeStageRef.current !== 'sent' || stalled;
       const surelyNotSent = writeStageRef.current === 'none' || stalled;
+      // The node refused the send: the wallet can't pay its network fee, so
+      // nothing went out, whichever engine sent it.
+      const insufficientFunds = isInsufficientFunds(error);
       setTxStatus(TxStatus.ERROR);
       txStatusRef.current = TxStatus.ERROR;
       const rejected = isUserRejectedRequestError(error);
@@ -1455,13 +1459,13 @@ export function TransactionProvider({
       setOutcomeUnknown(unknown);
       // A Reject has its own copy; a send the wallet didn't allow, or one that reverted, says why.
       const reason =
-        rejected || unknown
+        rejected || unknown || insufficientFunds
           ? undefined
           : isUnauthorizedRequestError(error)
             ? t`Your wallet didn't allow this request. Reconnect it and try again.`
             : revertMessage(error);
       setFailureReason(reason);
-      const unconfirmedCopy = unconfirmedReason(error);
+      const unconfirmedCopy = insufficientFunds ? undefined : unconfirmedReason(error);
       // A bridge refusal can come on a Retry too, after the first attempt failed.
       // A write the wallet never reported sending, with nothing more specific
       // to say, reads as not sent, not rolled back: the rollback copy is for a
@@ -1469,13 +1473,15 @@ export function TransactionProvider({
       setRefusal(
         error instanceof TransactionRefusedError
           ? { reason: error.message, final: error.final }
-          : preWriteRefusal
-            ? { final: false }
-            : neverBroadcast && !rejected && !unknown && !reason && !unconfirmedCopy
-              ? surelyNotSent
-                ? { final: false }
-                : { final: false, mayHaveSent: true }
-              : null
+          : insufficientFunds
+            ? { final: false, insufficientFunds: true }
+            : preWriteRefusal
+              ? { final: false }
+              : neverBroadcast && !rejected && !unknown && !reason && !unconfirmedCopy
+                ? surelyNotSent
+                  ? { final: false }
+                  : { final: false, mayHaveSent: true }
+                : null
       );
       setUnconfirmed(unconfirmedCopy ? { reason: unconfirmedCopy } : null);
       if (hash) {

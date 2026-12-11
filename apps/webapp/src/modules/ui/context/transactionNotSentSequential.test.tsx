@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Call } from 'viem';
+import { BaseError, InsufficientFundsError, TransactionExecutionError, type Call } from 'viem';
 import type { TransactionStep } from '@/modules/ui/components/TransactionModal';
 
 // APP-722 through the real sequential engine wired to the real provider: the
@@ -247,6 +247,31 @@ describe('sequential run, a later write the wallet never sent (APP-722)', () => 
     expect(badge()).toContain('Not sent');
     expect(screen.getByRole('heading', { name: 'Transaction not sent' })).toBeDefined();
     expect(screen.queryByText(/not confirmed|Nothing was sent|rolled back/i)).toBeNull();
+  });
+
+  it('step 2+: a supply the node refuses for insufficient funds is not sent, with its own copy', () => {
+    approveMined();
+
+    // The node answers the supply's eth_sendTransaction with -32000; viem types it.
+    act(() =>
+      wagmi.onWriteError?.(
+        new TransactionExecutionError(
+          new InsufficientFundsError({ cause: new BaseError('insufficient funds for gas * price + value') }),
+          { account: null }
+        )
+      )
+    );
+
+    expect(screen.getByText('Approve')).toBeDefined();
+    expect(screen.getByText('Supply not sent')).toBeDefined();
+    expect(
+      screen.getByText("Your wallet doesn't have enough ETH to pay the network fee. Add ETH and try again.")
+    ).toBeDefined();
+    expect(badge()).toContain('Not sent');
+    expect(screen.getByRole('heading', { name: 'Transaction not sent' })).toBeDefined();
+    // The approve went through, so nothing says nothing was sent.
+    expect(screen.queryByText(/not confirmed|Nothing was sent|rolled back/i)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
   });
 
   it('control: a supply the wallet sent and the network reverted keeps the rollback copy', () => {

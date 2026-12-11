@@ -111,8 +111,15 @@ type DeriveInput = {
  * title say "not confirmed" (the wallet's answer is what's missing) and ask
  * the user to check their wallet instead of saying nothing was sent. Unlike
  * `SendUnconfirmed`, which follows a send the app saw go out, it keeps Retry.
+ * `insufficientFunds` marks a send the node refused because the wallet can't
+ * pay its network fee: certainly not sent, with its own copy.
  */
-export type SendRefusal = { reason?: string; final: boolean; mayHaveSent?: boolean };
+export type SendRefusal = {
+  reason?: string;
+  final: boolean;
+  mayHaveSent?: boolean;
+  insufficientFunds?: boolean;
+};
 
 /**
  * A send that went out but whose outcome can't be read (`markUnconfirmed`): it
@@ -215,11 +222,13 @@ export function deriveTransactionStepItems({
     !bundled && normalized.some((step, i) => step.kind !== 'signature' && writes[i] < currentStep);
   const refusalCopy = refusal?.mayHaveSent
     ? t`Your wallet didn't confirm the transaction was sent. Check your wallet's activity before trying again.`
-    : refusal
-      ? [refusal.reason ?? t`The transaction could not be sent.`, sentEarlier ? '' : t`Nothing was sent.`]
-          .filter(Boolean)
-          .join(' ')
-      : undefined;
+    : refusal?.insufficientFunds
+      ? t`Your wallet doesn't have enough ETH to pay the network fee. Add ETH and try again.`
+      : refusal
+        ? [refusal.reason ?? t`The transaction could not be sent.`, sentEarlier ? '' : t`Nothing was sent.`]
+            .filter(Boolean)
+            .join(' ')
+        : undefined;
 
   // Bundled failure (Figma 1030:139111): the bundle fails as one unit, so the
   // list collapses to a failed summary slot plus a slot holding the retry pill —
