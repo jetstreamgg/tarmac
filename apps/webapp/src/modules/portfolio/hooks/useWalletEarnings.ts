@@ -107,6 +107,9 @@ const REWARD_FARM_STALE_MS = 5 * 60_000;
 /** The transient not-yet-settled gap: 'source-error' once the query failed, 'loading' before. */
 const gapFor = (error: unknown) => notAvailable(error ? 'source-error' : 'loading');
 
+/** Stable empty list, so the memo and query keys built from it don't churn. */
+const NO_TOKENS: string[] = [];
+
 const MAX_TIMEOUT_MS = 2 ** 31 - 1; // setTimeout clamps beyond this (~24.8 days)
 
 /**
@@ -214,10 +217,16 @@ export function useWalletEarnings(): WalletEarnings {
     staleTime: MERKL_CLAIMS_STALE_MS
   });
 
-  const attributedTokens = useMemo(
-    () => (merklRewardsQuery.data ? attributedRewardTokenAddresses(merklRewardsQuery.data, FLAGSHIP) : []),
-    [merklRewardsQuery.data]
-  );
+  // Guarded like the calculations below: this reads the same cast Merkl payload
+  // during render. `null` marks a payload it couldn't handle, which degrades
+  // the Merkl source rather than pricing it against an empty token list.
+  const attribution = useMemo(() => {
+    const rewards = merklRewardsQuery.data;
+    if (!rewards) return NO_TOKENS;
+    return guardEarnings('merkl', () => attributedRewardTokenAddresses(rewards, FLAGSHIP), null);
+  }, [merklRewardsQuery.data]);
+  const attributionFailed = attribution === null;
+  const attributedTokens = attribution ?? NO_TOKENS;
 
   // Dependent stage: only the attributed reward tokens need a price history.
   // Not user-scoped — a token's daily series is global and cache-shareable.
@@ -431,19 +440,21 @@ export function useWalletEarnings(): WalletEarnings {
       return {
         id: 'merkl',
         rowIds: [FLAGSHIP_ROW_ID],
-        ...(ready
-          ? guardEarnings(
-              'merkl',
-              () =>
-                computeMerklEarnings({
-                  rewards: merklRewardsQuery.data!,
-                  claims: merklClaimsQuery.data!,
-                  historicPricesByToken: pricesQuery.data ?? new Map(),
-                  flagshipVaultAddress: FLAGSHIP
-                }),
-              FAILED_EARNINGS
-            )
-          : { totalEarned: gapFor(error), earnedThisMonth: gapFor(error) }),
+        ...(attributionFailed
+          ? FAILED_EARNINGS
+          : ready
+            ? guardEarnings(
+                'merkl',
+                () =>
+                  computeMerklEarnings({
+                    rewards: merklRewardsQuery.data!,
+                    claims: merklClaimsQuery.data!,
+                    historicPricesByToken: pricesQuery.data ?? new Map(),
+                    flagshipVaultAddress: FLAGSHIP
+                  }),
+                FAILED_EARNINGS
+              )
+            : { totalEarned: gapFor(error), earnedThisMonth: gapFor(error) }),
         isLoading:
           merklRewardsQuery.isLoading ||
           merklClaimsQuery.isLoading ||
@@ -614,6 +625,7 @@ export function useWalletEarnings(): WalletEarnings {
     connected,
     window,
     attributedTokens,
+    attributionFailed,
     morphoQuery,
     merklRewardsQuery,
     merklClaimsQuery,

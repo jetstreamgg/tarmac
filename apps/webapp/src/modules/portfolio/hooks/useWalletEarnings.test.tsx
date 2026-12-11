@@ -672,6 +672,26 @@ describe('useWalletEarnings', () => {
     );
   });
 
+  it('degrades only Merkl when a reward cannot be attributed to a token', async () => {
+    // No `breakdowns`: the attribution step throws before any calculation runs.
+    h.fetchMerklUserRewards.mockResolvedValue([{ ...merklRewards[0], breakdowns: undefined }]);
+    const { result } = renderEarnings();
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    const merkl = protocolById(result.current, 'merkl');
+    expect(merkl.totalEarned).toEqual({ status: 'notAvailable', reason: 'reconciliation-failed' });
+    expect(merkl.earnedThisMonth).toEqual({ status: 'notAvailable', reason: 'reconciliation-failed' });
+    expect(protocolById(result.current, MORPHO_FLAGSHIP_ID).totalEarned.status).toBe('ok');
+    expect(protocolById(result.current, PENDLE_SOURCE_ID).totalEarned.status).toBe('ok');
+    expect(result.current.combined.missingFromTotal).toEqual(['merkl']);
+    expect(h.reportError).toHaveBeenCalledWith(expect.any(TypeError), {
+      module: 'portfolio',
+      flow: 'earnings',
+      action: 'merkl'
+    });
+  });
+
   // Sentry WEBAPP-KG: the row that crashed every earnings page.
   it('skips a Pendle transactions row with no market and keeps every figure', async () => {
     h.fetchPendlePnlTransactionsForUser.mockResolvedValue([
