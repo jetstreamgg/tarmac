@@ -195,7 +195,25 @@ describe('sequential run, a later write the wallet never sent (APP-722)', () => 
   });
   afterEach(() => vi.clearAllMocks());
 
-  it('a supply prompt that expires after the approve mined reads as not sent, not rolled back', () => {
+  const badge = () => screen.getByTestId('transaction-status-badge').textContent;
+
+  it('step 1: an approve prompt that expires reads as not confirmed, never "not sent"', () => {
+    render(tree());
+    fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
+    expect(wagmi.writes).toBe(1);
+    act(() =>
+      wagmi.onWriteError?.(Object.assign(new Error('Request expired. Please try again.'), { code: 8000 }))
+    );
+
+    expect(screen.getByText('Approve not confirmed')).toBeDefined();
+    expect(screen.getByText(NOT_CONFIRMED_SENT)).toBeDefined();
+    expect(badge()).toContain('Not confirmed');
+    expect(screen.getByRole('heading', { name: 'Transaction not confirmed' })).toBeDefined();
+    expect(screen.queryByText(/not sent|Not sent|Nothing was sent|rolled back/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
+  });
+
+  it('step 2+: a supply prompt that expires after the approve mined reads as not confirmed, not rolled back', () => {
     approveMined();
 
     // WalletConnect's expiry. The mutation's data is still the approve's hash.
@@ -204,15 +222,15 @@ describe('sequential run, a later write the wallet never sent (APP-722)', () => 
     );
 
     expect(screen.getByText('Approve')).toBeDefined();
-    expect(screen.getByText('Supply not sent')).toBeDefined();
+    expect(screen.getByText('Supply not confirmed')).toBeDefined();
     expect(screen.getByText(NOT_CONFIRMED_SENT)).toBeDefined();
-    expect(screen.queryByText(/rolled back/)).toBeNull();
-    expect(screen.queryByText(/Nothing was sent/)).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Transaction not sent' })).toBeDefined();
+    expect(badge()).toContain('Not confirmed');
+    expect(screen.getByRole('heading', { name: 'Transaction not confirmed' })).toBeDefined();
+    expect(screen.queryByText(/not sent|Not sent|Nothing was sent|rolled back/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
   });
 
-  it('a Retry the engine refuses before any write does not claim a rollback', () => {
+  it('a Retry the engine refuses before any write is certainly not sent, and not a rollback', () => {
     const view = approveMined();
     act(() => wagmi.onWriteError?.(new Error('Request expired. Please try again.')));
 
@@ -222,8 +240,13 @@ describe('sequential run, a later write the wallet never sent (APP-722)', () => 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(wagmi.writes).toBe(2);
 
+    // Nothing reached the wallet this attempt, so "not sent" is certain; the
+    // approve went through, so it doesn't say nothing was sent.
     expect(screen.getByText('Supply not sent')).toBeDefined();
-    expect(screen.queryByText(/rolled back/)).toBeNull();
+    expect(screen.getByText('The transaction could not be sent.')).toBeDefined();
+    expect(badge()).toContain('Not sent');
+    expect(screen.getByRole('heading', { name: 'Transaction not sent' })).toBeDefined();
+    expect(screen.queryByText(/not confirmed|Nothing was sent|rolled back/i)).toBeNull();
   });
 
   it('control: a supply the wallet sent and the network reverted keeps the rollback copy', () => {
@@ -242,6 +265,6 @@ describe('sequential run, a later write the wallet never sent (APP-722)', () => 
     expect(
       screen.getByText("The network rolled back your transaction. The USDS hasn't been supplied.")
     ).toBeDefined();
-    expect(screen.queryByText(/not sent/i)).toBeNull();
+    expect(screen.queryByText(/not sent|not confirmed/i)).toBeNull();
   });
 });

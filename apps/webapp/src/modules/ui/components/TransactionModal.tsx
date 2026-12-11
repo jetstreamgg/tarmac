@@ -149,7 +149,7 @@ export type TransactionModalProps = {
   currentStep?: number;
   /** The current ERROR is a wallet Reject (nothing broadcast) — see the step model. */
   userRejected?: boolean;
-  /** The current ERROR is a send refused before the wallet saw it — see the step model. */
+  /** The current ERROR is a send that never went out, or that the wallet never reported sending — see the step model. */
   refusal?: SendRefusal | null;
   /** The current ERROR ends a send whose outcome can't be read — see the step model. */
   unconfirmed?: SendUnconfirmed | null;
@@ -355,7 +355,8 @@ export function TransactionModal({
       <Trans>Signature failed</Trans>
     ) : outcomeInDoubt ? (
       <Trans>Couldn&apos;t confirm</Trans>
-    ) : badgeFailed && unconfirmed ? (
+    ) : badgeFailed && (unconfirmed || refusal?.mayHaveSent) ? (
+      // The wallet never confirmed this send (APP-722): "not sent" would claim too much.
       <Trans>Not confirmed</Trans>
     ) : badgeFailed && refusal ? (
       <Trans>Not sent</Trans>
@@ -493,7 +494,7 @@ export function TransactionModal({
     ? t`Signature failed`
     : outcomeInDoubt
       ? t`Couldn't confirm transaction`
-      : unconfirmed
+      : unconfirmed || refusal?.mayHaveSent
         ? t`Transaction not confirmed`
         : refusal
           ? t`Transaction not sent`

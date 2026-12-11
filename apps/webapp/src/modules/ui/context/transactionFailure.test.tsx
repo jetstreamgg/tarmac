@@ -215,24 +215,45 @@ describe('TransactionModal failure & recovery', () => {
   });
 
   describe('a write the wallet never broadcast (APP-722)', () => {
-    it('reads as not sent, never rolled back, and offers Try again', () => {
+    const notConfirmedSent =
+      "Your wallet didn't confirm the transaction was sent. Check your wallet's activity before trying again.";
+    const badge = () => screen.getByTestId('transaction-status-badge').textContent;
+
+    it('failed in the wallet: "not confirmed" in the row, chip and title, never rolled back, with Try again', () => {
       renderUnsentFailure(supplySteps, expiredRequest());
 
-      expect(screen.getByText('Approve not sent')).toBeDefined();
-      // A lost response can hide a send, so it never claims nothing went out.
-      expect(
-        screen.getByText(
-          "Your wallet didn't confirm the transaction was sent. Check your wallet's activity before trying again."
-        )
-      ).toBeDefined();
-      expect(screen.queryByText(/Nothing was sent/)).toBeNull();
-      expect(screen.queryByText(/rolled back/)).toBeNull();
-      expect(screen.getByTestId('transaction-status-badge').textContent).toContain('Not sent');
-      expect(screen.getByRole('heading', { name: 'Transaction not sent' })).toBeDefined();
+      // A lost response can hide a send, so nothing claims it wasn't sent.
+      expect(screen.getByText('Approve not confirmed')).toBeDefined();
+      expect(screen.getByText(notConfirmedSent)).toBeDefined();
+      expect(badge()).toContain('Not confirmed');
+      expect(screen.getByRole('heading', { name: 'Transaction not confirmed' })).toBeDefined();
+      expect(screen.queryByText(/not sent|Not sent|Nothing was sent|rolled back/)).toBeNull();
       expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
     });
 
-    it('after an earlier step mined, does not claim nothing was sent', () => {
+    it('refused before reaching the wallet: certain, so it keeps "not sent" and "Nothing was sent."', () => {
+      let cb!: TxCallbacks;
+      render(
+        <StrictMode>
+          <I18nProvider i18n={i18n}>
+            <TransactionProvider>
+              <Harness steps={supplySteps} onConfirm={() => {}} onReady={c => (cb = c)} />
+            </TransactionProvider>
+          </I18nProvider>
+        </StrictMode>
+      );
+      fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
+      // No onMutate: the engine refused before handing the wallet anything.
+      act(() => cb.onError(new Error('Refusing to send a batch that failed simulation: 0xdead'), ''));
+
+      expect(screen.getByText('Approve not sent')).toBeDefined();
+      expect(screen.getByText('The transaction could not be sent. Nothing was sent.')).toBeDefined();
+      expect(badge()).toContain('Not sent');
+      expect(screen.getByRole('heading', { name: 'Transaction not sent' })).toBeDefined();
+      expect(screen.queryByText(/not confirmed/i)).toBeNull();
+    });
+
+    it('after an earlier step mined, the next write failing in the wallet reads as not confirmed', () => {
       let cb!: TxCallbacks;
       render(
         <StrictMode>
@@ -252,29 +273,24 @@ describe('TransactionModal failure & recovery', () => {
       // callback still closes over the last settled mutation's data.
       act(() => cb.onError(new Error('Connection request reset. Please try again.'), '0xapprove'));
 
-      expect(screen.getByText('Supply not sent')).toBeDefined();
-      expect(
-        screen.getByText(
-          "Your wallet didn't confirm the transaction was sent. Check your wallet's activity before trying again."
-        )
-      ).toBeDefined();
-      expect(screen.queryByText(/Nothing was sent/)).toBeNull();
-      expect(screen.queryByText(/rolled back/)).toBeNull();
+      expect(screen.getByText('Supply not confirmed')).toBeDefined();
+      expect(screen.getByText(notConfirmedSent)).toBeDefined();
+      expect(badge()).toContain('Not confirmed');
+      expect(screen.getByRole('heading', { name: 'Transaction not confirmed' })).toBeDefined();
+      expect(screen.queryByText(/not sent|Not sent|Nothing was sent|rolled back/)).toBeNull();
     });
 
-    it('bundled: collapses to a "Transaction not sent" slot, not the bundled rollback copy', () => {
+    it('bundled: collapses to a "Transaction not confirmed" slot, not the bundled rollback copy', () => {
       batch.enabled = true;
       batch.supported = true;
       renderUnsentFailure(supplySteps, expiredRequest());
 
-      expect(screen.getAllByText('Transaction not sent').length).toBeGreaterThan(0);
-      expect(
-        screen.getByText(
-          "Your wallet didn't confirm the transaction was sent. Check your wallet's activity before trying again."
-        )
-      ).toBeDefined();
-      expect(screen.queryByText(/Nothing was sent/)).toBeNull();
-      expect(screen.queryByText(/rolled back/)).toBeNull();
+      // The collapsed row and the title share the words; the chip has its own.
+      expect(screen.getAllByText('Transaction not confirmed')).toHaveLength(2);
+      expect(screen.getByRole('heading', { name: 'Transaction not confirmed' })).toBeDefined();
+      expect(badge()).toContain('Not confirmed');
+      expect(screen.getByText(notConfirmedSent)).toBeDefined();
+      expect(screen.queryByText(/not sent|Not sent|Nothing was sent|rolled back/)).toBeNull();
       expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
     });
 

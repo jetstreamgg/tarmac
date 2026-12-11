@@ -414,12 +414,13 @@ export function TransactionProvider({
   // Hash of the write this session is tracking, latched at onStart, so a
   // settle carrying a DIFFERENT hash is recognisable as another transaction's.
   const writeHashRef = useRef<string | undefined>(undefined);
-  // The wallet accepted the current attempt's write (its onStart fired).
-  // Cleared when a write or a Retry starts, so it answers for the attempt that
-  // failed, not for an earlier step. Not the hash an engine passes to onError:
-  // a sequential engine can hand back the PREVIOUS step's hash there (its
-  // mutation callback closes over the last settled mutation's data).
-  const writeSentRef = useRef(false);
+  // How far the current attempt's write got: 'none' until a write reaches the
+  // wallet (onMutate), 'inWallet' while it waits there, 'sent' once the wallet
+  // accepted it (onStart). Reset at launch and on Retry, so it answers for the
+  // attempt that failed, not for an earlier step. Not the hash an engine
+  // passes to onError: a sequential engine can hand back the PREVIOUS step's
+  // hash there (its mutation callback closes over the last settled data).
+  const writeStageRef = useRef<'none' | 'inWallet' | 'sent'>('none');
   // Mirrors txStatus for reads inside callbacks (avoids setState-inside-updater impurity).
   const txStatusRef = useRef<TxStatus>(TxStatus.IDLE);
   // In-flight gate latch: the generation whose verdict is currently pending,
@@ -651,7 +652,7 @@ export function TransactionProvider({
       setTxStatus(TxStatus.IDLE);
       txStatusRef.current = TxStatus.IDLE;
       txHashRef.current = undefined;
-      writeSentRef.current = false;
+      writeStageRef.current = 'none';
       setCurrentStep(0);
       setHasMinedStep(false);
       hasMinedStepRef.current = false;
@@ -1229,8 +1230,8 @@ export function TransactionProvider({
         resetTransactionProgress();
       }
 
-      // A new attempt: until the wallet accepts a write, nothing of it went out.
-      writeSentRef.current = false;
+      // A new attempt: nothing of it has reached the wallet yet.
+      writeStageRef.current = 'none';
       if (configRef.current?.onRetry) {
         configRef.current.onRetry();
         return;
@@ -1273,7 +1274,7 @@ export function TransactionProvider({
       // synchronously from the user's confirm, so it can trust its closure.
       writeGenRef.current = sessionGenRef.current;
       writeHashRef.current = undefined;
-      writeSentRef.current = false;
+      writeStageRef.current = 'inWallet';
       // The engine taking over ends the gate's turn at the copy and the
       // status: from here the flow's own narration applies (otherwise "sign
       // in your wallet" would hang over the whole transaction), and an
@@ -1314,7 +1315,7 @@ export function TransactionProvider({
     (hash?: string) => {
       if (isStaleWrite(sessionGen)) return;
       writeHashRef.current = hash;
-      writeSentRef.current = true;
+      writeStageRef.current = 'sent';
       setTxStatus(TxStatus.LOADING);
       txStatusRef.current = TxStatus.LOADING;
       if (hash) {
@@ -1437,13 +1438,16 @@ export function TransactionProvider({
       ) {
         return;
       }
-      // The wallet never reported sending this attempt's write: its prompt
-      // expired or was closed, its gas estimate or RPC call failed, or a Retry
-      // was refused before any write. A stalled step's call stopped simulating
-      // before the wallet saw it. Not proof nothing went out: a send whose
-      // response was lost, or a bundle the wallet ran as separate transactions,
-      // can land too, so the copy for it asks the user to check (APP-722).
-      const neverBroadcast = !writeSentRef.current || isStalledStep(error);
+      // The wallet never reported sending this attempt's write (APP-722).
+      // Certain when no write reached the wallet: a Retry the engine refused,
+      // or a stalled step, whose call stopped simulating before the wallet saw
+      // it. Otherwise the write sat in the wallet and failed there (its prompt
+      // expired or was closed, its gas estimate or RPC call failed), which is
+      // not proof nothing went out: a send whose response was lost, or a
+      // bundle the wallet ran as separate transactions, can land too.
+      const stalled = isStalledStep(error);
+      const neverBroadcast = writeStageRef.current !== 'sent' || stalled;
+      const surelyNotSent = writeStageRef.current === 'none' || stalled;
       setTxStatus(TxStatus.ERROR);
       txStatusRef.current = TxStatus.ERROR;
       const rejected = isUserRejectedRequestError(error);
@@ -1468,7 +1472,9 @@ export function TransactionProvider({
           : preWriteRefusal
             ? { final: false }
             : neverBroadcast && !rejected && !unknown && !reason && !unconfirmedCopy
-              ? { final: false, mayHaveSent: true }
+              ? surelyNotSent
+                ? { final: false }
+                : { final: false, mayHaveSent: true }
               : null
       );
       setUnconfirmed(unconfirmedCopy ? { reason: unconfirmedCopy } : null);

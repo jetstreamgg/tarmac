@@ -107,8 +107,10 @@ type DeriveInput = {
  * `final` when sending again can't succeed, so no retry is offered.
  * `mayHaveSent` marks a write the wallet never reported sending (its prompt
  * expired or was closed, its gas estimate failed — APP-722): most likely
- * nothing went out, but a lost response can hide a send, so the row asks the
- * user to check their wallet instead of saying nothing was sent.
+ * nothing went out, but a lost response can hide a send, so the row, chip and
+ * title say "not confirmed" (the wallet's answer is what's missing) and ask
+ * the user to check their wallet instead of saying nothing was sent. Unlike
+ * `SendUnconfirmed`, which follows a send the app saw go out, it keeps Retry.
  */
 export type SendRefusal = { reason?: string; final: boolean; mayHaveSent?: boolean };
 
@@ -262,7 +264,7 @@ export function deriveTransactionStepItems({
       : refusal
         ? {
             stepNumber: prelude.length + 1,
-            label: t`Transaction not sent`,
+            label: refusal.mayHaveSent ? t`Transaction not confirmed` : t`Transaction not sent`,
             tokenSymbol: undefined,
             state: 'failed',
             description: refusalCopy
@@ -318,7 +320,7 @@ export function deriveTransactionStepItems({
       if (refusal && !isSignature) {
         return {
           stepNumber: i + 1,
-          label: t`${label} not sent`,
+          label: refusal.mayHaveSent ? t`${label} not confirmed` : t`${label} not sent`,
           tokenSymbol: undefined,
           targetTokenSymbol: undefined,
           state: 'failed' as const,
@@ -388,7 +390,7 @@ export function deriveTransactionStepItems({
   if (failed && refusal && lastRowOfCurrentWrite === -1) {
     items.push({
       stepNumber: normalized.length + 1,
-      label: t`Transaction not sent`,
+      label: refusal.mayHaveSent ? t`Transaction not confirmed` : t`Transaction not sent`,
       tokenSymbol: undefined,
       state: 'failed',
       description: refusalCopy,
