@@ -116,7 +116,7 @@ export function useBridgeCallLegs({
   onBundlePrompt?: (context?: unknown) => (() => void) | undefined;
   /** A leg sent one at a time reverted or was replaced, under `hash`; called after its run ended too. */
   onLegFailed?: (hash: string) => void;
-  /** A leg sent one at a time mined successfully, with the context its run was executed with; called after its run ended too. */
+  /** A leg sent one at a time mined successfully, with the context its run was executed with; called for a detached run too, never for a leg signed after its run ended. */
   onLegMined?: (leg: MinedLeg, context?: unknown) => void;
   getCallbacks: () => TxCallbacks;
 }) {
