@@ -1,8 +1,9 @@
 import { useConnection, useChainId } from 'wagmi';
-import { WriteHook, WriteHookParams } from '../hooks';
+import { BatchWriteHook, BatchWriteHookParams } from '../hooks';
 import { useStUsdsData } from './useStUsdsData';
 import { stUsdsAddress, stUsdsImplementationAbi } from '../generated';
-import { useWriteContractFlow } from '../shared/useWriteContractFlow';
+import { getWriteContractCall, withGas } from '../shared/getWriteContractCall';
+import { useTransactionFlow } from '../shared/useTransactionFlow';
 
 export function useStUsdsWithdraw({
   amount,
@@ -13,10 +14,10 @@ export function useStUsdsWithdraw({
   onStart = () => null,
   enabled: activeTabEnabled = true,
   max = false
-}: WriteHookParams & {
+}: Omit<BatchWriteHookParams, 'shouldUseBatch'> & {
   amount: bigint;
   max?: boolean;
-}): WriteHook {
+}): BatchWriteHook {
   const { address: connectedAddress, isConnected } = useConnection();
   const chainId = useChainId();
   const { data: stUsdsData } = useStUsdsData();
@@ -40,14 +41,20 @@ export function useStUsdsWithdraw({
       ? stUsdsData.userMaxWithdrawBuffered >= maxRedeemAssets
       : stUsdsData.userMaxWithdrawBuffered >= amount);
 
-  return useWriteContractFlow({
-    address: stUsdsAddress[chainId as keyof typeof stUsdsAddress],
+  const stUsdsContractAddress = stUsdsAddress[chainId as keyof typeof stUsdsAddress];
+  const withdrawCall = getWriteContractCall({
+    to: stUsdsContractAddress,
     abi: stUsdsImplementationAbi,
     functionName: max ? 'redeem' : 'withdraw',
-    args: [operationAmount, connectedAddress!, connectedAddress!] as const,
+    args: [operationAmount, connectedAddress!, connectedAddress!] as const
+  });
+
+  // A single call: it always goes out as one sequential transaction.
+  return useTransactionFlow({
+    calls: stUsdsContractAddress ? [withGas(withdrawCall, gas)] : [],
     chainId,
-    gas,
     enabled,
+    shouldUseBatch: false,
     onMutate,
     onSuccess,
     onError,
