@@ -21,6 +21,7 @@ const sendCalls = vi.hoisted(() => vi.fn());
 
 const sent = vi.hoisted(() => ({
   id: undefined as string | undefined,
+  error: null as Error | null,
   mutation: undefined as { onMutate?: () => void } | undefined
 }));
 const callsStatus = vi.hoisted(() => ({
@@ -52,7 +53,7 @@ vi.mock('wagmi', () => ({
     sent.mutation = mutation;
     return {
       sendCalls,
-      error: null,
+      error: sent.error,
       data: sent.id ? { id: sent.id } : undefined,
       reset: () => {}
     };
@@ -85,6 +86,7 @@ beforeEach(() => {
   simulation.error = null;
   simulation.structuralFailure = false;
   sent.id = undefined;
+  sent.error = null;
   callsStatus.isSuccess = false;
   callsStatus.error = null;
   callsStatus.data = undefined;
@@ -131,6 +133,17 @@ describe('useSendBatchTransactionFlow — the prepare gate', () => {
     const { result } = renderHook(() => useSendBatchTransactionFlow({ calls, enabled: true }));
 
     expect(result.current.error).toBe(callsStatus.error);
+    expect(result.current.prepareError).toBeNull();
+  });
+
+  it('keeps a wallet rejection out of the prepare error (APP-607)', () => {
+    simulation.prepared = false;
+    simulation.isLoading = true;
+    sent.error = new Error('User rejected the request.');
+
+    const { result } = renderHook(() => useSendBatchTransactionFlow({ calls, enabled: true }));
+
+    expect(result.current.error).toBe(sent.error);
     expect(result.current.prepareError).toBeNull();
   });
 

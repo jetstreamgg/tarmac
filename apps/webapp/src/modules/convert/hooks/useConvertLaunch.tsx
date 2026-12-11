@@ -124,8 +124,8 @@ export function useConvertLaunch({
   const confirmDisabled =
     amount === 0n || !!conversion.disabledReason || !conversion.prepared || conversion.isLoading;
   // This hook outlives the transaction (page-mounted), so pass null while the
-  // form is idle — a stale execution error must not masquerade as a prepare
-  // failure once the engine is disabled.
+  // form is idle: a leftover simulation error must not linger once the engine
+  // is disabled.
   const errorMessage = enginePrepareErrorMessage(
     conversion.prepared,
     amount > 0n ? conversion.prepareError : null

@@ -32,6 +32,8 @@ const wagmi = vi.hoisted(() => ({
   mutationHash: undefined as `0x${string}` | undefined,
   // a write waiting in the wallet
   isPending: false,
+  // the write mutation's error (a wallet rejection)
+  writeError: null as Error | null,
   // the outcome hook's speed-up callback, as the engine last passed it
   onRepriced: undefined as undefined | ((from: string, to: string) => void),
   // current receipt state, keyed off the active hash by the test driver
@@ -93,7 +95,7 @@ vi.mock('wagmi', () => ({
     wagmi.onWriteError = opts.mutation.onError;
     return {
       writeContract: wagmi.writeContract,
-      error: null,
+      error: wagmi.writeError,
       data: wagmi.mutationHash,
       isPending: wagmi.isPending,
       reset: wagmi.resetWrite
@@ -148,6 +150,7 @@ function resetWagmi() {
   wagmi.refetchGate = undefined;
   wagmi.mutationHash = undefined;
   wagmi.isPending = false;
+  wagmi.writeError = null;
   wagmi.receipt = { isLoading: false, isSuccess: false, error: null, failureReason: null };
 }
 
@@ -505,6 +508,27 @@ describe('useSequentialTransactionFlow — premature SUCCESS guard (bug #1)', ()
 // APP-448 — what a confirm after a wallet rejection executes. The engine
 // rebuilds `calls` from the live form; a stand-in call name plays the part of
 // "same call, edited args".
+describe('useSequentialTransactionFlow — prepareError (APP-607)', () => {
+  beforeEach(resetWagmi);
+  afterEach(() => vi.clearAllMocks());
+
+  it('keeps a past wallet rejection out of prepareError', () => {
+    wagmi.writeError = new Error('User rejected the request');
+    const { result } = renderHook(() => useSequentialTransactionFlow({ calls: [SUPPLY] }));
+
+    expect(result.current.error).toBe(wagmi.writeError);
+    expect(result.current.prepareError).toBeNull();
+  });
+
+  it('reports a failed simulation as prepareError', () => {
+    wagmi.writeError = new Error('User rejected the request');
+    wagmi.simulationErrors = { supply: new Error('execution reverted') };
+    const { result } = renderHook(() => useSequentialTransactionFlow({ calls: [SUPPLY] }));
+
+    expect(result.current.prepareError).toBe(wagmi.simulationErrors.supply);
+  });
+});
+
 describe('useSequentialTransactionFlow — retry after a wallet rejection (APP-448)', () => {
   beforeEach(resetWagmi);
   afterEach(() => vi.clearAllMocks());

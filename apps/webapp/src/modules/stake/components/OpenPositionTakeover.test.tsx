@@ -41,6 +41,7 @@ const h = vi.hoisted(() => ({
   simulationError: null as Error | null,
   // Launch-engine knobs (see the useStakeLaunch/useStakeManageLaunch mocks).
   launchError: null as Error | null,
+  staleWriteError: null as Error | null,
   launchLoading: false
 }));
 
@@ -218,7 +219,7 @@ vi.mock('../hooks/useStakeManageLaunch', async importOriginal => {
         shouldUseBatch: false,
         prepared: h.prepared,
         isLoading: h.launchLoading,
-        error: h.launchError,
+        error: h.staleWriteError ?? h.launchError,
         prepareError: h.launchError
       };
     }
@@ -240,7 +241,7 @@ vi.mock('../hooks/useStakeLaunch', async importOriginal => {
         shouldUseBatch: false,
         prepared: h.prepared,
         isLoading: h.launchLoading,
-        error: h.launchError,
+        error: h.staleWriteError ?? h.launchError,
         prepareError: h.launchError
       };
     }
@@ -315,6 +316,7 @@ describe('OpenPositionTakeover', () => {
     h.debtCeilingUtilization = 0.5;
     h.simulationError = null;
     h.launchError = null;
+    h.staleWriteError = null;
     h.launchLoading = false;
   });
   afterEach(() => {
@@ -779,6 +781,7 @@ describe('OpenPositionTakeover — reopen mode (F6, UX 1194:21595 / 1194:21914)'
     h.debtCeilingUtilization = 0.5;
     h.simulationError = null;
     h.launchError = null;
+    h.staleWriteError = null;
     h.launchLoading = false;
   });
   afterEach(() => {
@@ -1006,6 +1009,7 @@ describe('OpenPositionTakeover — simulation and engine errors (APP-490)', () =
     h.debtCeilingUtilization = 0.5;
     h.simulationError = null;
     h.launchError = null;
+    h.staleWriteError = null;
     h.launchLoading = false;
   });
   afterEach(() => {
@@ -1049,6 +1053,16 @@ describe('OpenPositionTakeover — simulation and engine errors (APP-490)', () =
     h.prepared = false;
     h.launchError = new Error('execution reverted');
     h.launchLoading = true;
+    renderTakeover();
+    typeStakeAmount('100');
+
+    expect(screen.queryByTestId('stake-takeover-error')).toBeNull();
+  });
+
+  it('does not show a past wallet rejection as a prepare error once the re-simulation settles (APP-607)', () => {
+    h.prepared = false;
+    h.staleWriteError = new Error('User rejected the request.');
+    h.launchLoading = false;
     renderTakeover();
     typeStakeAmount('100');
 

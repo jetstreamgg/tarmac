@@ -36,8 +36,8 @@ export type EngineHookResult = {
   calls?: Call[];
   isBatch?: boolean;
   nextCalls?: Call[];
-  /** Plain-write engines report a failed prepare simulation here. */
-  prepareError?: Error | null;
+  /** The prepare failure alone (simulation, allowance read), without a past write's error. */
+  prepareError: Error | null;
 };
 
 /**
@@ -61,11 +61,10 @@ export function useBatchSupportPending(): boolean {
 }
 
 /**
- * Map the routed engine hook onto the launch result. Plain-write engines
- * report a failed prepare simulation via `prepareError` (the batch engines
- * fold everything into `error`) — promoted so the modal surfaces simulation
- * failures, the stUSDS launch precedent. `execute` can be overridden where
- * the launch hook routes it itself (the savings seam).
+ * Map the routed engine hook onto the launch result. `error` folds in the
+ * prepare failure so the modal surfaces it; `prepareError` carries it alone,
+ * for prepare-error copy. `execute` can be overridden where the launch hook
+ * routes it itself (the savings seam).
  */
 export function toLaunchResult(
   activeHook: EngineHookResult,

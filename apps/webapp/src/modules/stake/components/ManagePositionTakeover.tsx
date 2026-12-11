@@ -511,10 +511,9 @@ export function ManagePositionTakeover({
   });
 
   // This host outlives the transaction (page-mounted), so pass null while the
-  // form is invalid — a stale execution error must not masquerade as a prepare
-  // failure once the engine is disabled. Same while the engine is re-simulating
-  // (`prepared` dips false with the previous run's write/mining error still
-  // set): a genuine prepare failure survives the load and shows on settle.
+  // form is invalid: a leftover simulation error must not linger once the
+  // engine is disabled. Same while the engine is re-simulating: a genuine
+  // prepare failure survives the load and shows on settle.
   //
   // One message at a time: while a card shows its own error or notice (the
   // debt ceiling, the borrow minimum), the prepare failure isn't shown.
