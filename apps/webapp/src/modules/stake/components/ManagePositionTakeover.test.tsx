@@ -261,7 +261,8 @@ vi.mock('../hooks/useStakeManageLaunch', async importOriginal => {
         shouldUseBatch: false,
         prepared: h.prepared,
         isLoading: h.launchLoading,
-        error: h.launchError
+        error: h.launchError,
+        prepareError: h.launchError
       };
     }
   };

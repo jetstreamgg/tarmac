@@ -147,6 +147,7 @@ vi.mock('@/hooks', async importOriginal => {
         prepared: !hoisted.writeError,
         isLoading: false,
         error: hoisted.writeError,
+        prepareError: hoisted.writeError ?? null,
         currentCallIndex: 0
       };
     }

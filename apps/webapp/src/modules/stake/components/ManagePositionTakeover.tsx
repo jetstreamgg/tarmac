@@ -491,7 +491,7 @@ export function ManagePositionTakeover({
     usdValue,
     prepared,
     isLoading: launchLoading,
-    error: launchError
+    prepareError: launchPrepareError
   } = useStakeManageLaunch({
     urnIndex: BigInt(urnIndex),
     urnAddress: detail.urnAddress,
@@ -526,7 +526,7 @@ export function ManagePositionTakeover({
         (state.borrowMode === 'borrow' && collateralData?.debtCeilingUtilization === 1)));
   const launchErrorMessage = cardMessageShown
     ? undefined
-    : enginePrepareErrorMessage(prepared, formValid && !launchLoading ? launchError : null);
+    : enginePrepareErrorMessage(prepared, formValid && !launchLoading ? launchPrepareError : null);
   const confirmHold = useStakeConfirmHold({
     usdValue,
     actionable: formValid && prepared && !launchLoading,
@@ -566,7 +566,7 @@ export function ManagePositionTakeover({
   // anything about the whole form (the wrong chain, screening, an unmapped
   // revert) under the last card. Its own element per failure, so the alert
   // mounts fresh for screen readers.
-  const noteCard = confirmHold.alert?.kind === 'prepare' ? stakeRevertCard(launchError) : undefined;
+  const noteCard = confirmHold.alert?.kind === 'prepare' ? stakeRevertCard(launchPrepareError) : undefined;
   const blockedNote = confirmHold.alert && (
     <p
       className="text-statusError text-sm"

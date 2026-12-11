@@ -119,6 +119,19 @@ describe('useSendBatchTransactionFlow — the prepare gate', () => {
 
     expect(result.current.prepared).toBe(false);
     expect(result.current.error?.message).toContain('Dai/insufficient-allowance');
+    expect(result.current.prepareError).toBe(simulation.error);
+  });
+
+  it('keeps a failed send out of the prepare error (APP-607)', () => {
+    simulation.prepared = true;
+    simulation.isLoading = false;
+    sent.id = '0xbundle';
+    callsStatus.error = new Error('Bundle status unavailable');
+
+    const { result } = renderHook(() => useSendBatchTransactionFlow({ calls, enabled: true }));
+
+    expect(result.current.error).toBe(callsStatus.error);
+    expect(result.current.prepareError).toBeNull();
   });
 
   it('never sends a bundle that did not simulate clean, even if execute() is forced', () => {

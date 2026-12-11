@@ -206,6 +206,7 @@ export function useBatchPendleConvert({
 
   return {
     ...flow,
-    error: flow.error || allowanceError || verifyError
+    error: flow.error || allowanceError || verifyError,
+    prepareError: flow.prepareError || allowanceError || verifyError
   };
 }

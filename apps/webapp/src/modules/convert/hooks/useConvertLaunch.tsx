@@ -126,7 +126,10 @@ export function useConvertLaunch({
   // This hook outlives the transaction (page-mounted), so pass null while the
   // form is idle — a stale execution error must not masquerade as a prepare
   // failure once the engine is disabled.
-  const errorMessage = enginePrepareErrorMessage(conversion.prepared, amount > 0n ? conversion.error : null);
+  const errorMessage = enginePrepareErrorMessage(
+    conversion.prepared,
+    amount > 0n ? conversion.prepareError : null
+  );
 
   // Read-only: the row shows a dash until this resolves, and the confirm button never
   // waits on it.

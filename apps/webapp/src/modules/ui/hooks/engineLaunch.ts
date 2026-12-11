@@ -17,6 +17,8 @@ export interface EngineLaunchResult {
   prepared: boolean;
   isLoading: boolean;
   error: Error | null;
+  /** The engine's prepare failure alone: what a prepare-error message reads, so a past wallet rejection never shows as one. */
+  prepareError: Error | null;
   /** The routed engine's calls, for estimating the flow's network fee. */
   calls: Call[];
   /** Whether those calls go out bundled — the batch costs less than the sequence. */
@@ -76,6 +78,7 @@ export function toLaunchResult(
     prepared: activeHook.prepared,
     isLoading: activeHook.isLoading,
     error: activeHook.error ?? activeHook.prepareError ?? null,
+    prepareError: activeHook.prepareError ?? null,
     calls: activeHook.calls ?? [],
     isBatch: !!activeHook.isBatch,
     // A single write sends exactly its calls, so it needs no separate report.

@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   prepared: true,
   launchLoading: false,
   launchError: null as Error | null,
+  staleWriteError: null as Error | null,
   voteDelegate: undefined as `0x${string}` | undefined,
   rewardContract: '0xB44C2Fb4181D7Cb06bdFf34A46FdFe4a259B40Fc' as `0x${string}`,
   rewardDeprecated: false,
@@ -144,7 +145,8 @@ vi.mock('../hooks/useStakeManageLaunch', async importOriginal => {
         legCount: 1,
         prepared: h.prepared,
         isLoading: h.launchLoading,
-        error: h.launchError,
+        error: h.staleWriteError ?? h.launchError,
+        prepareError: h.launchError,
         usdValue: 5
       };
     }
@@ -205,6 +207,7 @@ describe('StakeChangeSelectionModal', () => {
     h.prepared = true;
     h.launchLoading = false;
     h.launchError = null;
+    h.staleWriteError = null;
     h.voteDelegate = CURRENT_DELEGATE;
     h.rewardContract = lsSkySkyRewardAddress[1];
     h.rewardDeprecated = false;
@@ -315,6 +318,15 @@ describe('StakeChangeSelectionModal', () => {
 
     expect(lastUpdate().entry.confirmDisabled).toBe(true);
     expect(lastUpdate().entry.errorMessage).toBeTruthy();
+  });
+
+  it('does not show a past wallet rejection as a prepare error while the engine re-prepares (APP-607)', () => {
+    h.staleWriteError = new Error('User rejected the request.');
+    h.prepared = false;
+    renderPanel('reward');
+    fireEvent.click(screen.getByTestId(`stake-manage-reward-${lsSkyUsdsRewardAddress[1].toLowerCase()}`));
+
+    expect(lastUpdate().entry.errorMessage).toBeUndefined();
   });
 
   it('freezes the entry once the transaction leaves IDLE', () => {
