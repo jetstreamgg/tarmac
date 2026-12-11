@@ -109,9 +109,10 @@ export function SavingsModalForm({
     switchOrigin
   } = form;
 
-  const { execute, nextCalls, steps, prepared, error, calls, isBatch } = useSavingsLaunch(engineParams);
+  const { execute, nextCalls, steps, prepared, prepareError, calls, isBatch } =
+    useSavingsLaunch(engineParams);
   const disabled = !amountReady || !prepared;
-  const errorMessage = enginePrepareErrorMessage(prepared, error);
+  const errorMessage = enginePrepareErrorMessage(prepared, prepareError);
 
   // Read-only: the row shows a dash until this resolves, and the confirm button never
   // waits on it.

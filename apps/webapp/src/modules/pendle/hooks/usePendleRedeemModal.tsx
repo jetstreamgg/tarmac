@@ -113,8 +113,8 @@ export function usePendleRedeemModal(market: PendleMarketConfig) {
   // modal so users see consistent guidance across all three flows. Only while
   // unprepared, so a recovered simulation drops the stale message.
   const prepareErrorMessage = useMemo<string | undefined>(
-    () => (!writeHook.prepared ? pendleClaimPrepareErrorMessage(writeHook.error) : undefined),
-    [writeHook.prepared, writeHook.error]
+    () => (!writeHook.prepared ? pendleClaimPrepareErrorMessage(writeHook.prepareError) : undefined),
+    [writeHook.prepared, writeHook.prepareError]
   );
   // As in the buy/sell modal: a quote failure wins once no usable quote
   // remains, and a prepare failure shows otherwise. Claim-specific copy, since

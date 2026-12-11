@@ -338,11 +338,11 @@ export function PendleModalForm({
     () =>
       !writeHook.prepared
         ? pendlePrepareErrorMessage(
-            writeHook.error,
+            writeHook.prepareError,
             t`Current market price exceeds your slippage tolerance. Adjust slippage on the review screen, or wait for the quote to refresh.`
           )
         : undefined,
-    [writeHook.prepared, writeHook.error]
+    [writeHook.prepared, writeHook.prepareError]
   );
   const errorMessage = matured
     ? isSupply

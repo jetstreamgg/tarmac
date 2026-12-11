@@ -95,9 +95,10 @@ export function RewardsModalForm({
     setPercentAmount
   } = form;
 
-  const { execute, nextCalls, steps, prepared, error, calls, isBatch } = useRewardsLaunch(engineParams);
+  const { execute, nextCalls, steps, prepared, prepareError, calls, isBatch } =
+    useRewardsLaunch(engineParams);
   const disabled = !amountReady || !prepared;
-  const errorMessage = enginePrepareErrorMessage(prepared, error);
+  const errorMessage = enginePrepareErrorMessage(prepared, prepareError);
 
   // Read-only: the row shows a dash until this resolves, and the confirm button never
   // waits on it.

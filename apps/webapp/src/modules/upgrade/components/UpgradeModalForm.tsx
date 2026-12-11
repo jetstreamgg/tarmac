@@ -89,7 +89,7 @@ export function UpgradeModalForm({
   const amountReady = isConnected && amount > 0n && !insufficient && !debouncePending && !feeUnknown;
 
   const runActive = useTransactionRunActive();
-  const { execute, nextCalls, steps, prepared, error, calls, isBatch } = useUpgradeLaunch({
+  const { execute, nextCalls, steps, prepared, prepareError, calls, isBatch } = useUpgradeLaunch({
     token,
     amount: debouncedAmount,
     // Held on through a run the amount check no longer passes (see useTransactionRunActive).
@@ -117,7 +117,7 @@ export function UpgradeModalForm({
   // see `confirmAction`), and reverts to the gated "Continue" once connected.
   const { openConnectModal } = useConnectModal();
   const disabled = isConnected && (!amountReady || !prepared);
-  const errorMessage = enginePrepareErrorMessage(prepared, error);
+  const errorMessage = enginePrepareErrorMessage(prepared, prepareError);
 
   const { isModalOpen, isMinimized } = useTransaction();
 

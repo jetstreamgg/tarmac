@@ -93,7 +93,7 @@ export function VaultModalForm({
     setPercentAmount
   } = form;
 
-  const { execute, nextCalls, steps, prepared, error, calls, isBatch } = useVaultLaunch(engineParams);
+  const { execute, nextCalls, steps, prepared, prepareError, calls, isBatch } = useVaultLaunch(engineParams);
   // Read-only: the row shows a dash until this resolves, and the confirm button never
   // waits on it.
   // Kept on while a new amount settles, showing the settled one's fee: turning it off
@@ -104,7 +104,7 @@ export function VaultModalForm({
     enabled: amountReady || debouncePending
   });
   const disabled = !amountReady || !prepared;
-  const errorMessage = enginePrepareErrorMessage(prepared, error);
+  const errorMessage = enginePrepareErrorMessage(prepared, prepareError);
 
   // The stars accent marks an incentive-boosted rate, mirroring the vault rate
   // popover (`MorphoRateBreakdownPopover`) — read from the same market data.

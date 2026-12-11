@@ -21,6 +21,7 @@ const sendCalls = vi.hoisted(() => vi.fn());
 
 const sent = vi.hoisted(() => ({
   id: undefined as string | undefined,
+  error: null as Error | null,
   mutation: undefined as { onMutate?: () => void } | undefined
 }));
 const callsStatus = vi.hoisted(() => ({
@@ -52,7 +53,7 @@ vi.mock('wagmi', () => ({
     sent.mutation = mutation;
     return {
       sendCalls,
-      error: null,
+      error: sent.error,
       data: sent.id ? { id: sent.id } : undefined,
       reset: () => {}
     };
@@ -85,6 +86,7 @@ beforeEach(() => {
   simulation.error = null;
   simulation.structuralFailure = false;
   sent.id = undefined;
+  sent.error = null;
   callsStatus.isSuccess = false;
   callsStatus.error = null;
   callsStatus.data = undefined;
@@ -119,6 +121,30 @@ describe('useSendBatchTransactionFlow — the prepare gate', () => {
 
     expect(result.current.prepared).toBe(false);
     expect(result.current.error?.message).toContain('Dai/insufficient-allowance');
+    expect(result.current.prepareError).toBe(simulation.error);
+  });
+
+  it('keeps a failed send out of the prepare error (APP-607)', () => {
+    simulation.prepared = true;
+    simulation.isLoading = false;
+    sent.id = '0xbundle';
+    callsStatus.error = new Error('Bundle status unavailable');
+
+    const { result } = renderHook(() => useSendBatchTransactionFlow({ calls, enabled: true }));
+
+    expect(result.current.error).toBe(callsStatus.error);
+    expect(result.current.prepareError).toBeNull();
+  });
+
+  it('keeps a wallet rejection out of the prepare error (APP-607)', () => {
+    simulation.prepared = false;
+    simulation.isLoading = true;
+    sent.error = new Error('User rejected the request.');
+
+    const { result } = renderHook(() => useSendBatchTransactionFlow({ calls, enabled: true }));
+
+    expect(result.current.error).toBe(sent.error);
+    expect(result.current.prepareError).toBeNull();
   });
 
   it('never sends a bundle that did not simulate clean, even if execute() is forced', () => {

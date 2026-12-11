@@ -557,6 +557,7 @@ export function useSequentialTransactionFlow(
     isLoading: isSimulationLoading || isMining || (isExecuting && !hasFailed),
     prepared,
     error: writeError || txFailure || simulationError,
+    prepareError: simulationError,
     currentCallIndex: currentIndex,
     reset,
     release,

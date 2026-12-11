@@ -11,8 +11,8 @@ import { revertMessage } from '@/lib/revertMessages';
  * message with the next render, and post-submission failures (which leave
  * `prepared` true) stay owned by the transaction screen. Hosts that outlive a
  * transaction (the stake takeovers, convert) additionally pass `null` while
- * their form is idle, so a stale execution error can't masquerade as a prepare
- * failure once the engine is disabled.
+ * their form is idle. Pass the engine's `prepareError`, never its `error`: a
+ * past wallet rejection or write failure must not read as a prepare failure.
  */
 export function enginePrepareErrorMessage(
   prepared: boolean,
