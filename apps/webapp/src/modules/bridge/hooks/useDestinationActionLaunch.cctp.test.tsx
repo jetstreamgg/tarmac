@@ -6,6 +6,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { i18n } from '@lingui/core';
 import { createElement, type ReactNode } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TransactionReceipt } from 'viem';
+import type { MinedLeg } from '@/hooks/hooks';
 import type { TransactionConfig, TxCallbacks } from '@/modules/ui/context/transactionContract';
 import { TxStatus } from '@/modules/ui/lib/txStatus';
 import { applyProgress, createPendingBridge } from '../model/pendingTransitions';
@@ -27,6 +29,7 @@ type ClaimParams = {
   chainId?: number;
   account?: string;
   batch?: boolean;
+  onLegMined?: (leg: MinedLeg, context?: unknown) => void;
   getCallbacks: () => TxCallbacks;
 };
 
@@ -303,14 +306,30 @@ describe('useDestinationActionLaunch: CCTP claim', () => {
           functionName ? ({ functionName } as unknown as Parameters<TxCallbacks['onMutate']>[0]) : undefined
         )
       );
+    /** As the engine does: a leg's receipt reaches `onLegMined` with the context of the run that prompted it. */
+    const mined = (functionName: string, { isLast = false, run = 0 } = {}) =>
+      act(() =>
+        mocks.claim.params!.onLegMined!(
+          {
+            index: 0,
+            isLast,
+            hash: '0xleg',
+            sentHash: '0xleg',
+            functionName,
+            receipt: { status: 'success', transactionHash: '0xleg' } as unknown as TransactionReceipt
+          },
+          (vi.mocked(mocks.claim.execute).mock.calls.at(run) as unknown[] | undefined)?.[0]
+        )
+      );
 
-    it('says the USDC was claimed once a leg after the claim starts: the claim mined before it', () => {
+    // APP-665: from the receive's receipt, so a run whose next prompt never opens says it too.
+    it('says the USDC was claimed once the receive mined with legs left', () => {
       const { launched, callbacks } = confirmClaim();
       expect(launched.toast?.error).toBe('Claim failed');
       mutate(callbacks, 'receiveMessage');
       expect(toastUpdates()).toEqual([]);
 
-      mutate(callbacks, 'sellGem');
+      mined('receiveMessage');
       expect(toastUpdates()).toEqual([
         {
           sessionId: launched.sessionId,
@@ -319,13 +338,23 @@ describe('useDestinationActionLaunch: CCTP claim', () => {
       ]);
     });
 
-    it('says it from the approve too, once', () => {
+    it('says it once, and not from a later prompt or leg', () => {
       const { callbacks } = confirmClaim();
       mutate(callbacks, 'receiveMessage');
       mutate(callbacks, 'approve');
       mutate(callbacks, 'sellGem');
+      expect(toastUpdates()).toEqual([]);
+      mined('receiveMessage');
+      mined('approve');
+      mined('sellGem', { isLast: true });
       expect(toastUpdates()).toHaveLength(1);
       expect(toastUpdates()[0].partial.toast).toMatchObject({ error: CLAIMED });
+    });
+
+    it('keeps Claim failed for a claim-only run, whose receive is its last leg', () => {
+      confirmClaim();
+      mined('receiveMessage', { isLast: true });
+      expect(toastUpdates()).toEqual([]);
     });
 
     it('keeps Claim failed for a bundle: its calls succeed or fail together', () => {
@@ -338,14 +367,18 @@ describe('useDestinationActionLaunch: CCTP claim', () => {
       mocks.safe = true;
       const { callbacks } = confirmClaim();
       mutate(callbacks, 'receiveMessage');
+      mined('receiveMessage');
       mutate(callbacks, 'sellGem');
       expect(toastUpdates()).toEqual([]);
     });
 
     it("leaves a newer Confirm's toast alone", () => {
       const { result, card, callbacks } = confirmClaim();
+      mutate(callbacks, 'receiveMessage');
       act(() => result.current.launch(card));
       act(() => mocks.launched.at(-1)!.onConfirm!());
+      // The first run's receive mines under the second Confirm.
+      mined('receiveMessage', { run: 0 });
       mutate(callbacks, 'sellGem');
       expect(toastUpdates()).toEqual([]);
     });
