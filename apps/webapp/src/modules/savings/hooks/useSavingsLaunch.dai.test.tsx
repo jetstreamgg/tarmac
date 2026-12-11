@@ -24,7 +24,6 @@ const h = vi.hoisted(() => ({
   // mistaken for the routed engine.
   activeSupplyExecute: vi.fn(),
   idleSupplyExecute: vi.fn(),
-  withdrawExecute: vi.fn(),
   // USDS -> sUSDS allowance (useSavingsAllowance) and DAI -> daiUsds allowance
   // (useTokenAllowance). Both derivations live inside the engine; the test only
   // controls the on-chain values they read.
@@ -78,19 +77,6 @@ vi.mock('@/hooks/savings/useReadSavingsUsds', async importOriginal => {
     useReadSavingsUsdsBalanceOf: () => ({ data: undefined })
   };
 });
-
-// Withdraw engine seam (mounted unconditionally by the orchestrator, disabled here).
-vi.mock('@/hooks/shared/useWriteContractFlow', () => ({
-  useWriteContractFlow: () => ({
-    error: null,
-    prepareError: null,
-    isLoading: false,
-    prepared: false,
-    execute: h.withdrawExecute,
-    data: undefined,
-    retryPrepare: () => undefined
-  })
-}));
 
 // Capture the Call[] the ACTIVE batch engine hands to the transaction flow. The
 // orchestrator mounts BOTH useBatchSavingsSupply and useBatchUpgradeAndSavingsSupply
@@ -208,7 +194,6 @@ describe('useSavingsLaunch — mainnet DAI upgrade-and-supply calldata parity', 
     h.capturedCalls = [];
     h.activeSupplyExecute.mockClear();
     h.idleSupplyExecute.mockClear();
-    h.withdrawExecute.mockClear();
     h.usdsAllowance = 0n;
     h.daiAllowance = 0n;
   });
@@ -318,7 +303,6 @@ describe('useSavingsLaunch — DAI upgrade-and-supply routing + steps', () => {
     h.capturedCalls = [];
     h.activeSupplyExecute.mockClear();
     h.idleSupplyExecute.mockClear();
-    h.withdrawExecute.mockClear();
     h.usdsAllowance = 0n;
     h.daiAllowance = 0n;
   });
@@ -359,6 +343,5 @@ describe('useSavingsLaunch — DAI upgrade-and-supply routing + steps', () => {
     act(() => result.current.execute());
     expect(h.activeSupplyExecute).toHaveBeenCalledTimes(1);
     expect(h.idleSupplyExecute).not.toHaveBeenCalled();
-    expect(h.withdrawExecute).not.toHaveBeenCalled();
   });
 });

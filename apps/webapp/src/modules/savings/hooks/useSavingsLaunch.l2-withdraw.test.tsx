@@ -67,18 +67,6 @@ vi.mock('@/hooks/savings/useReadSavingsUsds', async importOriginal => {
   };
 });
 
-vi.mock('@/hooks/shared/useWriteContractFlow', () => ({
-  useWriteContractFlow: () => ({
-    error: null,
-    prepareError: null,
-    isLoading: false,
-    prepared: false,
-    execute: () => undefined,
-    data: undefined,
-    retryPrepare: () => undefined
-  })
-}));
-
 // Capture the exact Call[] the routed PSM engine hands to the transaction flow —
 // the only channel through which calldata leaves useBatchPsmSwapExactIn /
 // useBatchPsmSwapExactOut. The orchestrator mounts six engines; three batch

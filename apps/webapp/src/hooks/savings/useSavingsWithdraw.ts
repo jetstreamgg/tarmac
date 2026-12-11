@@ -1,5 +1,5 @@
 import { useConnection, useChainId } from 'wagmi';
-import { WriteHook, WriteHookParams } from '../hooks';
+import { BatchWriteHook, BatchWriteHookParams } from '../hooks';
 import { useSavingsData } from './useSavingsData';
 import {
   useReadSavingsUsds,
@@ -7,7 +7,8 @@ import {
   sUsdsImplementationAbi,
   useReadSavingsUsdsBalanceOf
 } from './useReadSavingsUsds';
-import { useWriteContractFlow } from '../shared/useWriteContractFlow';
+import { getWriteContractCall, withGas } from '../shared/getWriteContractCall';
+import { useTransactionFlow } from '../shared/useTransactionFlow';
 
 export function useSavingsWithdraw({
   amount,
@@ -18,10 +19,10 @@ export function useSavingsWithdraw({
   onStart = () => null,
   enabled: activeTabEnabled = true,
   max = false
-}: WriteHookParams & {
+}: Omit<BatchWriteHookParams, 'shouldUseBatch'> & {
   amount: bigint;
   max?: boolean;
-}): WriteHook {
+}): BatchWriteHook {
   const { address: connectedAddress, isConnected } = useConnection();
   const chainId = useChainId();
   const { data: savingsData } = useSavingsData();
@@ -46,14 +47,20 @@ export function useSavingsWithdraw({
       : // Only enabled if user has a balance in Savings which is GTE the amount to withdraw
         !!savingsData && savingsData.userSavingsBalance >= amount && amount > 0n);
 
-  return useWriteContractFlow({
-    address: sUsdsAddress[chainId as keyof typeof sUsdsAddress],
+  const savingsAddress = sUsdsAddress[chainId as keyof typeof sUsdsAddress];
+  const withdrawCall = getWriteContractCall({
+    to: savingsAddress,
     abi: sUsdsImplementationAbi,
     functionName: max ? 'redeem' : 'withdraw',
-    args: [max ? (shares ?? 0n) : amount, connectedAddress!, connectedAddress!],
+    args: [max ? (shares ?? 0n) : amount, connectedAddress!, connectedAddress!]
+  });
+
+  // A single call: it always goes out as one sequential transaction.
+  return useTransactionFlow({
+    calls: savingsAddress ? [withGas(withdrawCall, gas)] : [],
     chainId,
-    gas,
     enabled,
+    shouldUseBatch: false,
     onMutate,
     onSuccess,
     onError,
