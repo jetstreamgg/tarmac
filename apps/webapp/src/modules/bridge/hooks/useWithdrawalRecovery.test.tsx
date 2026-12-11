@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   recoverBurns: vi.fn(async () => 0),
   burnLookup: vi.fn(),
   clients: new Set<string>(['base', 'optimism', 'unichain', 'arbitrum']),
+  forks: new Set<string>(),
   head: 100n
 }));
 
@@ -30,7 +31,8 @@ vi.mock('./usePendingScope', () => ({
 vi.mock('./adapterContext', () => ({
   wagmiAdapterContext: () => ({
     getClient: (network: string) =>
-      mocks.clients.has(network) ? { network, getBlockNumber: async () => mocks.head } : undefined
+      mocks.clients.has(network) ? { network, getBlockNumber: async () => mocks.head } : undefined,
+    readsFork: (network: string) => mocks.forks.has(network)
   })
 }));
 vi.mock('../adapters/nativeWithdrawal/discovery', () => ({ discoverNativeWithdrawals: mocks.discover }));
@@ -73,9 +75,21 @@ describe('useWithdrawalRecovery', () => {
     mocks.burns.mockResolvedValue({ burns: [], complete: true });
     mocks.recoverBurns.mockClear();
     mocks.clients = new Set(['base', 'optimism', 'unichain', 'arbitrum']);
+    mocks.forks = new Set();
     mocks.head = 100n;
   });
   afterEach(() => vi.useRealTimers());
+
+  it('tells the scan which L2s are read through a Tenderly fork, whose RPC caps the block range', async () => {
+    mocks.forks = new Set(['base']);
+    mocks.discover.mockResolvedValue({ withdrawals: [], complete: true });
+    renderHook(() => useWithdrawalRecovery(), { wrapper });
+    await vi.advanceTimersByTimeAsync(0);
+    const forkOf = (network: string) =>
+      mocks.discover.mock.calls.map(([args]) => args).find(args => args.network === network)?.fork;
+    expect(forkOf('base')).toBe(true);
+    expect(forkOf('optimism')).toBe(false);
+  });
 
   it("scans each L2 up to its head for the account's withdrawals and recovers them by that L2's lookup", async () => {
     mocks.discover.mockImplementation(async ({ network }: { network: string }) => ({

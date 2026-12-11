@@ -24,6 +24,12 @@ export const WITHDRAWAL_SCAN_BLOCKS: Record<NativeDepositNetwork, bigint> = {
   arbitrum: 10_500_000n
 };
 
+/**
+ * The most blocks a scan covers on a Tenderly fork, whose RPC refuses a log query over more
+ * (`query exceeds max block range 100000`). A fork's own withdrawals sit in its last blocks.
+ */
+export const FORK_SCAN_BLOCKS = 100_000n;
+
 /** An L2 transaction with a USDS withdrawal to Ethereum the account sent or receives. */
 export type DiscoveredWithdrawal = { txHash: Hex; blockNumber: bigint };
 
@@ -70,20 +76,24 @@ export function withdrawalsInLogs(
  * The account's USDS withdrawals to Ethereum from `network`, sent or received,
  * in the network's scan window up to `toBlock`, in one query. The logs
  * are filtered by token only (traffic is tiny), so sender and recipient come
- * back alike. Logs that can't be read leave `complete` false.
+ * back alike. On a Tenderly fork (`fork`) the window is cut to what its RPC
+ * answers. Logs that can't be read leave `complete` false.
  */
 export async function discoverNativeWithdrawals({
   l2,
   network,
   account,
-  toBlock
+  toBlock,
+  fork = false
 }: {
   l2: Pick<ChainReader, 'getLogs'>;
   network: NativeDepositNetwork;
   account: string;
   toBlock: bigint;
+  fork?: boolean;
 }): Promise<{ withdrawals: DiscoveredWithdrawal[]; complete: boolean }> {
-  const window = WITHDRAWAL_SCAN_BLOCKS[network];
+  const whole = WITHDRAWAL_SCAN_BLOCKS[network];
+  const window = fork && whole > FORK_SCAN_BLOCKS ? FORK_SCAN_BLOCKS : whole;
   const range = { fromBlock: toBlock >= window ? toBlock - window + 1n : 0n, toBlock, strict: true } as const;
   let logs: Log[];
   try {
