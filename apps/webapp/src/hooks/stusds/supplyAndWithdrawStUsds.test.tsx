@@ -9,18 +9,22 @@ import { useStUsdsWithdraw } from './useStUsdsWithdraw';
 import { TENDERLY_CHAIN_ID } from '../constants';
 import { waitForPreparedExecuteAndMine } from '../../../test/hooks/helpers';
 import { useStUsdsData } from './useStUsdsData';
-import { useWriteContractFlow } from '../shared/useWriteContractFlow';
+import { getWriteContractCall, withGas } from '../shared/getWriteContractCall';
+import { useTransactionFlow } from '../shared/useTransactionFlow';
 
 // The app deposits through the approve-then-act engine, so there is no standalone
-// deposit hook any more. A plain write seeds the position the withdraw cases need.
+// deposit hook any more. A single-call flow seeds the position the withdraw cases need.
 function useSeedDeposit(amount: bigint) {
-  return useWriteContractFlow({
-    address: stUsdsAddress[TENDERLY_CHAIN_ID],
+  const depositCall = getWriteContractCall({
+    to: stUsdsAddress[TENDERLY_CHAIN_ID],
     abi: stUsdsImplementationAbi,
     functionName: 'deposit',
-    args: [amount, TEST_WALLET_ADDRESS],
+    args: [amount, TEST_WALLET_ADDRESS]
+  });
+  return useTransactionFlow({
+    calls: [withGas(depositCall, GAS)],
     chainId: TENDERLY_CHAIN_ID,
-    gas: GAS,
+    shouldUseBatch: false,
     enabled: true
   });
 }

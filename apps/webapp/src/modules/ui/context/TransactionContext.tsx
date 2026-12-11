@@ -401,7 +401,7 @@ export function TransactionProvider({
   // redeem, the stake takeovers) keep their engine host mounted on the page,
   // so it re-renders after teardown and react-query hands the LIVE mutation
   // the newest options (MutationObserver.setOptions pushes into a pending
-  // Mutation, and useWriteContractFlow's receipt effect closes over the
+  // Mutation, and the engine's receipt effect closes over the
   // current render) — a late callback from an abandoned write would arrive
   // carrying the CURRENT generation and sail through.
   //

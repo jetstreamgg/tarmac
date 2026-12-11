@@ -1,17 +1,7 @@
 import { UseQueryOptions } from '@tanstack/react-query';
-import {
-  type WriteContractReturnType,
-  type SimulateContractErrorType,
-  type SendCallsParameters
-} from 'wagmi/actions';
-import {
-  type Call,
-  type Abi,
-  type ContractFunctionArgs,
-  type ContractFunctionName,
-  type TransactionReceipt
-} from 'viem';
-import type { Config, UseSimulateContractParameters } from 'wagmi';
+import { type WriteContractReturnType, type SendCallsParameters } from 'wagmi/actions';
+import { type Call, type TransactionReceipt } from 'viem';
+import type { Config } from 'wagmi';
 
 export type ReadHook = {
   error: Error | null;
@@ -20,59 +10,12 @@ export type ReadHook = {
   dataSources: DataSource[];
 };
 
-/*
- * Write contract flow hook
- */
-export type WriteHook = {
-  data: WriteContractReturnType | undefined;
-  error: Error | null;
-  isLoading: boolean;
-  execute: () => void;
-  retryPrepare: () => void;
-  prepareError: Error | SimulateContractErrorType | null;
-  prepared: boolean;
-  /** The calls this hook will send — read-only, for estimating the flow's network fee. */
-  calls?: Call[];
-  /** Always false: a single contract write is never bundled. Present so flow results are uniform. */
-  isBatch?: boolean;
-};
-
 /**
  * Variables wagmi hands to the write mutation's onMutate. Sequential legs carry
  * the functionName being signed (used to discriminate approve legs in analytics);
  * batched sendCalls carry none.
  */
 export type TxMutateVariables = { functionName?: string };
-
-export type WriteHookParams = {
-  onMutate?: (variables?: TxMutateVariables) => void;
-  onStart?: (hash: string) => void;
-  onSuccess?: (hash: string, blockNumber?: bigint) => void;
-  onError?: (error: Error, hash: string) => void;
-  enabled?: boolean;
-  gas?: bigint;
-};
-
-export type UseWriteContractFlowParameters<
-  abi extends Abi | readonly unknown[] = Abi,
-  functionName extends ContractFunctionName<abi, 'nonpayable' | 'payable'> = ContractFunctionName<
-    abi,
-    'nonpayable' | 'payable'
-  >,
-  args extends ContractFunctionArgs<abi, 'nonpayable' | 'payable', functionName> = ContractFunctionArgs<
-    abi,
-    'nonpayable' | 'payable',
-    functionName
-  >,
-  config extends Config = Config,
-  chainId extends config['chains'][number]['id'] | undefined = undefined
-> = UseSimulateContractParameters<abi, functionName, args, config, chainId> & {
-  enabled: boolean;
-  onMutate?: (variables?: TxMutateVariables) => void;
-  onStart?: (hash: string) => void;
-  onSuccess?: (hash: string, blockNumber?: bigint) => void;
-  onError?: (error: Error, hash: string) => void;
-};
 
 /*
  * Send batch transaction flow hook
