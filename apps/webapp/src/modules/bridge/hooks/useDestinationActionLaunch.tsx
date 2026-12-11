@@ -740,7 +740,6 @@ export function useDestinationActionLaunch() {
                   : nextRecovery?.kind === 'cctp-convert'
                     ? CCTP_CONVERT_FUNCTION
                     : undefined,
-              confirmOnNextLeg: !isSafe,
               readBundle
             }
           );

@@ -105,8 +105,7 @@ describe('withActionRecording, an action signed after other legs', () => {
       onSent,
       onConfirmed,
       onReverted,
-      actionFunctionName: 'sellGem',
-      confirmOnNextLeg: true
+      actionFunctionName: 'sellGem'
     });
     const leg = (functionName: string, hash: string) => {
       callbacks.onMutate({ functionName });
@@ -155,7 +154,7 @@ describe('withActionRecording, an action signed after other legs', () => {
 });
 
 describe('withActionRecording, an action followed by other legs', () => {
-  const setupLegs = ({ confirmOnNextLeg = true }: { confirmOnNextLeg?: boolean } = {}) => {
+  const setupLegs = () => {
     const onSent = vi.fn();
     const onConfirmed = vi.fn();
     const onReverted = vi.fn();
@@ -164,21 +163,30 @@ describe('withActionRecording, an action followed by other legs', () => {
       onSent,
       onConfirmed,
       onReverted,
-      actionFunctionName: 'receiveMessage',
-      confirmOnNextLeg
+      actionFunctionName: 'receiveMessage'
     });
     const leg = (functionName: string, hash: string) => {
       callbacks.onMutate({ functionName });
       callbacks.onStart(hash);
     };
-    return { onSent, onConfirmed, onReverted, callbacks, leg };
+    // As the engine does: a leg's receipt is reported before the next leg's prompt.
+    const mined = (functionName: string, hash: string) =>
+      callbacks.onLegMined({
+        index: 0,
+        isLast: false,
+        hash,
+        sentHash: hash,
+        functionName,
+        receipt: { status: 'success', transactionHash: hash } as unknown as TransactionReceipt
+      });
+    return { onSent, onConfirmed, onReverted, callbacks, leg, mined };
   };
 
-  // The next leg is sent only once the one before it mined.
-  it('confirms the action under its own hash once a later leg starts, and keeps it when the sale reverts', () => {
-    const { onSent, onConfirmed, onReverted, callbacks, leg } = setupLegs();
+  it('confirms the action under its own hash from its receipt, and keeps it when the sale reverts', () => {
+    const { onSent, onConfirmed, onReverted, callbacks, leg, mined } = setupLegs();
     leg('receiveMessage', '0xreceive');
     expect(onSent).toHaveBeenCalledExactlyOnceWith('0xreceive');
+    mined('receiveMessage', '0xreceive');
     leg('approve', '0xapprove');
     expect(onConfirmed).toHaveBeenCalledExactlyOnceWith('0xreceive');
     leg('sellGem', '0xsell');
@@ -188,29 +196,42 @@ describe('withActionRecording, an action followed by other legs', () => {
   });
 
   it('confirms the sped-up action under the hash that mined', () => {
-    const { onConfirmed, callbacks, leg } = setupLegs();
+    const { onConfirmed, callbacks, leg, mined } = setupLegs();
     leg('receiveMessage', '0xreceive');
     callbacks.onStart('0xfaster');
+    mined('receiveMessage', '0xfaster');
     leg('sellGem', '0xsell');
     expect(onConfirmed).toHaveBeenCalledExactlyOnceWith('0xfaster');
   });
 
   it('still confirms the last leg once the run succeeds, on the action, so its sale is read', () => {
-    const { onConfirmed, callbacks, leg } = setupLegs();
+    const { onConfirmed, callbacks, leg, mined } = setupLegs();
     leg('receiveMessage', '0xreceive');
+    mined('receiveMessage', '0xreceive');
     leg('sellGem', '0xsell');
     callbacks.onSuccess('0xsell');
     expect(onConfirmed.mock.calls).toEqual([['0xreceive'], ['0xreceive', ['0xreceive', '0xsell']]]);
   });
 
+  // A Safe's run gets no leg receipts: only its legs' Safe tx hashes.
   it('for a Safe, confirms nothing early and drops nothing when the sale reverts on chain', () => {
-    const { onSent, onConfirmed, onReverted, callbacks, leg } = setupLegs({ confirmOnNextLeg: false });
+    const { onSent, onConfirmed, onReverted, callbacks, leg } = setupLegs();
     leg('receiveMessage', '0xsafe-receive');
     leg('approve', '0xsafe-approve');
     leg('sellGem', '0xsafe-sell');
     expect(onSent).toHaveBeenCalledExactlyOnceWith('0xsafe-receive');
     expect(onConfirmed).not.toHaveBeenCalled();
     callbacks.onError(reverted, '0xsafe-sell');
+    expect(onReverted).not.toHaveBeenCalled();
+  });
+
+  it("confirms nothing from a later leg's prompt alone", () => {
+    const { onConfirmed, onReverted, callbacks, leg } = setupLegs();
+    leg('receiveMessage', '0xreceive');
+    leg('approve', '0xapprove');
+    leg('sellGem', '0xsell');
+    expect(onConfirmed).not.toHaveBeenCalled();
+    callbacks.onError(reverted, '0xsell');
     expect(onReverted).not.toHaveBeenCalled();
   });
 
