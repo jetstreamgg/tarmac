@@ -2,7 +2,6 @@ import type { Config } from 'wagmi';
 import { getClient } from 'wagmi/actions';
 import { publicActions, type Client } from 'viem';
 import { forkL2ChainIds } from '@/data/wagmi/config/forkChains';
-import { isTenderlyForkRpcUrl } from '@/data/wagmi/config/tenderlyForkRpc';
 import { chainId as chainIdMap } from '@/utils/chainId';
 import type { AdapterContext, ChainReader } from '../adapters/types';
 import { bridgeChainId } from '../model/networks';
@@ -23,11 +22,5 @@ export const wagmiAdapterContext = (
     if (!readers.has(client)) readers.set(client, client.extend(publicActions));
     return readers.get(client);
   },
-  onTenderlyFork: familyChainId === chainIdMap.tenderly && forkL2Ids.length > 0,
-  // By the chain's RPC rather than its id: the e2e build's L2 forks keep their real ids.
-  readsFork: network => {
-    const chainId = bridgeChainId(network, familyChainId, forkL2Ids);
-    const chain = config.chains.find(({ id }) => id === chainId);
-    return isTenderlyForkRpcUrl(chain?.rpcUrls.default.http[0]);
-  }
+  onTenderlyFork: familyChainId === chainIdMap.tenderly && forkL2Ids.length > 0
 });

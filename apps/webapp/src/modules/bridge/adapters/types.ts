@@ -21,8 +21,6 @@ export type AdapterContext = {
   getClient: (network: BridgeNetworkId) => ChainReader | undefined;
   /** Dev mode on the Tenderly multichain fork, where Tenderly relays CCTP itself. */
   onTenderlyFork?: boolean;
-  /** Whether the network is read through a Tenderly fork's RPC, in the dev build or in e2e. */
-  readsFork?: (network: BridgeNetworkId) => boolean;
 };
 
 /**

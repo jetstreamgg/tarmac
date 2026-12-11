@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createConfig, http, type Config } from 'wagmi';
-import { defineChain } from 'viem';
-import { base, mainnet } from 'wagmi/chains';
+import { mainnet } from 'wagmi/chains';
 import { chainId, forkChainId } from '@/utils/chainId';
 import { wagmiAdapterContext } from './adapterContext';
 
@@ -26,27 +25,5 @@ describe('wagmiAdapterContext', () => {
     const context = wagmiAdapterContext(wagmiConfig, chainId.mainnet, []);
     expect(context.getClient('ethereum')).toBeDefined();
     expect(context.getClient('ethereum')).toBe(context.getClient('ethereum'));
-  });
-
-  // The e2e build's L2 forks keep their real chain ids, so only the RPC tells them apart.
-  it('tells a network read through a Tenderly fork RPC from one read through a production RPC', () => {
-    const forkBase = defineChain({
-      ...base,
-      rpcUrls: { default: { http: ['https://virtual.base.eu.rpc.tenderly.co/some-vnet-id'] } }
-    });
-    const forked = createConfig({
-      chains: [mainnet, forkBase],
-      transports: { [mainnet.id]: http(), [forkBase.id]: http() }
-    });
-    const context = wagmiAdapterContext(forked, chainId.mainnet, []);
-    expect(context.readsFork?.('base')).toBe(true);
-    expect(context.readsFork?.('ethereum')).toBe(false);
-    expect(context.readsFork?.('optimism')).toBe(false);
-
-    const live = createConfig({
-      chains: [mainnet, base],
-      transports: { [mainnet.id]: http(), [base.id]: http() }
-    });
-    expect(wagmiAdapterContext(live, chainId.mainnet, []).readsFork?.('base')).toBe(false);
   });
 });
