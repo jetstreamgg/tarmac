@@ -255,7 +255,7 @@ type TransactionModalView = {
   hasMinedStep: boolean;
   /** The ERROR on screen is a wallet Reject — the modal words it as declined, not rolled back. */
   userRejected: boolean;
-  /** The ERROR on screen is a send refused before the wallet saw it: nothing of this attempt went out. */
+  /** The ERROR on screen is a send that never went out (refused, or never broadcast by the wallet). */
   refusal: SendRefusal | null;
   /** The ERROR on screen is a send that went out with an outcome the app can't read: it may still mine. */
   unconfirmed: SendUnconfirmed | null;
@@ -1426,28 +1426,36 @@ export function TransactionProvider({
       ) {
         return;
       }
+      // No hash, and the write was still waiting on the wallet: onMutate put it
+      // at INITIALIZED and only onStart, once the wallet accepts it, moves it
+      // on. A failure there never reached the network (the prompt expired or
+      // was closed, the wallet's gas estimate or RPC call failed), and neither
+      // did a stalled step, whose call stopped simulating before the wallet saw it.
+      const neverBroadcast = !hash && (txStatusRef.current === TxStatus.INITIALIZED || isStalledStep(error));
       setTxStatus(TxStatus.ERROR);
       txStatusRef.current = TxStatus.ERROR;
       const rejected = isUserRejectedRequestError(error);
       setUserRejected(rejected);
       setOutcomeUnknown(unknown);
       // A Reject has its own copy; a send the wallet didn't allow, or one that reverted, says why.
-      setFailureReason(
+      const reason =
         rejected || unknown
           ? undefined
           : isUnauthorizedRequestError(error)
             ? t`Your wallet didn't allow this request. Reconnect it and try again.`
-            : revertMessage(error)
-      );
+            : revertMessage(error);
+      setFailureReason(reason);
+      const unconfirmedCopy = unconfirmedReason(error);
       // A bridge refusal can come on a Retry too, after the first attempt failed.
+      // A write the wallet never broadcast, with nothing more specific to say,
+      // reads as not sent: the rollback copy is for a transaction the network saw (APP-722).
       setRefusal(
         error instanceof TransactionRefusedError
           ? { reason: error.message, final: error.final }
-          : preWriteRefusal
+          : preWriteRefusal || (neverBroadcast && !rejected && !unknown && !reason && !unconfirmedCopy)
             ? { final: false }
             : null
       );
-      const unconfirmedCopy = unconfirmedReason(error);
       setUnconfirmed(unconfirmedCopy ? { reason: unconfirmedCopy } : null);
       if (hash) {
         txHashRef.current = hash;

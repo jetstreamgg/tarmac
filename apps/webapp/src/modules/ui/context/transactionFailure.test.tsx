@@ -134,6 +134,28 @@ function renderFailedFlow(
   return cb;
 }
 
+// Opens the modal and fails the first write while its wallet prompt is still
+// open: onMutate ran, but the wallet never accepted it, so no onStart and no hash.
+function renderUnsentFailure(steps: TransactionStep[], error: Error): TxCallbacks {
+  let cb!: TxCallbacks;
+  render(
+    <StrictMode>
+      <I18nProvider i18n={i18n}>
+        <TransactionProvider>
+          <Harness steps={steps} onConfirm={() => {}} onReady={c => (cb = c)} />
+        </TransactionProvider>
+      </I18nProvider>
+    </StrictMode>
+  );
+  fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
+  act(() => cb.onMutate());
+  act(() => cb.onError(error, ''));
+  return cb;
+}
+
+// WalletConnect's wording when the user leaves the request open until it lapses.
+const expiredRequest = () => new Error('Request expired. Please try again.');
+
 describe('TransactionModal failure & recovery', () => {
   beforeEach(() => {
     i18n.activate('en');
@@ -190,6 +212,83 @@ describe('TransactionModal failure & recovery', () => {
     expect(screen.queryByText(/hasn't been approved/)).toBeNull();
     expect(screen.getByTestId('transaction-status-badge').textContent).toContain('Request declined');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
+  });
+
+  describe('a write the wallet never broadcast (APP-722)', () => {
+    it('reads as not sent, never rolled back, and offers Try again', () => {
+      renderUnsentFailure(supplySteps, expiredRequest());
+
+      expect(screen.getByText('Approve not sent')).toBeDefined();
+      expect(screen.getByText('The transaction could not be sent. Nothing was sent.')).toBeDefined();
+      expect(screen.queryByText(/rolled back/)).toBeNull();
+      expect(screen.getByTestId('transaction-status-badge').textContent).toContain('Not sent');
+      expect(screen.getByRole('heading', { name: 'Transaction not sent' })).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
+    });
+
+    it('after an earlier step mined, does not claim nothing was sent', () => {
+      let cb!: TxCallbacks;
+      render(
+        <StrictMode>
+          <I18nProvider i18n={i18n}>
+            <TransactionProvider>
+              <Harness steps={supplySteps} onConfirm={() => {}} onReady={c => (cb = c)} />
+            </TransactionProvider>
+          </I18nProvider>
+        </StrictMode>
+      );
+      fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
+      act(() => cb.onMutate());
+      act(() => cb.onStart('0xapprove'));
+      // The approval mined; the supply's prompt is closed without a Reject.
+      act(() => cb.onMutate());
+      act(() => cb.onError(new Error('Connection request reset. Please try again.'), ''));
+
+      expect(screen.getByText('Supply not sent')).toBeDefined();
+      expect(screen.getByText('The transaction could not be sent.')).toBeDefined();
+      expect(screen.queryByText(/Nothing was sent/)).toBeNull();
+      expect(screen.queryByText(/rolled back/)).toBeNull();
+    });
+
+    it('bundled: collapses to a "Transaction not sent" slot, not the bundled rollback copy', () => {
+      batch.enabled = true;
+      batch.supported = true;
+      renderUnsentFailure(supplySteps, expiredRequest());
+
+      expect(screen.getAllByText('Transaction not sent').length).toBeGreaterThan(0);
+      expect(screen.getByText('The transaction could not be sent. Nothing was sent.')).toBeDefined();
+      expect(screen.queryByText(/rolled back/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
+    });
+
+    it('still names a decoded revert caught before broadcast', () => {
+      renderUnsentFailure(supplySteps, new Error('execution reverted: Foo/bar'));
+
+      expect(screen.getByText('Approve failed')).toBeDefined();
+      expect(
+        screen.getByText('The transaction would fail with "Foo/bar". The USDS hasn\'t been approved.')
+      ).toBeDefined();
+    });
+
+    it('a wallet Reject still reads as declined', () => {
+      renderUnsentFailure(
+        supplySteps,
+        Object.assign(new Error('User rejected the request.'), { code: 4001 })
+      );
+
+      expect(screen.getByText('Approve declined')).toBeDefined();
+      expect(screen.queryByText(/not sent/)).toBeNull();
+    });
+
+    it('a write the network saw and rolled back keeps the rollback copy', () => {
+      renderFailedFlow(supplySteps, () => {}, expiredRequest());
+
+      expect(screen.getByText('Approve failed')).toBeDefined();
+      expect(
+        screen.getByText("The network rolled back your transaction. The USDS hasn't been approved.")
+      ).toBeDefined();
+      expect(screen.queryByText(/not sent/i)).toBeNull();
+    });
   });
 
   it('grouped writes: failing the multicall fails every row of it, with a single Try again', () => {

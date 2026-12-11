@@ -80,7 +80,7 @@ type DeriveInput = {
    * the user something happened on-chain that never did.
    */
   userRejected?: boolean;
-  /** The failure is a send refused before the wallet saw it: see `SendRefusal`. */
+  /** The failure is a send that never went out: see `SendRefusal`. */
   refusal?: SendRefusal | null;
   /** The failure is a send that went out with an outcome the app can't read: see `SendUnconfirmed`. */
   unconfirmed?: SendUnconfirmed | null;
@@ -102,8 +102,9 @@ type DeriveInput = {
 
 /**
  * A send refused before the wallet saw it (a preflight read, a send already
- * out): nothing of the attempt went out, so the failed row tells why instead
- * of claiming a rollback. `reason` is user copy, when the refusal has some;
+ * out), or one the wallet never broadcast (its prompt expired or was closed,
+ * its gas estimate failed — APP-722): nothing of the attempt went out, so the
+ * failed row tells why instead of claiming a rollback. `reason` is user copy, when the refusal has some;
  * `final` when sending again can't succeed, so no retry is offered.
  */
 export type SendRefusal = { reason?: string; final: boolean };
