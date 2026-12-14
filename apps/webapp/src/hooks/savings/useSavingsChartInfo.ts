@@ -3,8 +3,8 @@ import { parseEther } from 'viem';
 import { useChainId } from 'wagmi';
 import { sUsdsAddress } from './useReadSavingsUsds';
 import { baLabsDataSource } from '../constants';
-import { ReadHook } from '../hooks';
 import { toReadHook } from '../shared/toReadHook';
+import type { BaLabsHistoricHook } from '../shared/useBaLabsHistoric';
 import { BaLabsSavingsRow, fetchSavingsHistoric, savingsHistoricUrl } from './baLabsSavings';
 
 type SavingsChartInfoParsed = {
@@ -33,7 +33,7 @@ export function transformSavingsChartData(rows: BaLabsSavingsRow[]): SavingsChar
 export function useSavingsChartInfo(
   paramChainId?: number,
   options: { limit?: number } = { limit: 100 }
-): ReadHook & { data?: SavingsChartInfoParsed[] } {
+): BaLabsHistoricHook<SavingsChartInfoParsed> {
   // `limit` is the number of days back from today.
   const { limit = 100 } = options;
   const wagmiChainId = useChainId();
@@ -52,8 +52,11 @@ export function useSavingsChartInfo(
         console.error('Error fetching BaLabs data:', error);
         return [];
       }
-    }
+    },
+    // A timeframe switch only changes the day count: keep the series on screen
+    // while the new range loads, instead of flashing the skeleton (APP-407).
+    placeholderData: previousData => (url ? previousData : undefined)
   });
 
-  return toReadHook(query, [baLabsDataSource(url)]);
+  return { ...toReadHook(query, [baLabsDataSource(url)]), isPlaceholderData: query.isPlaceholderData };
 }

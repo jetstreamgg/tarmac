@@ -2,7 +2,7 @@ import { t } from '@lingui/core/macro';
 import { revertMessage } from '@/lib/revertMessages';
 
 /**
- * Friendly copy for the engine prepare/execution errors the retired
+ * Friendly copy for the engine prepare errors the retired
  * StUSDSWidget special-cased — shown inline under the modal rows. Native stUSDS
  * reverts (the module running short) and Curve slippage read as the revert
  * registry's copy, any other revert as its raw reason.
