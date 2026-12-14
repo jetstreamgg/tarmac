@@ -1,5 +1,7 @@
 name: Device E2E
 
+# Called by the nightly workflow. It downloads the vnet-data artifact that caller uploaded.
+
 on:
   workflow_call:
     secrets:

@@ -205,17 +205,9 @@ jobs:
           path: apps/webapp/test-results/
           retention-days: 3
 
-  # After the shards. Their setup reverts the shared forks, which would wipe a shard mid-run.
-  appium:
-    needs: [setup-vnets, test-shards]
-    if: always() && needs.setup-vnets.result == 'success' && needs.test-shards.result != 'cancelled' && !cancelled()
-    uses: ./.github/workflows/appium-e2e.yml
-    secrets:
-      TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
-
   # Aggregate results from all shards
   aggregate-results:
-    needs: [test-shards, appium]
+    needs: [test-shards]
     if: always()
     runs-on: ubuntu-latest
 
@@ -234,7 +226,6 @@ jobs:
           echo "- **Total Shards**: 6" >> $GITHUB_STEP_SUMMARY
           echo "- **Workers per Shard**: ${{ github.event.inputs.workers_per_shard || '1' }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Networks**: ${{ github.event.inputs.networks || 'mainnet,base,arbitrum,optimism,unichain' }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Device tests**: ${{ needs.appium.result }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
 
           if [ "${{ needs.test-shards.result }}" == "success" ]; then
@@ -251,7 +242,7 @@ jobs:
 
   # Cleanup VNets after every run
   cleanup:
-    needs: [test-shards, appium, aggregate-results]
+    needs: [test-shards, aggregate-results]
     if: always()
     runs-on: ubuntu-latest
 

@@ -173,8 +173,18 @@ export class AppLoaderPage {
         },
         { timeout: 30_000, interval: 250 }
       )
-      .catch(() => {
-        throw new Error(`Expected ${pathname} but the page is ${actual || 'unknown'}`);
+      .catch(async () => {
+        const detail = await browser.execute(() => {
+          const keys = Object.keys(localStorage).filter(key => key.startsWith('portfolioDecision:'));
+          return {
+            keys,
+            reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+            text: (document.body?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 280)
+          };
+        });
+        throw new Error(
+          `Expected ${pathname} but the page is ${actual || 'unknown'} (reducedMotion=${detail.reduced} decisions=${detail.keys.length} page="${detail.text}")`
+        );
       });
   }
 
@@ -217,8 +227,18 @@ export class AppLoaderPage {
         },
         { timeout: 30_000, interval: 500 }
       )
-      .catch(() => {
-        throw new Error(`Cached decision was ${actual || 'unreadable'}`);
+      .catch(async () => {
+        const detail = await browser.execute((lastKey: string) => {
+          const keys = Object.keys(localStorage);
+          return {
+            path: location.pathname,
+            last: localStorage.getItem(lastKey),
+            keys: keys.filter(key => key.startsWith('portfolioDecision:') || key.startsWith('appLoader:'))
+          };
+        }, LAST_KEY);
+        throw new Error(
+          `Cached decision was ${actual || 'unreadable'} (path=${detail.path} last=${detail.last ?? 'none'} keys=${detail.keys.join(',') || 'none'})`
+        );
       });
   }
 

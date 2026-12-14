@@ -252,17 +252,9 @@ jobs:
           key: persistent-vnets-${{ github.head_ref || github.ref_name }}-v3-${{ hashFiles('tenderlyTestnetData.json', 'apps/webapp/src/test/e2e/persistent-vnet-snapshots.json') }}
         continue-on-error: true
 
-  # After Playwright. Its setup reverts the shared forks, which would wipe these runs mid-test.
-  appium:
-    needs: parallel-e2e
-    if: always() && needs.parallel-e2e.result != 'cancelled' && !cancelled()
-    uses: ./.github/workflows/appium-e2e.yml
-    secrets:
-      TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
-
   # Main deletes the forks it created. Feature branches keep them, cached above, for the next run.
   cleanup:
-    needs: [parallel-e2e, appium]
+    needs: [parallel-e2e]
     if: always() && github.ref == 'refs/heads/main' && needs.parallel-e2e.result != 'cancelled'
     runs-on: ubuntu-latest
 

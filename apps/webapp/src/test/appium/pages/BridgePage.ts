@@ -679,15 +679,26 @@ export class BridgePage {
   }
 
   async expectSuccess(title: string, timeout = 90_000) {
-    await browser.waitUntil(
-      async () =>
-        browser.execute((wanted: string) => {
-          return [...document.querySelectorAll('[data-testid="transaction-success-toast"]')].some(el =>
-            (el.textContent ?? '').includes(wanted)
-          );
-        }, title),
-      { timeout, interval: 1_000, timeoutMsg: `No success toast "${title}"` }
-    );
+    try {
+      await browser.waitUntil(
+        async () =>
+          browser.execute((wanted: string) => {
+            return [...document.querySelectorAll('[data-testid="transaction-success-toast"]')].some(el =>
+              (el.textContent ?? '').includes(wanted)
+            );
+          }, title),
+        { timeout, interval: 1_000, timeoutMsg: `No success toast "${title}"` }
+      );
+    } catch (error) {
+      const detail = await browser
+        .execute(() => {
+          const text = (document.body?.innerText ?? '').replace(/\s+/g, ' ').trim();
+          return text.slice(0, 400);
+        })
+        .catch(() => '');
+      const message = error instanceof Error ? error.message : 'No success toast';
+      throw new Error(`${message}. Page was "${detail}"`);
+    }
     await this.dismissToasts();
   }
 

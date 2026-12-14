@@ -163,11 +163,9 @@ jobs:
             exit 1
           fi
 
-  # Run tests in shards. Paused: the device job is the CI run for now.
-  # Drop the `if` to run Playwright again. The device job still waits on this one,
-  # so the two cannot share the forks.
+  # Playwright shards. Device tests run in the nightly workflow so they do not
+  # revert these forks while a shard is in progress.
   test-shards:
-    if: false
     needs: setup-pool
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -260,17 +258,9 @@ jobs:
           path: apps/webapp/test-results/
           retention-days: 3
 
-  # After the shards. Their setup reverts the shared forks, which would wipe a shard mid-run.
-  appium:
-    needs: [setup-pool, test-shards]
-    if: always() && needs.setup-pool.result == 'success' && needs.test-shards.result != 'cancelled' && !cancelled()
-    uses: ./.github/workflows/appium-e2e.yml
-    secrets:
-      TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
-
   # Aggregate results from all shards
   aggregate-results:
-    needs: [setup-pool, test-shards, appium]
+    needs: [setup-pool, test-shards]
     if: always()
     runs-on: ubuntu-latest
 
@@ -290,7 +280,6 @@ jobs:
           echo "- **Total Shards**: ${{ github.event.inputs.shards || '8' }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Workers per Shard**: ${{ github.event.inputs.workers_per_shard || '2' }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Networks**: ${{ github.event.inputs.networks || 'mainnet,base,arbitrum,optimism,unichain' }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Device tests**: ${{ needs.appium.result }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
 
           if [ "${{ needs.setup-pool.outputs.pool-ready }}" = "ready" ]; then
@@ -303,7 +292,7 @@ jobs:
           if [ "${{ needs.test-shards.result }}" == "success" ]; then
             echo "### All shards passed" >> $GITHUB_STEP_SUMMARY
           elif [ "${{ needs.test-shards.result }}" == "skipped" ]; then
-            echo "### Playwright shards are paused" >> $GITHUB_STEP_SUMMARY
+            echo "### Shards did not run" >> $GITHUB_STEP_SUMMARY
           else
             echo "### Some shards failed" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
@@ -312,7 +301,7 @@ jobs:
 
   # Cleanup fresh VNets only (never delete pool VNets)
   cleanup:
-    needs: [setup-pool, test-shards, appium, aggregate-results]
+    needs: [setup-pool, test-shards, aggregate-results]
     if: always() && needs.setup-pool.outputs.pool-ready == 'unavailable'
     runs-on: ubuntu-latest
 
