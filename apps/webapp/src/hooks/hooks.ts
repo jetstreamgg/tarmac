@@ -81,6 +81,8 @@ export type BatchWriteHook = {
   /** The hash of the mined batch's first receipt; set once the batch has landed. */
   data?: WriteContractReturnType | undefined;
   error: Error | null;
+  /** The prepare-time failure alone (simulation, allowance read), without a past write's error. */
+  prepareError: Error | null;
   isLoading: boolean;
   prepared: boolean;
   execute: () => void;
@@ -188,6 +190,8 @@ export type UseSequentialTransactionFlowParameters = {
 
 export type SequentialTransactionHook = {
   error: Error | null;
+  /** The current call's simulation error, without a past write's error. */
+  prepareError: Error | null;
   isLoading: boolean;
   execute: () => void;
   prepared: boolean;
