@@ -106,4 +106,16 @@ describe('normalizePendlePnlRows', () => {
     expect(out).toHaveLength(1);
     expect(out[0].market.marketAddress.toLowerCase()).toBe(PT_SUSDS_MARKET_ADDRESS);
   });
+
+  // APP-687: a row with no `market` used to throw and blank the whole list.
+  it('drops rows whose market is missing or not a string', () => {
+    const out = normalizePendlePnlRows([
+      row({ market: undefined as unknown as string, txHash: '0x1' }),
+      row({ market: null as unknown as string, txHash: '0x2' }),
+      row({ market: 1 as unknown as string, txHash: '0x3' }),
+      row({ txHash: '0xok' })
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0].txHash).toBe('0xok');
+  });
 });

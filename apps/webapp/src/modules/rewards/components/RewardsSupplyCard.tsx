@@ -4,7 +4,7 @@ import { getTokenDecimals, useTokenBalance, type RewardContract } from '@/hooks'
 import { formatDecimalPercentage } from '@/utils';
 import { formatUnits } from 'viem';
 import { Button } from '@/components/ui/button';
-import { ProductBadge, ProductSupplyCard } from '@/components/product/ProductCard';
+import { ProductBadge, ProductStat, ProductSupplyCard } from '@/components/product/ProductCard';
 import { InlineTokenLabel } from '@/components/product/InlineTokenLabel';
 import { formatIdleBalance, SupplyCardStats } from '@/components/product/SupplyCardStats';
 import { TokenIcon } from '@/modules/ui/components/TokenIcon';
@@ -23,12 +23,20 @@ const noop = () => {};
  *
  * Deprecated farms never offer supply (the parent passes `onSupply` undefined),
  * so the CTA is omitted — existing positions manage via the position card.
+ *
+ * A wallet that withdrew its whole stake keeps whatever the farm had accrued
+ * for it (APP-689). The parent hands that in as `unclaimed`, and the card adds
+ * a "Claimable rewards" figure and a Claim button under the stat row — on the
+ * deprecated farm, where there is no Supply CTA, Claim is the only action and
+ * `showDeprecatedNotice` explains why.
  */
 export function RewardsSupplyCard({
   contract,
   isPointsFarm,
   rate,
-  onSupply
+  onSupply,
+  unclaimed,
+  showDeprecatedNotice
 }: {
   contract: RewardContract;
   /** Farms rewarding off-chain points (Chronicle) — headline drops the rate. */
@@ -36,6 +44,10 @@ export function RewardsSupplyCard({
   /** Reward rate as a decimal fraction; undefined renders "–". */
   rate?: number;
   onSupply?: () => void;
+  /** On-chain rewards still owed to a wallet with nothing staked. */
+  unclaimed?: { /** Formatted reward-token amount. */ amount: string; onClaim: () => void };
+  /** Deprecated farm: say so, since the card offers no Supply. */
+  showDeprecatedNotice?: boolean;
 }) {
   // The farm's own chain, like the rest of the detail page — not wagmi's
   // pinned one. The page resolves its contract on the chain the app is headed
@@ -118,43 +130,78 @@ export function RewardsSupplyCard({
         )
       }
       description={description}
+      notice={
+        showDeprecatedNotice && (
+          <p className="text-fgSecondary text-xs leading-[18px]" data-testid="rewards-supply-deprecated">
+            <Trans>SKY Rewards have been disabled and other reward options are available.</Trans>
+          </p>
+        )
+      }
       stats={
-        <SupplyCardStats
-          rate={formattedRate}
-          rateFigure={
-            <>
-              {formattedRate}
+        <>
+          <SupplyCardStats
+            rate={formattedRate}
+            rateFigure={
+              <>
+                {formattedRate}
+                <TokenIcon
+                  token={{ symbol: rewardSymbol }}
+                  width={16}
+                  showChainIcon={false}
+                  className="h-4 w-4 shrink-0"
+                />
+                <RateInfo type="str" />
+              </>
+            }
+            idle={idleBalance}
+            idleIcon={
+              <TokenIcon
+                token={{ symbol: supplySymbol }}
+                width={16}
+                showChainIcon={false}
+                className="h-4 w-4 shrink-0"
+              />
+            }
+          />
+          {unclaimed && (
+            <ProductStat size="lg" label={<Trans>Claimable rewards</Trans>}>
+              <span data-testid="rewards-supply-claimable">{unclaimed.amount}</span>
               <TokenIcon
                 token={{ symbol: rewardSymbol }}
                 width={16}
                 showChainIcon={false}
                 className="h-4 w-4 shrink-0"
               />
-              <RateInfo type="str" />
-            </>
-          }
-          idle={idleBalance}
-          idleIcon={
-            <TokenIcon
-              token={{ symbol: supplySymbol }}
-              width={16}
-              showChainIcon={false}
-              className="h-4 w-4 shrink-0"
-            />
-          }
-        />
+            </ProductStat>
+          )}
+        </>
       }
       cta={
-        onSupply && (
-          <Button
-            variant="primary"
-            size="l"
-            className="w-full"
-            onClick={onSupplyOrConnect}
-            data-testid="rewards-supply-cta"
-          >
-            <Trans>Supply</Trans>
-          </Button>
+        (onSupply || unclaimed) && (
+          <div className="flex flex-col gap-3">
+            {onSupply && (
+              <Button
+                variant="primary"
+                size="l"
+                className="w-full"
+                onClick={onSupplyOrConnect}
+                data-testid="rewards-supply-cta"
+              >
+                <Trans>Supply</Trans>
+              </Button>
+            )}
+            {unclaimed && (
+              <Button
+                variant="secondary"
+                size="l"
+                className="w-full"
+                onClick={unclaimed.onClaim}
+                data-testid="rewards-supply-claim"
+              >
+                <Trans>Claim rewards</Trans>
+              </Button>
+            )}
+          </div>
         )
       }
     />

@@ -15,8 +15,8 @@ const SUSDS_MAINNET = '0xa3931d71877C0E7a3148CB7Eb4463524FEc27fbD'.toLowerCase()
 // Shared mutable state for the module mocks below. `vi.hoisted` runs before the
 // `vi.mock` factories so they can close over it.
 const h = vi.hoisted(() => ({
-  // Captured at the engine's calldata seam (useWriteContractFlow simulates a
-  // single write — the withdraw path has no approve leg).
+  // Captured at the engine's calldata seam (useTransactionFlow is handed a
+  // single call — the withdraw path has no approve leg).
   capturedWrite: null as WriteParams | null,
   mockWithdrawExecute: vi.fn(),
   mockSupplyExecute: vi.fn(),
@@ -25,7 +25,7 @@ const h = vi.hoisted(() => ({
 }));
 
 type WriteParams = {
-  address: `0x${string}`;
+  to: `0x${string}`;
   abi: readonly unknown[];
   functionName: string;
   args: readonly unknown[];
@@ -53,41 +53,27 @@ vi.mock('@tanstack/react-query', async importOriginal => {
   };
 });
 
-// Capture the exact write the withdraw engine hands to useWriteContractFlow —
+// Capture the exact call the withdraw engine hands to useTransactionFlow —
 // this is the only channel through which withdraw calldata leaves the engine,
 // so it is precisely "the call that gets signed". The engine is left unmodified.
-vi.mock('@/hooks/shared/useWriteContractFlow', () => ({
-  useWriteContractFlow: (params: WriteParams) => {
-    h.capturedWrite = {
-      address: params.address,
-      abi: params.abi,
-      functionName: params.functionName,
-      args: params.args,
-      enabled: params.enabled
-    };
+// The orchestrator also mounts the supply engines (hooks rules), gated to
+// enabled:false on the withdraw flow; the withdraw engine is told apart by its
+// single withdraw/redeem call.
+vi.mock('@/hooks/shared/useTransactionFlow', () => ({
+  useTransactionFlow: (params: { calls: Omit<WriteParams, 'enabled'>[]; enabled?: boolean }) => {
+    const [call] = params.calls;
+    const isWithdraw =
+      params.calls.length === 1 && (call.functionName === 'withdraw' || call.functionName === 'redeem');
+    if (isWithdraw) h.capturedWrite = { ...call, enabled: params.enabled };
     return {
       error: null,
-      prepareError: null,
       isLoading: false,
-      prepared: true,
-      execute: h.mockWithdrawExecute,
-      data: undefined,
-      retryPrepare: () => undefined
+      prepared: isWithdraw,
+      execute: isWithdraw ? h.mockWithdrawExecute : h.mockSupplyExecute,
+      currentCallIndex: 0,
+      reset: () => undefined
     };
   }
-}));
-
-// The orchestrator calls useBatchSavingsSupply unconditionally (hooks rules),
-// gated to enabled:false on the withdraw flow. Stub its calldata seam + allowance.
-vi.mock('@/hooks/shared/useTransactionFlow', () => ({
-  useTransactionFlow: () => ({
-    error: null,
-    isLoading: false,
-    prepared: false,
-    execute: h.mockSupplyExecute,
-    currentCallIndex: 0,
-    reset: () => undefined
-  })
 }));
 
 vi.mock('@/hooks/savings/useSavingsAllowance', () => ({
@@ -183,7 +169,7 @@ const SHARES = parseUnits('123.456789012345678', 18);
 
 function normalize(call: WriteParams) {
   return {
-    to: call.address.toLowerCase(),
+    to: call.to.toLowerCase(),
     data: encodeFunctionData({
       abi: call.abi as Parameters<typeof encodeFunctionData>[0]['abi'],
       functionName: call.functionName,
