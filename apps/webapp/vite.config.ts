@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'fs';
+import { readFileSync } from 'fs';
 import path from 'path';
 import { defineConfig, loadEnv } from 'vite';
 
@@ -12,7 +12,7 @@ import tailwindcss from '@tailwindcss/vite';
 import simpleHtmlPlugin from 'vite-plugin-simple-html';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
 import { preloadRouteChunks } from './vite.preloadRouteChunks';
-import { forkIris, type ForkIrisRpcs } from './vite.forkIris';
+import { forkIris } from './vite.forkIris';
 import { tenderlyForkRpcUrl } from './src/data/wagmi/config/tenderlyForkRpc';
 import { FORK_L2_NETWORKS } from './src/utils/chainId';
 
@@ -20,24 +20,6 @@ enum modeEnum {
   development = 'development',
   production = 'production'
 }
-
-/** The mock wallet burns on the vnets in tenderlyTestnetData.json. Iris has to read those. */
-const mockWalletForkRpcs = (): ForkIrisRpcs | undefined => {
-  if (process.env.VITE_USE_MOCK_WALLET !== 'true') return undefined;
-  const file = path.resolve(__dirname, '../../tenderlyTestnetData.json');
-  if (!existsSync(file)) return undefined;
-  const data = JSON.parse(readFileSync(file, 'utf8')) as { NETWORK: string; TENDERLY_RPC_URL: string }[];
-  const url = (network: string) => data.find(item => item.NETWORK === network)?.TENDERLY_RPC_URL;
-  const l1 = url('mainnet');
-  const l2 = {
-    base: url('base'),
-    optimism: url('optimism'),
-    unichain: url('unichain'),
-    arbitrum: url('arbitrum')
-  };
-  if (!l1 || Object.values(l2).some(rpc => !rpc)) return undefined;
-  return { l1, l2: l2 as ForkIrisRpcs['l2'] };
-};
 
 // https://vitejs.dev/config/
 export default ({ mode }: { mode: modeEnum }) => {
@@ -257,11 +239,7 @@ export default ({ mode }: { mode: modeEnum }) => {
       react(),
       tailwindcss(),
       preloadRouteChunks(),
-      forkIris({
-        l1Rpc: RPC_PROVIDER_TENDERLY,
-        rpcName: TENDERLY_RPC_NAME,
-        rpcs: mockWalletForkRpcs()
-      }),
+      forkIris({ l1Rpc: RPC_PROVIDER_TENDERLY, rpcName: TENDERLY_RPC_NAME }),
       lingui({ macroTransform: true }),
       sentryVitePlugin({
         applicationKey: 'sky-webapp',

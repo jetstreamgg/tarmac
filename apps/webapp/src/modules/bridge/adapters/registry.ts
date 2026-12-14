@@ -38,7 +38,7 @@ const readForkIrisAttestations = forkIrisUrl ? irisAttestationReader(forkIrisUrl
  * stand-in (the mock wallet, whose L2s keep their real ids, so it is not the
  * multichain fork). Playwright leaves that unset and stubs Circle.
  */
-export const cctpAttestationReader = (
+const cctpAttestationReader = (
   context: AdapterContext,
   forkIrisUrlOverride: string | undefined
 ): AttestationReader =>

@@ -166,70 +166,48 @@ export class StakePage {
     );
   }
 
-  /** In-app navigation. A reload would drop the mock connection. */
+  /**
+   * Load /stake with these search params. A full navigation, then reconnect:
+   * Safari does not adopt a pushState into the app router, and the router stays
+   * off `window`.
+   */
   async deepLink(search = '') {
-    const apply = () =>
-      browser.execute((qs: string) => {
-        const params = new URLSearchParams(window.location.search);
-        const target = new URLSearchParams(qs);
-        target.forEach((value, key) => params.set(key, value));
-        const appRouter = (
-          window as Window & {
-            __APP_ROUTER__?: {
-              navigate: (opts: { to: string; search: Record<string, string> }) => Promise<unknown>;
-            };
-          }
-        ).__APP_ROUTER__;
-        // The router's own navigate is what mounts the overlay. A pushState
-        // updates the address bar on Safari and leaves the page where it was.
-        if (appRouter) return appRouter.navigate({ to: '/stake', search: Object.fromEntries(params) });
-        const next = params.toString();
-        window.history.pushState({}, '', `/stake${next ? `?${next}` : ''}`);
-        window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
-      }, search);
-
-    // The open flow clears its own params when the transaction succeeds. On
-    // Safari that clear can land after this navigation and wipe it, so keep
-    // putting the requested params back until they survive a beat.
-    if (search) {
-      // Retired keys (input_amount, linked_action, reward) are applied and then
-      // deleted. Waiting for them to stay would time out on a URL that is correct.
-      const wanted = [...new URLSearchParams(search)].filter(([key]) => retainedSearch.has(key));
-      if (wanted.length === 0) {
-        await apply();
-      } else {
-        let stable = false;
-        let url = '';
-        await browser
-          .waitUntil(
-            async () => {
-              url = await browser.getUrl();
-              let current = new URLSearchParams();
-              try {
-                current = new URL(url).searchParams;
-              } catch {
-                current = new URLSearchParams();
-              }
-              const stuck = wanted.every(([key, value]) => current.get(key) === value);
-              if (!stuck) {
-                stable = false;
-                await apply();
-                return false;
-              }
-              if (!stable) {
-                stable = true;
-                return false;
-              }
-              return true;
-            },
-            { timeout: 20_000, interval: 400 }
-          )
-          .catch(() => {
-            throw new Error(`Stake link did not stay on the requested flow (${url})`);
-          });
-      }
-    } else {
-      await apply();
+    const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
+    let params = new URLSearchParams();
+    try {
+      params = new URL(await browser.getUrl()).searchParams;
+    } catch {
+      params = new URLSearchParams();
+    }
+    const target = new URLSearchParams(search);
+    target.forEach((value, key) => params.set(key, value));
+    if (!params.has('geo_module_stake')) params.set('geo_module_stake', 'true');
+    const qs = params.toString();
+    await visit(new URL(`/stake${qs ? `?${qs}` : ''}`, base).href);
+    await this.connect();
+    const chain = await browser.execute(() => window.__MOCK_APP_CHAIN__?.().name);
+    if (chain !== 'Tenderly Mainnet') await this.switchChain('Tenderly Mainnet');
+    // Retired keys are applied and then deleted. Only the ones the page keeps must stay.
+    const wanted = [...target].filter(([key]) => retainedSearch.has(key));
+    if (wanted.length > 0) {
+      let url = '';
+      await browser
+        .waitUntil(
+          async () => {
+            url = await browser.getUrl();
+            let current = new URLSearchParams();
+            try {
+              current = new URL(url).searchParams;
+            } catch {
+              return false;
+            }
+            return wanted.every(([key, value]) => current.get(key) === value);
+          },
+          { timeout: 20_000, interval: 400 }
+        )
+        .catch(() => {
+          throw new Error(`Stake link did not stay on the requested flow (${url})`);
+        });
     }
     await this.waitFor('stake-product-page', 15_000, 'Stake page did not stay open');
   }
@@ -436,34 +414,20 @@ export class StakePage {
     await this.enableSwitch('stake-takeover-borrow-card-toggle');
   }
 
-  /** The switch reports checked, then the fetched rows mount. */
+  /** Delegate rows for the next document. The stake shim reads them after the reload. */
   private async answerDelegateQueries() {
     const delegates = await this.loadDelegates();
-    await browser.execute(rows => {
-      const view = window as Window & {
-        __stakeDelegates?: typeof rows;
-        __stakeDelegateFetch?: boolean;
-      };
-      view.__stakeDelegates = rows;
-      if (view.__stakeDelegateFetch) return;
-      view.__stakeDelegateFetch = true;
-      const original = window.fetch.bind(window);
-      window.fetch = async (input, init) => {
-        const request = input instanceof Request ? input : null;
-        const url =
-          request?.url ?? (typeof input === 'string' ? input : input instanceof URL ? input.href : '');
-        let body = typeof init?.body === 'string' ? init.body : '';
-        if (!body && request) body = await request.clone().text();
-        if (url.includes('/indexer/') && body.includes('delegates: Delegate')) {
-          const listed = body.includes('delegations(') ? [] : (view.__stakeDelegates ?? []);
-          return new Response(JSON.stringify({ data: { delegates: listed } }), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' }
-          });
-        }
-        return original(input, init);
-      };
-    }, delegates);
+    const answers: StakeIndexerAnswers = {
+      rewards: [{ address: SKY_FARM }, { address: USDS_FARM }, { address: SPK_FARM }],
+      delegates
+    };
+    await browser.execute(
+      (key: string, value: string) => {
+        sessionStorage.setItem(key, value);
+      },
+      STAKE_INDEXER_KEY,
+      JSON.stringify(answers)
+    );
   }
 
   private async loadDelegates() {

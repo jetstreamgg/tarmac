@@ -12,7 +12,9 @@ import { arbitrum, base, optimism, unichain } from 'viem/chains';
 import {
   installBrowserRpcShim,
   installMorphoLiquidityShim,
-  installStakeIndexerShim
+  installStakeIndexerShim,
+  MORPHO_LIQUIDITY_KEY,
+  STAKE_INDEXER_KEY
 } from '@/test/e2e/utils/browserRpcShim';
 import { installBrowserSafeHost } from '@/test/e2e/utils/browserSafeHost';
 import { installComplianceMock } from '@/test/e2e/utils/complianceMock';
@@ -204,23 +206,35 @@ function getWorkerAccounts(): [`0x${string}`, ...`0x${string}`[]] {
   return TEST_WALLET_ADDRESSES as [`0x${string}`, ...`0x${string}`[]];
 }
 
-// Clear old wagmi storage to prevent cached address issues
+const appiumSession = () => {
+  try {
+    return window.sessionStorage.getItem(APPIUM_TEST_ACCOUNT_KEY) != null;
+  } catch {
+    return false;
+  }
+};
+
+// Clear old wagmi storage to prevent cached address issues.
+// Fetch wrappers install only after a device test has claimed an account. Playwright
+// never sets that key, so its mock build keeps the plain storage wipe.
 if (useMock && typeof window !== 'undefined' && window.localStorage) {
-  // A device test can ask the next load to keep pending bridges or move the clock.
-  // Safari cannot install the init script that does this before the document.
-  applyMockPageClock();
-  clearMockLocalStorage();
-  // Device Chrome never applies the CDP init script in the page world. This wrapper
-  // reads the same sessionStorage rules the Appium shim publishes.
-  installBrowserRpcShim();
-  // Stake indexer answers are published before navigation and survive a reload.
-  installStakeIndexerShim();
-  // Vault withdraw tests publish a liquidity figure the same way.
-  installMorphoLiquidityShim();
-  // A device test stored a Safe before this navigation. Playwright installs the host itself.
-  installBrowserSafeHost();
-  // A device spec published compliance answers before this navigation.
-  installComplianceMock();
+  if (appiumSession()) {
+    // Safari cannot install an init script before the document. These read the
+    // sessionStorage the device test published, and no-op when that key is empty.
+    applyMockPageClock();
+    clearMockLocalStorage();
+    installBrowserRpcShim();
+    try {
+      if (window.sessionStorage.getItem(STAKE_INDEXER_KEY)) installStakeIndexerShim();
+      if (window.sessionStorage.getItem(MORPHO_LIQUIDITY_KEY)) installMorphoLiquidityShim();
+    } catch {
+      // about:blank denies storage. The account check above already returned.
+    }
+    installBrowserSafeHost();
+    installComplianceMock();
+  } else {
+    window.localStorage.clear();
+  }
 }
 
 /**
