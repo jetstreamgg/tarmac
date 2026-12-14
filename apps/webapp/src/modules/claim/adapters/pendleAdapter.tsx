@@ -148,19 +148,6 @@ function usePendleClaimCalls(selected: ClaimableReward[]): ClaimCallsResult {
 }
 
 /**
- * For a surface's claim `onSuccess`: records the rewards that claim covered and
- * refreshes the reads. The rewards stay hidden for a few minutes whatever the
- * next read says, so one that lags the claim cannot offer them again.
- */
-export function useMarkPendleRewardsClaimed(): (claimed: Pick<ClaimableReward, 'tokenAddress'>[]) => void {
-  const { mutate } = usePendleRewardClaims();
-  return useCallback(
-    claimed => mutate(claimed.flatMap(reward => (reward.tokenAddress ? [reward.tokenAddress] : []))),
-    [mutate]
-  );
-}
-
-/**
  * Whether Pendle rewards can be claimed in the app right now. Surfaces offering
  * the claim read it to choose between the in-app claim (`ready`) and the link
  * to Pendle's dashboard (`unavailable`); the adapter alone cannot tell "nothing

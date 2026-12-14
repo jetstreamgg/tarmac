@@ -16,7 +16,7 @@ const h = vi.hoisted(() => ({
   // What the claim adapter offers when the status is 'ready'.
   claims: [] as ClaimableReward[],
   openClaim: vi.fn(),
-  markClaimed: vi.fn(),
+  refresh: vi.fn(),
   onSuccess: undefined as (() => void) | undefined
 }));
 
@@ -27,8 +27,7 @@ vi.mock('@/hooks', async importOriginal => ({
 }));
 vi.mock('@/modules/claim', () => ({
   usePendleClaimStatus: () => h.status,
-  pendleAdapter: { useClaimable: () => ({ rewards: h.claims, isLoading: false, refresh: () => undefined }) },
-  useMarkPendleRewardsClaimed: () => h.markClaimed,
+  pendleAdapter: { useClaimable: () => ({ rewards: h.claims, isLoading: false, refresh: h.refresh }) },
   useClaimRewardsModal: ({ onSuccess }: { onSuccess?: () => void }) => {
     h.onSuccess = onSuccess;
     return { openClaim: h.openClaim };
@@ -76,7 +75,7 @@ describe('PortfolioPendleRewardsSection (APP-717)', () => {
     h.status = 'unavailable';
     h.claims = [];
     h.openClaim.mockClear();
-    h.markClaimed.mockClear();
+    h.refresh.mockClear();
     cleanup();
   });
 
@@ -123,19 +122,16 @@ describe('PortfolioPendleRewardsSection (APP-717)', () => {
       expect(screen.queryByTestId('portfolio-pendle-rewards')).toBeNull();
     });
 
-    it('records what a successful claim covered: the row, or every row for Claim all', () => {
+    it('refreshes the reads after a successful claim', () => {
       h.status = 'ready';
       h.claims = [claim('USDS', USDS, 15), claim('SKY', SKY, 40)];
       renderSection();
       const section = within(screen.getByTestId('portfolio-pendle-rewards'));
 
       fireEvent.click(section.getAllByTestId('reward-claim-button')[1]);
+      expect(h.refresh).not.toHaveBeenCalled();
       h.onSuccess?.();
-      expect(h.markClaimed).toHaveBeenLastCalledWith([h.claims[1]]);
-
-      fireEvent.click(section.getByText('Claim all'));
-      h.onSuccess?.();
-      expect(h.markClaimed).toHaveBeenLastCalledWith(h.claims);
+      expect(h.refresh).toHaveBeenCalledTimes(1);
     });
   });
 

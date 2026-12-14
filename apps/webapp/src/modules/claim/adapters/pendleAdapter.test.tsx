@@ -69,7 +69,7 @@ vi.mock('@/hooks', () => ({
 
 vi.mock('@/modules/ui/components/TokenIcon', () => ({ TokenIcon: () => null }));
 
-import { pendleAdapter, useMarkPendleRewardsClaimed, usePendleClaimStatus } from './pendleAdapter';
+import { pendleAdapter, usePendleClaimStatus } from './pendleAdapter';
 
 const claimable = (scope: ClaimScope) => renderHook(() => pendleAdapter.useClaimable(scope)).result.current;
 const callsFor = (selected: ClaimableReward[]) =>
@@ -235,20 +235,10 @@ describe('pendleAdapter (APP-717)', () => {
     });
   });
 
-  it('refresh refetches without marking anything claimed, whatever the caller passes it', () => {
+  it('refresh refetches, whatever the caller passes it', () => {
     const { refresh } = claimable({ kind: 'pendle' });
     (refresh as (...args: unknown[]) => void)('0xtxhash');
     expect(h.mutate).toHaveBeenCalledWith();
-  });
-
-  it('useMarkPendleRewardsClaimed records the claimed tokens with the refresh', () => {
-    h.claims = [usds, sky];
-    const rewards = claimable({ kind: 'pendle' }).rewards;
-    h.mutate.mockClear();
-
-    renderHook(() => useMarkPendleRewardsClaimed()).result.current([rewards[0]]);
-
-    expect(h.mutate).toHaveBeenCalledWith([USDS]);
   });
 
   it('usePendleClaimStatus passes the status through on any chain', () => {

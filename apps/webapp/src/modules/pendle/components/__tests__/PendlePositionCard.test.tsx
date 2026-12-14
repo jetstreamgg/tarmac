@@ -46,13 +46,12 @@ const openSupply = vi.fn();
 const openWithdraw = vi.fn();
 const openRedeemModal = vi.fn();
 const openClaim = vi.fn();
-const markClaimed = vi.fn();
+const refreshClaims = vi.fn();
 const claimModal = { onSuccess: undefined as (() => void) | undefined };
 
 vi.mock('@/modules/claim', () => ({
   usePendleClaimStatus: () => h.claimStatus,
-  pendleAdapter: { useClaimable: () => ({ rewards: h.claims, isLoading: false, refresh: () => undefined }) },
-  useMarkPendleRewardsClaimed: () => markClaimed,
+  pendleAdapter: { useClaimable: () => ({ rewards: h.claims, isLoading: false, refresh: refreshClaims }) },
   useClaimRewardsModal: ({ onSuccess }: { onSuccess?: () => void }) => {
     claimModal.onSuccess = onSuccess;
     return { openClaim };
@@ -186,7 +185,7 @@ describe('PendlePositionCard', () => {
     h.claimStatus = 'unavailable';
     h.claims = [];
     openClaim.mockClear();
-    markClaimed.mockClear();
+    refreshClaims.mockClear();
   });
 
   it('shows the supply CTA card with the current rate when the user has no position', () => {
@@ -365,9 +364,9 @@ describe('PendlePositionCard', () => {
           marketAddress: MARKET.marketAddress
         });
 
-        // A successful claim records what it covered, so a lagging read cannot offer it again.
+        // A successful claim refreshes the reads.
         claimModal.onSuccess?.();
-        expect(markClaimed).toHaveBeenCalledWith(h.claims);
+        expect(refreshClaims).toHaveBeenCalledTimes(1);
       });
 
       it('shows a dash and no button once everything has been claimed, whatever the list still says', () => {
