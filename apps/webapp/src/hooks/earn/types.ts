@@ -1,5 +1,6 @@
 import type { Intent } from '@/lib/enums';
 import type { RewardContract } from '../rewards/rewards';
+import type { PendleRateBreakdown } from '../pendle/pendle';
 
 /**
  * Risk tier vocabulary from the V2 Figma ("Earn Opportunities" filter pills).
@@ -91,6 +92,11 @@ export type EarnProductDescriptor = {
 /** A descriptor decorated with live data — one table row. */
 export type EarnProductRow = EarnProductDescriptor & {
   rate: EarnRate;
+  /**
+   * Fixed Yield only, and only while a boost campaign runs: `rate` is then the
+   * net rate, and this splits it into the fixed part and the boost (APP-717).
+   */
+  rateBreakdown?: PendleRateBreakdown;
   /**
    * Trailing 30-day average rate, averaged over each product's daily historical
    * series (`trailingAverageRate`). Formats to '—' when the product has no

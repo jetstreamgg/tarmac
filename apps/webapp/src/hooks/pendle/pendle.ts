@@ -27,6 +27,11 @@ export type PendleMarketConfig = {
   marketAddress: `0x${string}`;
   /** The PT token contract address */
   ptToken: `0x${string}`;
+  /**
+   * The PT token's on-chain symbol, maturity included (e.g. "PT-sUSDS-26NOV2026").
+   * Immutable like the addresses; copy it from the PT contract's `symbol()`.
+   */
+  ptSymbol: string;
   /** The YT token contract address (paired with PT, used for redeemPyToToken post-maturity) */
   ytToken: `0x${string}`;
   /** The SY (ERC-5115) token contract address */
@@ -58,6 +63,36 @@ export type PendleMarketConfig = {
    *   - undefined → no USDS conversion; display in underlying token symbol
    */
   usdsEquivalence?: 'pegged' | 'sUSDS';
+};
+
+/**
+ * An incentive campaign paying PT buyers on top of a market's fixed rate
+ * (Pendle's "Campaign Boost for PT", APP-717), from Pendle's public
+ * `/v1/portal-campaigns`. Read through `getPendleRateBreakdown`, which only
+ * reports it inside its window, so the UI drops back to the bare fixed rate
+ * once the campaign ends or stops being listed.
+ */
+export type PendleBoostConfig = {
+  /** Boost APR as a decimal (0.015 = 1.50%), as last priced by Pendle. */
+  apr: number;
+  /** Symbol of the token the boost is paid in (e.g. "USDS"). */
+  rewardSymbol: string;
+  /** Start of the campaign's reward window, as a UNIX timestamp in seconds (inclusive). */
+  startsAt: number;
+  /** End of the campaign's reward window, as a UNIX timestamp in seconds (exclusive). */
+  endsAt: number;
+};
+
+/** A market's fixed rate split into what adds up to the rate on offer. */
+export type PendleRateBreakdown = {
+  /** Fixed (implied) APY plus the boost, decimal. */
+  netRate: number;
+  /** The market's implied APY, decimal. */
+  fixedApy: number;
+  /** The active boost's APR, decimal. */
+  boostApr: number;
+  /** Symbol of the token the boost is paid in. */
+  rewardSymbol: string;
 };
 
 /**
@@ -185,6 +220,8 @@ export type PendleMarketStats = {
   expirySec?: number;
   /** Market deployment timestamp in seconds (start of the maturity window) */
   startTimestampSec?: number;
+  /** A PT buyer campaign Pendle lists for the market, if any (see `getPendleRateBreakdown`). */
+  boost?: PendleBoostConfig;
 };
 
 /**
@@ -300,6 +337,61 @@ export type PendleMarketSummaryRaw = {
   timestamp?: string;
   categoryIds?: string[];
   isVolatile?: boolean;
+};
+
+/**
+ * One entry of /v1/portal-campaigns: a partner campaign that is funded and
+ * distributing. Only the fields we read are typed.
+ */
+export type PendlePortalCampaignRaw = {
+  chainId: number;
+  marketAddress: string;
+  /** Which holders the campaign pays, e.g. "PT_BUYERS", "YT_HOLDERS", "LP_HOLDERS". */
+  receiverType: string;
+  /** Reward tokens and their budgets. */
+  tokens?: Array<{ chainId: number; address: string; amount?: number }>;
+  /** Start of the reward window (ISO timestamp). */
+  epochStart: string;
+  /** End of the reward window (ISO timestamp). */
+  epochEnd: string;
+  /** "READY" for a funded, distributing campaign: the only kind the endpoint lists. */
+  status?: string;
+  /** Last computed APR as a decimal; absent or null until the campaign is priced. */
+  apr?: number | null;
+};
+
+/**
+ * One entry of /v2/dashboard/merkle-rewards/{user}: a wallet's rewards for one
+ * market (or named campaign) and reward token. Only the fields we read are typed.
+ */
+export type PendleMerkleRewardEntryRaw = {
+  /** Reward token address. */
+  token: string;
+  chainId: number;
+  /** `<chainId>-<marketAddress>`; absent on rewards that name a campaign instead of a market. */
+  assetId?: string;
+  /** One row per distribution window that has been paid out and not yet claimed. */
+  claimable?: Array<{
+    /** Amount in the reward token's decimals, as a string. */
+    amount: string;
+    /** Which position earned it: "PT", "YT", "LP", "SY" or "LO". */
+    source?: { position?: string };
+  }>;
+};
+
+export type PendleMerkleRewardsResponseRaw = {
+  rewards?: PendleMerkleRewardEntryRaw[];
+};
+
+/**
+ * Boost rewards a wallet can claim for a market: paid out by Pendle for PT
+ * held there and not yet claimed (APP-717). Claimed on Pendle's dashboard.
+ */
+export type PendleClaimableReward = {
+  tokenSymbol: string;
+  /** Claimable amount in whole tokens. */
+  amount: number;
+  formattedAmount: string;
 };
 
 export type PendleMarketsAllResponseRaw = {

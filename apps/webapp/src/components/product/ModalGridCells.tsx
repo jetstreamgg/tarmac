@@ -8,6 +8,8 @@ import { CustomAvatar } from '@/modules/ui/components/Avatar';
 import { NetworkFeeLabel } from '@/modules/ui/components/NetworkFeeLabel';
 import { NetworkFeeValue, type BundleFeeState } from '@/modules/ui/components/NetworkFeeValue';
 import { NetworkSelect } from '@/modules/ui/components/NetworkSelect';
+import type { PendleRateBreakdown } from '@/hooks';
+import { FixedYieldRateBreakdown } from './FixedYieldRateBreakdown';
 import { SparklesMorpho, TrendingDown, TrendingUp } from '@/modules/icons';
 import { useChainImage } from '@/modules/ui/hooks/useChainImage';
 import { CellFigure } from '@/components/product/CellFigure';
@@ -81,6 +83,12 @@ export type ModalGridCellHints = {
    * incentives, per the vault rate popover.
    */
   rateAccent?: 'savings' | 'morpho';
+  /**
+   * A boosted Fixed Yield rate (APP-717): the value is the net rate, followed
+   * by the stars mark, and hovering it shows the fixed rate and the boost that
+   * add up to it — the same breakdown the product page draws.
+   */
+  fixedYieldBreakdown?: PendleRateBreakdown;
   /**
    * Draw the 12px trend glyph before the value: `true` the green up-arrow
    * (review Est. earnings), 'down' the red down-arrow (the Pendle "Lost on
@@ -376,7 +384,16 @@ export function CellValue({ cell }: { cell: ModalGridCell }) {
     return (
       <span className="flex items-center gap-1">
         {icon}
-        <span className={toneFor('before')}>{accent(cell.value)}</span>
+        {cell.fixedYieldBreakdown ? (
+          <FixedYieldRateBreakdown
+            breakdown={cell.fixedYieldBreakdown}
+            // One box, so the trigger's gap falls between the figure and the mark only.
+            value={<span>{accent(cell.value)}</span>}
+            align="start"
+          />
+        ) : (
+          <span className={toneFor('before')}>{accent(cell.value)}</span>
+        )}
         {cell.rateAccent === 'morpho' && (
           <SparklesMorpho boxSize={12} className="size-3 shrink-0" aria-hidden />
         )}

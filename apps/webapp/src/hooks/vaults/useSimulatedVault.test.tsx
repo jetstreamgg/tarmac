@@ -1,8 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { WagmiWrapper } from '../../../test/hooks';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useSimulatedVault } from './useSimulatedVault';
 import { parseEther } from 'viem';
+
+// The hook rates liquidation risk against the live market price. Pin it, so the
+// expected risk level doesn't move with the market or with the price API's latency.
+// The 304.88 MKR / 120,000 debt position below liquidates near $492, so $1,500 sits
+// mid-MEDIUM (HIGH starts under ~$1,230, LOW above ~$1,968).
+vi.mock('../prices/usePrices', () => ({
+  usePrices: () => ({ data: { MKR: { price: '1500' } }, isLoading: false })
+}));
 
 describe('Hook should return error messages for incorrect vault parameters', async () => {
   // TODO: We should move error messages to a constants file for reuse

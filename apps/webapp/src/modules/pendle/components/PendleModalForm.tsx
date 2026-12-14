@@ -11,6 +11,7 @@ import {
   PENDLE_ROUTER_V4_ADDRESS,
   PendleConvertSide,
   useBatchPendleConvert,
+  getPendleRateBreakdown,
   useIsBatchSupported,
   useNow,
   usePendleMarketsApiData,
@@ -337,11 +338,11 @@ export function PendleModalForm({
     () =>
       !writeHook.prepared
         ? pendlePrepareErrorMessage(
-            writeHook.error,
+            writeHook.prepareError,
             t`Current market price exceeds your slippage tolerance. Adjust slippage on the review screen, or wait for the quote to refresh.`
           )
         : undefined,
-    [writeHook.prepared, writeHook.error]
+    [writeHook.prepared, writeHook.prepareError]
   );
   const errorMessage = matured
     ? isSupply
@@ -385,6 +386,15 @@ export function PendleModalForm({
     : impliedApy !== undefined
       ? formatDecimalPercentage(impliedApy)
       : NO_VALUE;
+
+  // While a boost campaign runs, the supply grids show the net rate in place
+  // of the fixed one (APP-717), built on the same rate this order locks.
+  const orderApy = quote ? quote.effectiveApy : impliedApy;
+  // Memoized: the review grid below is memoized on this value.
+  const rateBreakdown = useMemo(
+    () => (isSupply ? getPendleRateBreakdown(market, stats?.boost, orderApy, nowMs) : undefined),
+    [isSupply, market, stats?.boost, orderApy, nowMs]
+  );
 
   // Supply: this order's value at maturity is the quoted PT out; earnings are
   // that maturity value less today's cost, both legs through the USD source.
@@ -440,6 +450,7 @@ export function PendleModalForm({
   const entryRows = isSupply
     ? buildPendleSupplyEntryRows({
         rate,
+        rateBreakdown,
         claimDate,
         displaySymbol,
         claimAtMaturity,
@@ -544,6 +555,7 @@ export function PendleModalForm({
               estEarnings,
               daysToMaturity,
               rate,
+              rateBreakdown,
               withdrawalAmount: amountDisplay,
               ptSymbol,
               receiveSymbol: selectedSymbol,
@@ -571,6 +583,7 @@ export function PendleModalForm({
     [
       flow,
       isSupply,
+      rateBreakdown,
       transactionScreenContent,
       displaySymbol,
       claimAtMaturity,

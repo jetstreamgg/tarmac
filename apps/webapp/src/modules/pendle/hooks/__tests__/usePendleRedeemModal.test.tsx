@@ -16,6 +16,7 @@ i18n.activate('en');
 const MATURED_MARKET: PendleMarketConfig = {
   name: 'PT-USDG',
   slug: 'pt-usdg',
+  ptSymbol: 'PT-USDG-28MAY2026',
   marketAddress: '0xc5b32dba5f29f8395fb9591e1a15f23a75214f33',
   ptToken: '0x9db38d74a0d29380899ad354121dfb521adb0548',
   ytToken: '0x4a1294749a70bc32a998b49dd11bf26e9379e3c1',
@@ -68,6 +69,9 @@ const hoisted = vi.hoisted(() => ({
   quoteEnabled: undefined as boolean | undefined,
   // Swappable write-hook simulation state; defaults to prepared.
   writeError: undefined as Error | undefined,
+  // A past write's error (e.g. a wallet rejection) while the engine re-prepares.
+  staleWriteError: undefined as Error | undefined,
+  unprepared: false,
   // Swappable quote state; undefined keeps the healthy QUOTE.
   quoteState: undefined as { data: unknown; isLoading: boolean; error: Error | undefined } | undefined
 }));
@@ -143,9 +147,10 @@ vi.mock('@/hooks', async importOriginal => {
       return {
         execute: () => captured(),
         reset: () => undefined,
-        prepared: !hoisted.writeError,
+        prepared: !hoisted.writeError && !hoisted.unprepared,
         isLoading: false,
-        error: hoisted.writeError,
+        error: hoisted.staleWriteError ?? hoisted.writeError,
+        prepareError: hoisted.writeError ?? null,
         currentCallIndex: 0
       };
     }
@@ -479,6 +484,8 @@ describe('usePendleRedeemModal claim quote failure', () => {
   afterEach(() => {
     hoisted.quoteState = undefined;
     hoisted.writeError = undefined;
+    hoisted.staleWriteError = undefined;
+    hoisted.unprepared = false;
     vi.clearAllMocks();
   });
 
@@ -552,6 +559,13 @@ describe('usePendleRedeemModal claim quote failure', () => {
       expect(config.errorMessage).toBe('Something went wrong preparing the transaction. Please try again.');
     }
   );
+
+  it('does not show a past wallet rejection as a prepare error while the engine re-prepares (APP-607)', async () => {
+    hoisted.staleWriteError = new Error('User rejected the request.');
+    hoisted.unprepared = true;
+    const config = await openWith(undefined);
+    expect(config.errorMessage).toBeUndefined();
+  });
 
   it('holds review_viewed until the quote lands, without a zero amount in the meantime', async () => {
     hoisted.valueUsd = (_symbol: string, amount: number) => amount;

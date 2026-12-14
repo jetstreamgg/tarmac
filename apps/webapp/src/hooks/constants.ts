@@ -79,6 +79,9 @@ export const HISTORY_STALE_TIME = 60_000;
 export const INDEXER_HISTORY_META = { history: 'indexer' } as const;
 export const EXTERNAL_HISTORY_META = { history: 'external' } as const;
 export const URL_BA_LABS_API_MAINNET = 'https://info-sky.blockanalitica.com/api/v1';
+// BA Labs' newer data API: unpaginated `{ data, status, success }` envelopes. Its origin must stay in
+// the CSP `connect-src` of vite.config.ts (baLabsSavings.test.ts).
+export const URL_BA_LABS_DATA_API = 'https://sky.data.blockanalitica.com/v1';
 
 export const BASE_CHAIN_ID = 8453;
 

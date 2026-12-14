@@ -4,6 +4,7 @@ import { render, screen, cleanup, fireEvent, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Intent } from '@/lib/enums';
 import type { EarnProductRow } from '@/hooks';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { EarnFeaturedCards, HIGHLIGHTED_PRODUCTS } from './EarnFeaturedCards';
 
 // Pin the JS breakpoint per test (happy-dom's 1024 viewport = desktop).
@@ -71,7 +72,9 @@ const renderCards = (
 ) => {
   render(
     <I18nProvider i18n={i18n}>
-      <EarnFeaturedCards rows={rows} onSelect={onSelect} products={products} />
+      <TooltipProvider>
+        <EarnFeaturedCards rows={rows} onSelect={onSelect} products={products} />
+      </TooltipProvider>
     </I18nProvider>
   );
   return onSelect;
@@ -117,6 +120,30 @@ describe('EarnFeaturedCards — mobile featured products (M6.2, comp 486:22051)'
       within(screen.getByTestId('earn-featured-fixed')).getAllByRole('button', { name: 'Supply' })[0]
     );
     expect(onSelect).toHaveBeenCalledWith('fixed-0xabc');
+  });
+
+  it('shows a boosted fixed-yield rate as a net Rate with its breakdown (APP-717)', () => {
+    const boostedRow: EarnProductRow = {
+      ...fixedRow,
+      rate: { value: 0.065, formatted: '6.50%' },
+      rateBreakdown: { netRate: 0.065, fixedApy: 0.05, boostApr: 0.015, rewardSymbol: 'USDS' }
+    };
+    renderCards([savingsRow, boostedRow], vi.fn(), withVisibility({ savings: false, fixed: true }));
+
+    const card = within(screen.getByTestId('earn-featured-fixed'));
+    // The stat is the net rate, hoverable for the split...
+    expect(card.getByTestId('fixed-yield-rate-breakdown').textContent).toBe('6.50%');
+    // ...under "Rate" even on mobile: the net figure adds an APR to an APY.
+    expect(card.getByText('Rate')).toBeTruthy();
+    expect(card.queryByText('APY')).toBeNull();
+  });
+
+  it('keeps the mobile APY label on an unboosted fixed-yield rate', () => {
+    renderCards([savingsRow, fixedRow], vi.fn(), withVisibility({ savings: false, fixed: true }));
+
+    const card = within(screen.getByTestId('earn-featured-fixed'));
+    expect(card.getByText('APY')).toBeTruthy();
+    expect(card.queryByTestId('fixed-yield-rate-breakdown')).toBeNull();
   });
 
   it('can highlight the fixed-yield product alone', () => {

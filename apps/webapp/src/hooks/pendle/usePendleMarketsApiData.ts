@@ -3,12 +3,14 @@ import { mainnet } from 'wagmi/chains';
 import { pendleDataSource } from '../constants';
 import { PENDLE_MARKETS } from './constants';
 import { PendleMarketsStats, PendleMarketsStatsHook } from './pendle';
-import { fetchPendleMarketsByIds } from './pendleApiClient';
+import { fetchPendleMarketsByIds, fetchPendlePortalCampaigns } from './pendleApiClient';
+import { isMarketMatured, parsePendleBoost } from './helpers';
 import { formatWholeUsd } from '@/utils';
 
 /**
  * Hook for fetching headline stats (implied APY, TVL) for every market in
- * PENDLE_MARKETS in a single API call.
+ * PENDLE_MARKETS in a single API call, plus any PT buyer boost campaign Pendle
+ * lists for the live ones (one more call per live market, in parallel).
  *
  * The result is keyed by `marketAddress` exactly as it appears in
  * PENDLE_MARKETS, so consumers can do `marketsApi?.[market.marketAddress]`
@@ -23,10 +25,21 @@ export function usePendleMarketsApiData(): PendleMarketsStatsHook {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['pendle-markets-api'],
     queryFn: async (): Promise<PendleMarketsStats> => {
-      const results = await fetchPendleMarketsByIds(
-        mainnet.id,
-        PENDLE_MARKETS.map(m => m.marketAddress)
-      );
+      const [results, campaigns] = await Promise.all([
+        fetchPendleMarketsByIds(
+          mainnet.id,
+          PENDLE_MARKETS.map(m => m.marketAddress)
+        ),
+        // Boost campaigns, asked for per market and only for the live ones (in
+        // practice a single market). The boost is an extra on top of the
+        // stats: if its endpoint fails the markets still load, just without a
+        // boost (APP-717).
+        Promise.all(
+          PENDLE_MARKETS.filter(m => !isMarketMatured(m.expiry)).map(m =>
+            fetchPendlePortalCampaigns(mainnet.id, m.marketAddress).catch(() => [])
+          )
+        ).then(lists => lists.flat())
+      ]);
 
       // ISO timestamp ("2026-05-28T00:00:00.000Z") → unix seconds; undefined if missing/unparseable.
       const parseIsoToSec = (iso?: string): number | undefined => {
@@ -47,7 +60,8 @@ export function usePendleMarketsApiData(): PendleMarketsStatsHook {
           tvl,
           formattedTvl: tvl !== undefined ? formatWholeUsd(tvl) : undefined,
           expirySec: parseIsoToSec(summary.expiry),
-          startTimestampSec: parseIsoToSec(summary.timestamp)
+          startTimestampSec: parseIsoToSec(summary.timestamp),
+          boost: parsePendleBoost(campaigns, market.marketAddress)
         };
       });
       return map;

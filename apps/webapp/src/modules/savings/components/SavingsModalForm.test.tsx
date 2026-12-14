@@ -8,6 +8,13 @@ i18n.activate('en');
 
 const TEST_ADDRESS = '0xc12f7C1F2DCE119e2d0b77D65eC479Bfc32b0327' as const;
 
+// A PSM3 holding 1M of each token: no savings amount in these tests reaches it.
+const DEEP_PSM_LIQUIDITY = {
+  usds: { value: 10n ** 24n, decimals: 18 },
+  usdc: { value: 10n ** 12n, decimals: 6 },
+  susds: { value: 10n ** 24n, decimals: 18 }
+};
+
 const h = vi.hoisted(() => ({
   chainId: 1 as number,
   walletBalance: 0n as bigint,
@@ -22,6 +29,9 @@ const h = vi.hoisted(() => ({
   psmLive: 1n as bigint | undefined,
   psmTin: 0n as bigint | undefined,
   psmHalted: 0n as bigint | undefined,
+  // L2 PSM3 pocket balances (the liquidity gate): deep by default.
+  psmLiquidity: undefined as
+    Record<'usds' | 'usdc' | 'susds', { value: bigint; decimals: number } | undefined> | undefined,
   prepared: true,
   // What the engine would send from here (the provider's dispatch-time read).
   nextCalls: [] as { functionName?: string }[],
@@ -105,7 +115,9 @@ vi.mock('@/hooks', async importOriginal => {
     // Default to an open module (live, zero fee, nothing halted).
     useUsdsPsmWrapperLive: () => ({ data: h.psmLive }),
     useUsdsPsmWrapperTin: () => ({ data: h.psmTin }),
-    useUsdsPsmWrapperHalted: () => ({ data: h.psmHalted })
+    useUsdsPsmWrapperHalted: () => ({ data: h.psmHalted }),
+    // L2 PSM3 liquidity — stubbed (the real hook reads the pocket's balances).
+    usePsmLiquidity: () => ({ data: h.psmLiquidity ?? DEEP_PSM_LIQUIDITY })
   };
 });
 
@@ -578,12 +590,107 @@ describe('SavingsModalForm — L2 PSM (Base) supply/withdraw', () => {
     h.psmLive = 1n;
     h.psmTin = 0n;
     h.psmHalted = 0n;
+    h.psmLiquidity = undefined;
     h.prepared = true;
     h.execute.mockClear();
     h.update.mockClear();
     h.launchParams = undefined;
   });
   afterEach(() => cleanup());
+
+  describe('PSM3 liquidity gate (APP-709)', () => {
+    const blocked = () => screen.queryByTestId('savings-modal-liquidity-blocked');
+
+    it('blocks a USDS withdraw above the PSM3 USDS balance and points to USDC', () => {
+      h.psmLiquidity = { ...DEEP_PSM_LIQUIDITY, usds: { value: 75n * 10n ** 17n, decimals: 18 } };
+      renderForm('withdraw');
+      fireEvent.change(screen.getByTestId('savings-modal-amount-input'), { target: { value: '150' } });
+      expect(blocked()?.textContent).toBe(
+        'Only 7.50 USDS available on this network. Withdraw to USDC instead.'
+      );
+      expect(lastDisabled()).toBe(true);
+      expect(h.launchParams?.enabled).toBe(false);
+    });
+
+    it('blocks a USDC withdraw above the PSM3 USDC balance and points to USDS', () => {
+      h.psmLiquidity = { ...DEEP_PSM_LIQUIDITY, usdc: { value: 100n * 10n ** 6n, decimals: 6 } };
+      // The converted balance in USDC's 6 decimals.
+      h.convertedValue = 200n * 10n ** 6n;
+      renderForm('withdraw');
+      fireEvent.click(screen.getByTestId('origin-opt-USDC'));
+      fireEvent.change(screen.getByTestId('savings-modal-amount-input'), { target: { value: '150' } });
+      expect(blocked()?.textContent).toBe(
+        'Only 100.00 USDC available on this network. Withdraw to USDS instead.'
+      );
+      expect(lastDisabled()).toBe(true);
+    });
+
+    it('asks for a smaller amount when the other destination is short too', () => {
+      h.psmLiquidity = {
+        ...DEEP_PSM_LIQUIDITY,
+        usds: { value: 75n * 10n ** 17n, decimals: 18 },
+        usdc: { value: 100n * 10n ** 6n, decimals: 6 }
+      };
+      renderForm('withdraw');
+      fireEvent.change(screen.getByTestId('savings-modal-amount-input'), { target: { value: '150' } });
+      expect(blocked()?.textContent).toBe(
+        'Only 7.50 USDS available on this network. Enter a smaller amount.'
+      );
+    });
+
+    it('rounds the shown liquidity down, so the quoted figure is never itself blocked', () => {
+      // 7.499 USDS: rounding to nearest would say 7.50, which is above the balance.
+      h.psmLiquidity = { ...DEEP_PSM_LIQUIDITY, usds: { value: 7499n * 10n ** 15n, decimals: 18 } };
+      renderForm('withdraw');
+      fireEvent.change(screen.getByTestId('savings-modal-amount-input'), { target: { value: '150' } });
+      expect(blocked()?.textContent).toBe(
+        'Only 7.49 USDS available on this network. Withdraw to USDC instead.'
+      );
+    });
+
+    it('blocks a Max withdraw whose whole converted balance exceeds the liquidity', () => {
+      h.psmLiquidity = { ...DEEP_PSM_LIQUIDITY, usds: { value: 75n * 10n ** 17n, decimals: 18 } };
+      renderForm('withdraw');
+      fireEvent.click(screen.getByTestId('savings-modal-amount-max'));
+      expect(h.launchParams?.max).toBe(true);
+      expect(blocked()).not.toBeNull();
+      expect(lastDisabled()).toBe(true);
+    });
+
+    it('allows a withdraw within the liquidity', () => {
+      h.psmLiquidity = { ...DEEP_PSM_LIQUIDITY, usds: { value: 150n * 10n ** 18n, decimals: 18 } };
+      renderForm('withdraw');
+      fireEvent.change(screen.getByTestId('savings-modal-amount-input'), { target: { value: '150' } });
+      expect(blocked()).toBeNull();
+      expect(lastDisabled()).toBe(false);
+    });
+
+    it('blocks a supply whose min sUSDS out exceeds the PSM3 sUSDS balance', () => {
+      h.psmLiquidity = { ...DEEP_PSM_LIQUIDITY, susds: { value: 2n * 10n ** 18n, decimals: 18 } };
+      renderForm('supply');
+      fireEvent.change(screen.getByTestId('savings-modal-amount-input'), { target: { value: '5' } });
+      expect(blocked()?.textContent).toBe(
+        'Only 2.00 sUSDS available on this network. Enter a smaller amount.'
+      );
+      expect(lastDisabled()).toBe(true);
+    });
+
+    it('holds the confirm until the liquidity read has answered', () => {
+      h.psmLiquidity = { ...DEEP_PSM_LIQUIDITY, usds: undefined };
+      renderForm('withdraw');
+      fireEvent.change(screen.getByTestId('savings-modal-amount-input'), { target: { value: '150' } });
+      expect(blocked()).toBeNull();
+      expect(lastDisabled()).toBe(true);
+    });
+
+    it('shows the balance error ahead of the liquidity one', () => {
+      h.psmLiquidity = { ...DEEP_PSM_LIQUIDITY, usds: { value: 75n * 10n ** 17n, decimals: 18 } };
+      renderForm('withdraw');
+      fireEvent.change(screen.getByTestId('savings-modal-amount-input'), { target: { value: '250' } });
+      expect(screen.queryByTestId('savings-modal-amount-error')).not.toBeNull();
+      expect(blocked()).toBeNull();
+    });
+  });
 
   it('offers USDS and USDC supply origins (no DAI) on L2', () => {
     renderForm('supply');
