@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ reportError: vi.fn() }));
 vi.mock('@/modules/sentry/reportError', () => ({ reportError: h.reportError }));
 
-import { FAILED_EARNINGS, guardEarnings } from './guardEarnings';
+import { FAILED_EARNINGS, guardEarnings, resetReportedEarningsFailures } from './guardEarnings';
 
 describe('guardEarnings', () => {
   beforeEach(() => {
     h.reportError.mockClear();
+    resetReportedEarningsFailures();
   });
 
   it('returns the computed value untouched and reports nothing', () => {

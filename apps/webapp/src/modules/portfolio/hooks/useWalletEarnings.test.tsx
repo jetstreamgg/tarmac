@@ -84,6 +84,7 @@ import type { MerklClaimRaw, MerklUserRewardRaw } from '../../../hooks/morpho/me
 import { PENDLE_MARKETS } from '../../../hooks/pendle/constants';
 import type { PendlePnlTransactionRaw } from '../../../hooks/pendle/pendle';
 import { pendlePnlQueryKey } from '../../../hooks/pendle/usePendleAllPnlTransactions';
+import { resetReportedEarningsFailures } from '../earnings/guardEarnings';
 import { useWalletEarnings } from './useWalletEarnings';
 
 const USER = '0x1111111111111111111111111111111111111111';
@@ -256,6 +257,7 @@ const protocolById = (result: ReturnType<typeof useWalletEarnings>, id: string) 
 
 describe('useWalletEarnings', () => {
   beforeEach(() => {
+    resetReportedEarningsFailures();
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW_MS);
     h.address = USER;

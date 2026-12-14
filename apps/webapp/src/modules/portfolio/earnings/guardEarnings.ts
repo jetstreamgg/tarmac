@@ -11,6 +11,11 @@ export const FAILED_FIGURE = FAILED;
 /** One report per source and message per session: the caller recomputes on every query update. */
 const reported = new Set<string>();
 
+/** Test-only: forget what was reported, so one test's failures can't mute the next one's. */
+export function resetReportedEarningsFailures(): void {
+  reported.clear();
+}
+
 /**
  * Runs one source's earnings calculation so a throw (a provider changing its
  * payload shape under us) degrades that source alone instead of taking down
