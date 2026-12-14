@@ -17,6 +17,8 @@ export interface EngineLaunchResult {
   prepared: boolean;
   isLoading: boolean;
   error: Error | null;
+  /** The engine's prepare failure alone: what a prepare-error message reads, so a past wallet rejection never shows as one. */
+  prepareError: Error | null;
   /** The routed engine's calls, for estimating the flow's network fee. */
   calls: Call[];
   /** Whether those calls go out bundled — the batch costs less than the sequence. */
@@ -34,6 +36,8 @@ export type EngineHookResult = {
   calls?: Call[];
   isBatch?: boolean;
   nextCalls?: Call[];
+  /** The prepare failure alone (simulation, allowance read), without a past write's error. */
+  prepareError: Error | null;
 };
 
 /**
@@ -57,10 +61,10 @@ export function useBatchSupportPending(): boolean {
 }
 
 /**
- * Map the routed engine hook onto the launch result. The engines fold a failed
- * prepare simulation into `error`, so the modal surfaces it from there.
- * `execute` can be overridden where the launch hook routes it itself (the
- * savings seam).
+ * Map the routed engine hook onto the launch result. `error` folds in the
+ * prepare failure so the modal surfaces it; `prepareError` carries it alone,
+ * for prepare-error copy. `execute` can be overridden where the launch hook
+ * routes it itself (the savings seam).
  */
 export function toLaunchResult(
   activeHook: EngineHookResult,
@@ -72,7 +76,8 @@ export function toLaunchResult(
     steps,
     prepared: activeHook.prepared,
     isLoading: activeHook.isLoading,
-    error: activeHook.error,
+    error: activeHook.error ?? activeHook.prepareError ?? null,
+    prepareError: activeHook.prepareError ?? null,
     calls: activeHook.calls ?? [],
     isBatch: !!activeHook.isBatch,
     // A single write sends exactly its calls, so it needs no separate report.
