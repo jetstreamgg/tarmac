@@ -157,7 +157,6 @@ export function buildPendleRewardClaims(
   );
 }
 
-/** How long a reward token stays hidden after the app claims it. */
 /**
  * Whether a wallet's boost rewards can be claimed from the app, from the three
  * reads behind `usePendleRewardClaims` (APP-717). A read that is still out
