@@ -44,9 +44,8 @@ function claimsInScope(claims: PendleRewardClaim[], scope: ClaimScope): PendleRe
 }
 
 /**
- * Is the connected chain the one the distributor lives on? As with Merkl, the
- * claim executes on the connected chain, so off the family's Ethereum chain
- * nothing is offered.
+ * Is the connected chain the one the distributor lives on? The claim executes
+ * on the connected chain, so the calldata is only built there.
  */
 function useClaimableHere(): boolean {
   const chainId = useChainId();
@@ -63,7 +62,14 @@ const isPendleScope = (scope: ClaimScope) =>
 function usePendleClaimable(scope: ClaimScope): ClaimableResult {
   // Outside its own scopes the adapter reads nothing and never reports loading,
   // so a Merkl or farm claim does not wait on Pendle.
-  const relevant = useClaimableHere() && isPendleScope(scope);
+  //
+  // Pendle's own scopes read on any chain: the distributor's reads run on the
+  // family's Ethereum chain whatever the wallet is on, and the claim modal
+  // switches the wallet there when it opens (its chain guard), so the surfaces
+  // offer the claim from an L2 too. The shared "all" scope keeps Merkl's rule
+  // and offers nothing off Ethereum.
+  const claimableHere = useClaimableHere();
+  const relevant = isPendleScope(scope) && (claimableHere || scope.kind !== 'all');
   const { data, status, mutate } = usePendleRewardClaims({ enabled: relevant });
   const { data: prices, isLoading: pricesLoading } = usePrices();
   // Wrapped: callers hand `refresh` to callbacks that pass their own arguments.
@@ -155,15 +161,16 @@ export function useMarkPendleRewardsClaimed(): (claimed: Pick<ClaimableReward, '
 }
 
 /**
- * Whether Pendle rewards can be claimed in the app right now, with the same
- * chain gate as the adapter. Surfaces offering the claim read it to choose
- * between the in-app claim (`ready`) and the link to Pendle's dashboard
- * (`unavailable`); the adapter alone cannot tell "nothing to claim" from
- * "cannot prepare a claim".
+ * Whether Pendle rewards can be claimed in the app right now. Surfaces offering
+ * the claim read it to choose between the in-app claim (`ready`) and the link
+ * to Pendle's dashboard (`unavailable`); the adapter alone cannot tell "nothing
+ * to claim" from "cannot prepare a claim".
+ *
+ * Not gated on the connected chain: a wallet on an L2 is offered the in-app
+ * claim, and the claim modal switches it to Ethereum on open.
  */
 export function usePendleClaimStatus(): PendleRewardClaimsStatus {
-  const claimableHere = useClaimableHere();
-  return usePendleRewardClaims({ enabled: claimableHere }).status;
+  return usePendleRewardClaims().status;
 }
 
 /**

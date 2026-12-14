@@ -154,12 +154,22 @@ describe('pendleAdapter (APP-717)', () => {
       expect(claimable({ kind: 'pendle' }).isLoading).toBe(true);
     });
 
-    it('offers nothing off Ethereum and skips the reads there', () => {
+    it('reads its own scopes off Ethereum, so a wallet on an L2 is offered the claim', () => {
+      h.chainId = 8453;
+      h.claims = [usds];
+
+      const result = claimable({ kind: 'pendle-market', marketAddress: MARKET_A });
+
+      expect(result.rewards.map(reward => reward.tokenSymbol)).toEqual(['USDS']);
+      expect(h.enabledSeen.every(enabled => enabled === true)).toBe(true);
+    });
+
+    it('stays out of the shared "all" scope off Ethereum and skips the reads there', () => {
       h.chainId = 8453;
       h.claims = [usds];
       h.status = 'loading';
 
-      const result = claimable({ kind: 'pendle' });
+      const result = claimable({ kind: 'all' });
 
       expect(result.rewards).toEqual([]);
       expect(result.isLoading).toBe(false);
@@ -203,6 +213,15 @@ describe('pendleAdapter (APP-717)', () => {
       expect(callsFor([merklReward])).toEqual({ calls: [], prepared: false });
     });
 
+    it('prepares nothing off Ethereum: the claim is only built on the chain that sends it', () => {
+      h.claims = [usds];
+      h.address = USER;
+      const selected = select();
+
+      h.chainId = 8453;
+      expect(callsFor(selected)).toEqual({ calls: [], prepared: false });
+    });
+
     it('prepares nothing without a wallet, a selection, or a usable proof', () => {
       h.claims = [usds];
       const selected = select();
@@ -232,14 +251,15 @@ describe('pendleAdapter (APP-717)', () => {
     expect(h.mutate).toHaveBeenCalledWith([USDS]);
   });
 
-  it('usePendleClaimStatus passes the status through, with the same chain gate', () => {
+  it('usePendleClaimStatus passes the status through on any chain', () => {
     h.status = 'unavailable';
     expect(renderHook(() => usePendleClaimStatus()).result.current).toBe('unavailable');
-    expect(h.enabledSeen).toEqual([true]);
+    expect(h.enabledSeen).not.toContain(false);
 
     h.chainId = 8453;
     h.enabledSeen = [];
-    renderHook(() => usePendleClaimStatus());
-    expect(h.enabledSeen).toEqual([false]);
+    h.status = 'ready';
+    expect(renderHook(() => usePendleClaimStatus()).result.current).toBe('ready');
+    expect(h.enabledSeen).not.toContain(false);
   });
 });
