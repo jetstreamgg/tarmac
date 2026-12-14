@@ -153,7 +153,7 @@ function usePendleClaimCalls(selected: ClaimableReward[]): ClaimCallsResult {
  * next read says, so one that lags the claim cannot offer them again.
  */
 export function useMarkPendleRewardsClaimed(): (claimed: Pick<ClaimableReward, 'tokenAddress'>[]) => void {
-  const { mutate } = usePendleRewardClaims({ enabled: useClaimableHere() });
+  const { mutate } = usePendleRewardClaims();
   return useCallback(
     claimed => mutate(claimed.flatMap(reward => (reward.tokenAddress ? [reward.tokenAddress] : []))),
     [mutate]
