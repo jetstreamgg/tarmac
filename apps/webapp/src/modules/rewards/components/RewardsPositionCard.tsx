@@ -141,7 +141,8 @@ export function RewardsPositionCard({
         onSupply={isDeprecated ? undefined : () => openSupply(modalArgs)}
         // Rewards a full withdrawal left behind stay claimable from here.
         unclaimed={hasClaimable ? { amount: accruedRewards, onClaim } : undefined}
-        showDeprecatedNotice={isDeprecated && hasClaimable}
+        // With no Supply the card would otherwise read as a pitch with no way to act on it.
+        showDeprecatedNotice={isDeprecated}
       />
     );
   }

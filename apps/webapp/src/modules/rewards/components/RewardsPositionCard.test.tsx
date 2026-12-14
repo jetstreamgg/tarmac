@@ -118,12 +118,12 @@ describe('RewardsPositionCard with nothing staked (APP-689)', () => {
     expect(screen.queryByTestId('rewards-supply-claimable')).toBeNull();
   });
 
-  it('shows neither Claim nor the notice on the deprecated farm when nothing was earned', () => {
+  it('keeps the notice, with no Claim, on the deprecated farm when nothing was earned', () => {
     renderCard(farm(SKY_FARM, 'SKY'));
 
     expect(screen.getByTestId('rewards-supply-card')).toBeTruthy();
     expect(screen.queryByTestId('rewards-supply-claim')).toBeNull();
-    expect(screen.queryByTestId('rewards-supply-deprecated')).toBeNull();
+    expect(screen.getByTestId('rewards-supply-deprecated')).toBeTruthy();
     expect(screen.queryByTestId('rewards-supply-cta')).toBeNull();
   });
 
