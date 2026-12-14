@@ -274,6 +274,7 @@ export function useSendBatchTransactionFlow<const calls extends readonly unknown
     prepared:
       !!batchSupported && !!enabled && !isLoadingCapabilities && !capabilitiesError && simulation.prepared,
     error: sendError || miningError || simulation.error,
+    prepareError: simulation.error ?? null,
     currentCallIndex: 0,
     reset,
     batchUnavailable: simulation.structuralFailure

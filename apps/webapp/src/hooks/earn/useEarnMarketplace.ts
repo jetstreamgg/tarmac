@@ -24,7 +24,7 @@ import { useMorphoVaultMultipleRateApiData } from '../morpho/useMorphoVaultRateA
 import { useMorphoVaultsTrailingRates } from '../morpho/useMorphoVaultsTrailingRates';
 import { fetchMorphoVaultMarketData } from '../morpho/useMorphoVaultMarketApiData';
 import { useAllMorphoVaultsUserAssets } from '../morpho/useAllMorphoVaultsUserAssets';
-import { isMarketMatured, maturedPendleMarketName } from '../pendle/helpers';
+import { getPendleRateBreakdown, isMarketMatured, maturedPendleMarketName } from '../pendle/helpers';
 import { PENDLE_MARKETS, getPendleMarketByAddress } from '../pendle/constants';
 import { usePendleMarketsApiData } from '../pendle/usePendleMarketsApiData';
 import { maturedPositionUsd } from '../pendle/computePendleAssetValuations';
@@ -361,9 +361,14 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
             const stats = product.address ? pendleMarketsApi?.[product.address] : undefined;
             const userMarket = pendleUserAssets.markets.find(m => m.marketAddress === product.address);
             const chartIndex = livePendleMarkets.findIndex(m => m.marketAddress === product.address);
+            // While a boost campaign runs the row's rate is the net rate, with
+            // the split alongside for the breakdown tooltip (APP-717).
+            const market = product.address ? getPendleMarketByAddress(product.address) : undefined;
+            const rateBreakdown = market && getPendleRateBreakdown(market, stats?.boost, stats?.impliedApy);
             return {
               ...product,
-              rate: toRate(stats?.impliedApy),
+              rate: toRate(rateBreakdown?.netRate ?? stats?.impliedApy),
+              rateBreakdown,
               // Trailing average of the market's implied (fixed) APY — how the
               // rate on offer has moved, not what an existing position earns:
               // a supplied position is locked at its own rate until maturity.

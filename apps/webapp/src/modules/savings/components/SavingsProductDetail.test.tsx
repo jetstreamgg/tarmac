@@ -29,6 +29,7 @@ vi.mock('@/hooks', async importOriginal => {
     ...actual,
     useSavingsData: () => ({ data: { userSavingsBalance: h.savingsBalance }, error: null, isLoading: false }),
     useOverallSkyData: () => ({ data: undefined }),
+    useSkySavingsTotals: () => ({ data: undefined }),
     useSkySavingsRateHistoricData: () => ({ data: undefined }),
     // Savings is live on mainnet AND the L2s: the phone header keeps its
     // full-width dropdown row (a single-chain product gets the title badge).

@@ -332,7 +332,7 @@ test.describe('Bridge: form and route resolution', () => {
     await funds.expectArrived(amount);
   });
 
-  test('Without ETH for gas, Review stays open and the send fails in the wallet', async ({
+  test('Without ETH for gas, Review stays open and the send is refused as not sent', async ({
     isolatedPage
   }) => {
     // The fork takes unsigned sends without charging gas, so the node's refusal is played here.
@@ -353,7 +353,13 @@ test.describe('Bridge: form and route resolution', () => {
     await bridge.selectDestination('optimism');
     await bridge.openReview('1');
     await bridge.confirmButton().click();
-    await expect(isolatedPage.getByRole('dialog')).toContainText('Transaction failed', { timeout: 60_000 });
+    const dialog = isolatedPage.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: 'Transaction not sent' })).toBeVisible({
+      timeout: 60_000
+    });
+    await expect(dialog).toContainText(
+      "Your wallet doesn't have enough ETH to pay the network fee. Add ETH and try again."
+    );
     await expect(bridge.cards()).toHaveCount(0);
   });
 });

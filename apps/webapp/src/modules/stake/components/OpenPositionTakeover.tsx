@@ -224,8 +224,16 @@ export function OpenPositionTakeover({ reopen }: { reopen?: ReopenContext }) {
         ? undefined
         : formatSimulationErrorMessage(simulationError?.message, debouncedVault?.dust, debouncedUsdsToBorrow);
 
+  // A position needs a farm: with none selected the calldata drops selectFarm
+  // and the urn opens un-farmed, accruing nothing. That happens when the
+  // indexer answers with an empty farm list — the picker then reads "No
+  // rewards found", and Confirm waits for a farm (APP-474).
   const formValid =
-    stakeValid && borrowValid && !(state.borrowEnabled && minCollateralNotMet) && rewardBaselineResolved;
+    stakeValid &&
+    borrowValid &&
+    !(state.borrowEnabled && minCollateralNotMet) &&
+    rewardBaselineResolved &&
+    !!selectedRewardContract;
 
   const closeOpenFlow = useCallback(() => {
     setSearchParams(params => {
@@ -354,13 +362,12 @@ export function OpenPositionTakeover({ reopen }: { reopen?: ReopenContext }) {
     usdValue,
     prepared,
     isLoading: launchLoading,
-    error: launchError
+    prepareError: launchPrepareError
   } = reopen ? reopenLaunch : openLaunch;
   // This host outlives the transaction (page-mounted), so pass null while the
-  // form is invalid — a stale execution error must not masquerade as a prepare
-  // failure once the engine is disabled. Same while the engine is re-simulating
-  // (`prepared` dips false with the previous run's write/mining error still
-  // set): a genuine prepare failure survives the load and shows on settle.
+  // form is invalid: a leftover simulation error must not linger once the
+  // engine is disabled. Same while the engine is re-simulating: a genuine
+  // prepare failure survives the load and shows on settle.
   //
   // One message at a time: while a card shows its own error or notice (the
   // debt ceiling, the borrow minimum), the prepare failure isn't shown.
@@ -370,7 +377,7 @@ export function OpenPositionTakeover({ reopen }: { reopen?: ReopenContext }) {
       (!!borrowError || minCollateralNotMet || collateralData?.debtCeilingUtilization === 1));
   const launchErrorMessage = cardMessageShown
     ? undefined
-    : enginePrepareErrorMessage(prepared, formValid && !launchLoading ? launchError : null);
+    : enginePrepareErrorMessage(prepared, formValid && !launchLoading ? launchPrepareError : null);
 
   // The launch seam prepares calldata from the DEBOUNCED amounts; until they
   // catch up with what's typed, `prepared` refers to stale calldata (e.g. an
@@ -389,7 +396,7 @@ export function OpenPositionTakeover({ reopen }: { reopen?: ReopenContext }) {
   // anything about the whole form (the wrong chain, screening, an unmapped
   // revert) under the last card. Its own element per failure, so the alert
   // mounts fresh for screen readers.
-  const noteCard = confirmHold.alert?.kind === 'prepare' ? stakeRevertCard(launchError) : undefined;
+  const noteCard = confirmHold.alert?.kind === 'prepare' ? stakeRevertCard(launchPrepareError) : undefined;
   const blockedNote = confirmHold.alert && (
     <p
       className="text-statusError text-sm"

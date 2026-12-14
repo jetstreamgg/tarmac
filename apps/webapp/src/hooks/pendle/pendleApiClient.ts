@@ -11,7 +11,10 @@ import type {
   PendlePnlGainedPositionRaw,
   PendlePnlGainedPositionsResponseRaw,
   PendlePnlTransactionRaw,
-  PendlePnlTransactionsResponseRaw
+  PendleMerkleRewardEntryRaw,
+  PendleMerkleRewardsResponseRaw,
+  PendlePnlTransactionsResponseRaw,
+  PendlePortalCampaignRaw
 } from './pendle';
 
 /**
@@ -83,6 +86,61 @@ export async function fetchPendleMarketsByIds(
   }
   const json = (await response.json()) as PendleMarketsAllResponseRaw;
   return json.results || [];
+}
+
+/**
+ * How long the boost campaigns request may take before it is abandoned. The
+ * market stats query waits on it, so this is the longest a hung request can
+ * hold up the Fixed Yield rate; past it the stats load without a boost. Five
+ * seconds matches the app's other optional request (the indexer progress
+ * check) and is well above the call's usual sub-second response.
+ */
+const PORTAL_CAMPAIGNS_TIMEOUT_MS = 5_000;
+
+/**
+ * GET /v1/portal-campaigns?chainId=<id>&marketAddress=<market>
+ *
+ * Partner incentive campaigns on one market that are funded and distributing
+ * (1 compute unit). The source of the PT buyer boost (APP-717); callers narrow
+ * to the `PT_BUYERS` type. A campaign awaiting funds is not listed, so a boost
+ * appears here a little after Pendle's own app starts showing it.
+ */
+export async function fetchPendlePortalCampaigns(
+  chainId: number,
+  marketAddress: string
+): Promise<PendlePortalCampaignRaw[]> {
+  const apiChainId = resolveApiChainId(chainId);
+  const url = `${PENDLE_API_BASE_URL}/v1/portal-campaigns?chainId=${apiChainId}&marketAddress=${marketAddress.toLowerCase()}`;
+
+  const response = await fetch(url, { signal: AbortSignal.timeout(PORTAL_CAMPAIGNS_TIMEOUT_MS) });
+  if (!response.ok) {
+    throw new Error(`Pendle /portal-campaigns ${response.status}`);
+  }
+  const json = (await response.json()) as PendlePortalCampaignRaw[];
+  return Array.isArray(json) ? json : [];
+}
+
+/**
+ * GET /v2/dashboard/merkle-rewards/{user}
+ *
+ * A wallet's merkle-distributed rewards across every Pendle market and chain,
+ * one entry per market and reward token (4 compute units). The source of the
+ * claimable boost rewards (APP-717): Pendle pays the PT buyer campaign weekly
+ * through its own distributor, and a paid-out window is listed under
+ * `claimable` until the wallet claims it on Pendle's dashboard. Amounts only:
+ * the proof a claim needs comes from a separate endpoint the app does not use.
+ */
+export async function fetchPendleMerkleRewards(
+  userAddress: `0x${string}`
+): Promise<PendleMerkleRewardEntryRaw[]> {
+  const url = `${PENDLE_API_BASE_URL}/v2/dashboard/merkle-rewards/${userAddress.toLowerCase()}`;
+
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Pendle /dashboard/merkle-rewards ${response.status}`);
+  }
+  const json = (await response.json()) as PendleMerkleRewardsResponseRaw;
+  return Array.isArray(json.rewards) ? json.rewards : [];
 }
 
 /**
