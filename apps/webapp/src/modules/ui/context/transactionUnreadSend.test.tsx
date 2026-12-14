@@ -199,6 +199,8 @@ describe('a send the wallet never answered for', () => {
   });
 });
 
+// The wallet answered with an error but no hash: not in doubt, so Retry stays.
+// It reads "not confirmed", never failed or rolled back (APP-722).
 describe('a send the wallet answered for', () => {
   beforeEach(() => i18n.activate('en'));
   afterEach(() => {
@@ -206,36 +208,39 @@ describe('a send the wallet answered for', () => {
     wallet.connector = undefined;
   });
 
-  it('the Safe App refusing it, which has no code, still fails the step, with Retry', () => {
+  it('the Safe App refusing it, which has no code, is not in doubt, with Retry', () => {
     wallet.connector = { id: SAFE_CONNECTOR_ID };
     const cb = renderFlow();
     act(() => cb().onMutate());
     act(() => cb().onError(safeRefused, ''));
 
-    expect(screen.getAllByText('Transaction failed').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Transaction not confirmed').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/rolled back/i)).toBeNull();
     expect(screen.queryByText("Couldn't confirm transaction")).toBeNull();
     expect(retryButtons().length).toBeGreaterThan(0);
     expect(failureMayStillMine()).toBe('false');
   });
 
-  it('an internal wallet error still fails the step, with Retry', () => {
+  it('an internal wallet error is not in doubt, with Retry', () => {
     const cb = renderFlow();
     act(() => cb().onMutate());
     act(() => cb().onError(internal, ''));
 
-    expect(screen.getAllByText('Transaction failed').length).toBeGreaterThan(0);
-    expect(screen.getByText('Approve failed')).toBeDefined();
+    expect(screen.getAllByText('Transaction not confirmed').length).toBeGreaterThan(0);
+    expect(screen.getByText('Approve not confirmed')).toBeDefined();
+    expect(screen.queryByText(/rolled back/i)).toBeNull();
     expect(screen.queryByText("Couldn't confirm transaction")).toBeNull();
     expect(retryButtons().length).toBeGreaterThan(0);
     expect(failureMayStillMine()).toBe('false');
   });
 
-  it('an error that is not a wallet send still fails the step, with Retry', () => {
+  it('an error that is not a wallet send is not in doubt, with Retry', () => {
     const cb = renderFlow();
     act(() => cb().onMutate());
     act(() => cb().onError(new Error('Transport request timed out'), ''));
 
-    expect(screen.getAllByText('Transaction failed').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Transaction not confirmed').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/rolled back/i)).toBeNull();
     expect(retryButtons().length).toBeGreaterThan(0);
     expect(failureMayStillMine()).toBe('false');
   });
