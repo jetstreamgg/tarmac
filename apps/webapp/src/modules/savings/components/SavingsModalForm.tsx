@@ -17,6 +17,7 @@ import type { TransactionAnalytics } from '@/modules/ui/context/transactionContr
 import { signedAmount } from '@/modules/analytics/constants';
 import { useSavingsLaunch, type SavingsLaunchFlow } from '../hooks/useSavingsLaunch';
 import { useSavingsTransactionForm, type SavingsModalPreset } from '../hooks/useSavingsTransactionForm';
+import type { PsmLiquidityBlock } from '../hooks/usePsmLiquidityGate';
 import { SavingsOriginSelect } from './SavingsOriginSelect';
 import { buildSavingsEntryRows, buildSupplyReviewRows, buildWithdrawReviewRows } from './savingsModalRows';
 import { NO_VALUE } from '@/lib/constants';
@@ -48,6 +49,19 @@ const PSM_SWAP_BOUNDS = tightensOnly(PSM_SWAP_BOUND_ARGS);
 
 const formatUsds = (value: bigint) =>
   formatNumber(parseFloat(formatUnits(value, USDS_DECIMALS)), { maxDecimals: 2 });
+
+// The L2 PSM3 holds less of the swap's output token than the swap pays (APP-709).
+// Says how much it holds and, on a withdraw the other destination can cover,
+// points there; a supply has no other route, both origins pay out sUSDS.
+const getLiquidityBlockedText = ({ symbol, available, decimals, alternative }: PsmLiquidityBlock) => {
+  // Rounded down to the two decimals shown: rounding up would quote a figure
+  // that is itself above the balance, and so still blocked.
+  const shown = available - (available % 10n ** BigInt(Math.max(decimals - 2, 0)));
+  const amount = formatNumber(parseFloat(formatUnits(shown, decimals)), { maxDecimals: 2 });
+  return alternative
+    ? t`Only ${amount} ${symbol} available on this network. Withdraw to ${alternative} instead.`
+    : t`Only ${amount} ${symbol} available on this network. Enter a smaller amount.`;
+};
 
 /**
  * Editable body for the "Supply to / Withdraw from Sky Savings" modals (Figma
@@ -97,6 +111,7 @@ export function SavingsModalForm({
     amountReady,
     debouncePending,
     usdcBlockedReason,
+    psmLiquidityBlock,
     position,
     apyDisplay,
     rate,
@@ -123,6 +138,8 @@ export function SavingsModalForm({
     shouldUseBatch: isBatch,
     enabled: amountReady || debouncePending
   });
+
+  const liquidityBlockedText = psmLiquidityBlock && getLiquidityBlockedText(psmLiquidityBlock);
 
   const networkName = useNetworkName(chainId);
   // Savings runs on the whole family, so the entry grid's Network cell is a
@@ -309,6 +326,10 @@ export function SavingsModalForm({
             // Protocol's business, not something the depositor can act on differently.
             <Text className="text-statusError text-sm" data-testid="savings-modal-usdc-blocked">
               <Trans>USDC conversion is unavailable right now. Supply USDS or DAI instead.</Trans>
+            </Text>
+          ) : liquidityBlockedText ? (
+            <Text className="text-statusError text-sm" data-testid="savings-modal-liquidity-blocked">
+              {liquidityBlockedText}
             </Text>
           ) : undefined
         }
