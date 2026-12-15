@@ -54,6 +54,14 @@ const h = vi.hoisted(() => {
       isLoading: true,
       isPositionsLoading: true,
       isPositionsError: false
+    } as {
+      rows: Row[];
+      maturedRows: Row[];
+      isLoading: boolean;
+      isPositionsLoading: boolean;
+      isPositionsError: boolean;
+      /** Left out, it follows the rows. */
+      hasPosition?: boolean | undefined;
     },
     balances: {
       balances: [] as { symbol: string; chainId: number; amount: number; amountUsd: number }[],
@@ -75,10 +83,16 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn()
 }));
 vi.mock('@/hooks', () => ({
-  useEarnMarketplace: () => ({
-    ...h.marketplace,
-    positionRows: [...h.marketplace.rows, ...h.marketplace.maturedRows]
-  }),
+  useEarnMarketplace: () => {
+    const positionRows = [...h.marketplace.rows, ...h.marketplace.maturedRows];
+    return {
+      hasPosition: h.marketplace.isPositionsLoading
+        ? undefined
+        : positionRows.some(row => row.position.totalUsd > 0),
+      ...h.marketplace,
+      positionRows
+    };
+  },
   useOverallSkyData: () => ({ data: h.skyData.data, isLoading: h.skyData.isLoading })
 }));
 vi.mock('../hooks/useStablecoinBalances', () => ({
@@ -306,13 +320,30 @@ describe('ConnectedPortfolio in a restricted region', () => {
     expectNoPromo();
   });
 
-  it('never calls a wallet view only off a failed position read', () => {
+  it('never calls a wallet view only while its positions are unknown', () => {
     setSettled({ depositedUsd: 0, idleUsd: 0 });
     h.geo.restricted = true;
-    h.marketplace.isPositionsError = true;
+    h.marketplace.hasPosition = undefined;
     renderPage();
     expect(banner()).toBeNull();
+    expect(screen.queryByTestId('portfolio-banner-skeleton')).toBeNull();
     expectNoPromo();
+  });
+
+  // An ended farm has no row here, and L2 savings read $0 until their USDS value lands.
+  it('says withdraw only, without pointing at cards, for a position that has none', () => {
+    setSettled({ depositedUsd: 0, idleUsd: 0 });
+    h.geo.restricted = true;
+    h.marketplace.hasPosition = true;
+    renderPage();
+    expect(banner()).toBe('withdraw-only-unlisted');
+    expect(screen.getByTestId('earnings-card').dataset.figures).toContain('"totalSupplied":0');
+    cleanup();
+
+    h.marketplace.isLoading = true;
+    renderPage();
+    expect(banner()).toBeNull();
+    expect(screen.getByTestId('portfolio-banner-skeleton')).toBeTruthy();
   });
 
   it('shows no promo and no banner on a first visit until the region is known', () => {

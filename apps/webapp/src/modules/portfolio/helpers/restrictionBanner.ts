@@ -1,30 +1,35 @@
-import type { EarnProductRow } from '@/hooks';
 import type { SupplyAccess } from '../hooks/useSupplyAccess';
 import type { SuppliedPosition } from './suppliedView';
 
-/** Which banner a restricted user gets; `loading` holds its place until the positions are read. */
-export type RestrictionBannerState = 'withdraw-only' | 'view-only' | 'loading' | 'none';
+/**
+ * Which banner a restricted user gets; `loading` holds its place until that is
+ * known. `withdraw-only-unlisted` is for a holder whose position has no card
+ * here: an ended farm, or a balance without a USD value.
+ */
+export type RestrictionBannerState =
+  'withdraw-only' | 'withdraw-only-unlisted' | 'view-only' | 'loading' | 'none';
 
 export function restrictionBannerState({
   positions,
-  rows,
+  hasPosition,
   supplyAccessFor,
   earnAccess,
-  isPositionsLoading,
-  isPositionsError
+  isLoading,
+  isPositionsLoading
 }: {
   positions: SuppliedPosition[];
-  rows: Pick<EarnProductRow, 'position'>[];
+  /** From `useEarnMarketplace`: undefined while unknown, which is never "no position". */
+  hasPosition: boolean | undefined;
   supplyAccessFor: (intent: SuppliedPosition['intent']) => SupplyAccess;
   earnAccess: SupplyAccess;
+  /** Any marketplace row is loading, so the position cards are placeholders. */
+  isLoading: boolean;
   isPositionsLoading: boolean;
-  isPositionsError: boolean;
 }): RestrictionBannerState {
   // Any size counts, dust included: each of these positions has a card to withdraw from.
   if (positions.some(position => supplyAccessFor(position.intent) === 'restricted')) return 'withdraw-only';
   if (earnAccess !== 'restricted') return 'none';
-  if (isPositionsLoading) return 'loading';
-  // A failed read is not an empty wallet: never tell a holder it is view only.
-  if (isPositionsError || rows.some(row => row.position === undefined)) return 'none';
-  return 'view-only';
+  if (hasPosition === undefined) return isPositionsLoading ? 'loading' : 'none';
+  if (!hasPosition) return 'view-only';
+  return isLoading ? 'loading' : 'withdraw-only-unlisted';
 }

@@ -1,17 +1,21 @@
 import { Trans } from '@lingui/react/macro';
+import { Link } from '@tanstack/react-router';
+import { retainOnNavigate } from '@/lib/navigation';
+import { ROUTES } from '@/lib/routes';
 import { Button } from '@/components/ui/button';
 import { PromoBanner } from '@/components/product/PromoBanner';
 import { RESTRICTION_LEARN_MORE_URL } from '@/modules/geo-config/constants';
 import { NoResults } from '@/modules/icons';
 import { useJurisdictionLabel } from '@/modules/geo-config/hooks/useJurisdictionLabel';
+import type { RestrictionBannerState } from '../helpers/restrictionBanner';
 
 /**
  * What a user in a restricted region can do with their portfolio (Figma
  * 5220:79957 withdraw only, 5220:81838 view only). Takes the savings promo's place.
  */
-export function RestrictionBanner({ state }: { state: 'withdraw-only' | 'view-only' }) {
+export function RestrictionBanner({ state }: { state: Exclude<RestrictionBannerState, 'loading' | 'none'> }) {
   const jurisdiction = useJurisdictionLabel();
-  const withdrawOnly = state === 'withdraw-only';
+  const withdrawOnly = state !== 'view-only';
 
   return (
     <PromoBanner
@@ -35,10 +39,19 @@ export function RestrictionBanner({ state }: { state: 'withdraw-only' | 'view-on
       }
       subtitle={
         <p className="text-fgSecondary -mt-1 max-w-[560px] text-xs leading-[18px]">
-          {withdrawOnly ? (
+          {state === 'withdraw-only' ? (
             <Trans>
               Sky.money products are no longer available in {jurisdiction}, so you can&apos;t add new funds.
               Your existing positions are listed below, and you can withdraw from each of them.
+            </Trans>
+          ) : withdrawOnly ? (
+            <Trans>
+              Sky.money products are no longer available in {jurisdiction}, so you can&apos;t add new funds.
+              You can still withdraw your existing positions from the{' '}
+              <Link to={ROUTES.EARN} search={retainOnNavigate} className="text-fgPrimary underline">
+                Earn page
+              </Link>
+              .
             </Trans>
           ) : (
             <Trans>

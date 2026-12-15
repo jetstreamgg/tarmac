@@ -46,25 +46,27 @@ section `🟢 Portfolio` (`772:36720`).
 
 ## 2. Behavioral QA matrix
 
-| #    | Case                                                                                      | Verdict  | Evidence                                                                              |
-| ---- | ----------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------- |
-| A-1  | Disconnected `/portfolio` renders connect card + statistics                               | **pass** | `portfolio.spec.ts` smoke                                                             |
-| A-2  | Connected `/portfolio` renders earnings card + positions shell                            | **pass** | `portfolio.spec.ts` smoke                                                             |
-| A-3  | Supplied/Idle tabs sync across sections                                                   | **pass** | `ConnectedPortfolio.test.tsx`, `portfolio.spec.ts` (`.first()` on synced chip groups) |
-| A-4  | Network filter scopes positions + idle table                                              | **pass** | `ConnectedPortfolio.test.tsx`, `idleView.test.ts`                                     |
-| A-5  | Simulate earnings banner for sub-threshold wallets                                        | **pass** | `ConnectedPortfolio.test.tsx`, `portfolioCallout.test.ts`                             |
-| A-6  | Idle supply navigates to `/earn#earn-opportunities`                                       | **pass** | `IdleStablecoinsTable.test.tsx`                                                       |
-| A-7  | Rewards claim rows + claim-all                                                            | **pass** | `PortfolioRewardsSection.test.tsx`                                                    |
-| A-8  | Transaction filters (network / stablecoin / product)                                      | **pass** | `PortfolioTransactionsSection.test.tsx`                                               |
-| A-9  | Donut chart empty vs populated bands                                                      | **pass** | `PortfolioDonutChart.test.tsx`                                                        |
-| A-10 | Restricted region: positions, totals and earnings match an unrestricted user              | **pass** | `ConnectedPortfolio.test.tsx`; compared on a fork, 2026-12-15                         |
-| A-11 | Supply from position card (network auto-switch)                                           | **n/e**  | `usePortfolioPositionActions.test.tsx`; product-modal e2e deferred                    |
-| A-12 | Matured Pendle redeem section                                                             | **pass** | `portfolio.spec.ts` (cheat-mint + UI clock + chain warp)                              |
-| A-13 | Restricted region: withdraw-only or view-only banner, never the savings promos            | **pass** | `RestrictionBanner.test.tsx`, `ConnectedPortfolio.test.tsx`                           |
-| A-14 | Restricted region: position card offers Withdraw alone, in place, switching network first | **pass** | `PortfolioPositionsSection.test.tsx`, `usePortfolioPositionActions.test.tsx`          |
-| A-15 | Restricted region: Idle Supply disabled, with a tooltip on hover and focus                | **pass** | `IdleStablecoinsTable.test.tsx`                                                       |
-| A-16 | Restricted region: claims (farm, Merkl, matured Pendle) stay available                    | **pass** | `PortfolioPositionsSection.test.tsx`; rewards sections are not geo-gated              |
-| A-17 | Restricted region, no wallet: products open as View / Explore, Stake unchanged            | **pass** | `EarnWithSkySection.test.tsx`, `earnWithSky.test.ts`                                  |
+| #    | Case                                                                                        | Verdict  | Evidence                                                                              |
+| ---- | ------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------- |
+| A-1  | Disconnected `/portfolio` renders connect card + statistics                                 | **pass** | `portfolio.spec.ts` smoke                                                             |
+| A-2  | Connected `/portfolio` renders earnings card + positions shell                              | **pass** | `portfolio.spec.ts` smoke                                                             |
+| A-3  | Supplied/Idle tabs sync across sections                                                     | **pass** | `ConnectedPortfolio.test.tsx`, `portfolio.spec.ts` (`.first()` on synced chip groups) |
+| A-4  | Network filter scopes positions + idle table                                                | **pass** | `ConnectedPortfolio.test.tsx`, `idleView.test.ts`                                     |
+| A-5  | Simulate earnings banner for sub-threshold wallets                                          | **pass** | `ConnectedPortfolio.test.tsx`, `portfolioCallout.test.ts`                             |
+| A-6  | Idle supply navigates to `/earn#earn-opportunities`                                         | **pass** | `IdleStablecoinsTable.test.tsx`                                                       |
+| A-7  | Rewards claim rows + claim-all                                                              | **pass** | `PortfolioRewardsSection.test.tsx`                                                    |
+| A-8  | Transaction filters (network / stablecoin / product)                                        | **pass** | `PortfolioTransactionsSection.test.tsx`                                               |
+| A-9  | Donut chart empty vs populated bands                                                        | **pass** | `PortfolioDonutChart.test.tsx`                                                        |
+| A-10 | Restricted region: positions, totals and earnings match an unrestricted user                | **pass** | `ConnectedPortfolio.test.tsx`; compared on a fork, 2026-12-15                         |
+| A-11 | Supply from position card (network auto-switch)                                             | **n/e**  | `usePortfolioPositionActions.test.tsx`; product-modal e2e deferred                    |
+| A-12 | Matured Pendle redeem section                                                               | **pass** | `portfolio.spec.ts` (cheat-mint + UI clock + chain warp)                              |
+| A-13 | Restricted region: withdraw-only or view-only banner, never the savings promos              | **pass** | `RestrictionBanner.test.tsx`, `ConnectedPortfolio.test.tsx`                           |
+| A-14 | Restricted region: position card offers Withdraw alone, in place, switching network first   | **pass** | `PortfolioPositionsSection.test.tsx`, `usePortfolioPositionActions.test.tsx`          |
+| A-15 | Restricted region: Idle Supply disabled, with a tooltip on hover and focus                  | **pass** | `IdleStablecoinsTable.test.tsx`                                                       |
+| A-16 | Restricted region: claims (farm, Merkl, matured Pendle) stay available                      | **pass** | `PortfolioPositionsSection.test.tsx`; rewards sections are not geo-gated              |
+| A-17 | Restricted region, no wallet: products open as View / Explore, Stake unchanged              | **pass** | `EarnWithSkySection.test.tsx`, `earnWithSky.test.ts`                                  |
+| A-18 | Restricted region: a position with no card (ended farm) reads withdraw only, points to Earn | **pass** | `ConnectedPortfolio.test.tsx`, `RestrictionBanner.test.tsx`                           |
+| A-19 | L2 savings keep their value while a changed balance is revalued; a full withdrawal reads 0  | **pass** | `l2SavingsValue.test.tsx`                                                             |
 
 ---
 

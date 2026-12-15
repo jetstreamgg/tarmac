@@ -40,7 +40,13 @@ export function ConnectedPortfolio() {
   // Matured markets included: they are still capital in the protocol, so
   // every Portfolio total, the carousel and the earnings popup read them from
   // the same view as the live positions (APP-532).
-  const { positionRows: rows, isLoading, isPositionsLoading, isPositionsError } = useEarnMarketplace();
+  const {
+    positionRows: rows,
+    hasPosition,
+    isLoading,
+    isPositionsLoading,
+    isPositionsError
+  } = useEarnMarketplace();
   const { balances, isLoading: balancesLoading, isError: balancesError } = useStablecoinBalances();
   // APP-450: aggregated per-wallet earnings (Total earned / Earned this month
   // in the card footer, "Already earned" on each position card).
@@ -114,11 +120,11 @@ export function ConnectedPortfolio() {
   const promosAvailable = savingsAccess === 'open';
   const restrictionBanner = restrictionBannerState({
     positions: suppliedView.positions,
-    rows,
+    hasPosition,
     supplyAccessFor,
     earnAccess,
-    isPositionsLoading,
-    isPositionsError
+    isLoading,
+    isPositionsLoading
   });
   // Nothing is claimed before the region is known. On a first visit a
   // placeholder keeps the slot; a cached decision paints nothing there instead,
@@ -186,7 +192,7 @@ export function ConnectedPortfolio() {
             data-testid="portfolio-banner-skeleton"
           />
         )}
-        {(restrictionBanner === 'withdraw-only' || restrictionBanner === 'view-only') && (
+        {restrictionBanner !== 'loading' && restrictionBanner !== 'none' && (
           <RestrictionBanner state={restrictionBanner} />
         )}
         {(optimisticSimulate || callout === 'simulate') && promosAvailable && (
