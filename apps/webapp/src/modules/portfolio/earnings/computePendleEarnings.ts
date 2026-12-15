@@ -66,8 +66,10 @@ export function computePendleEarnings({
   markets = PENDLE_MARKETS
 }: PendleEarningsInput): PendleEarnings {
   const scope = new Set(markets.map(m => m.marketAddress.toLowerCase()));
-  const inScope = (chainId: number, wireMarket: string): boolean =>
-    chainId === mainnet.id && scope.has(marketAddressOf(wireMarket));
+  // The payloads are cast, not validated: a row whose market isn't a string
+  // can't be attributed to any market, so it is out of scope (APP-687).
+  const inScope = (chainId: number, wireMarket: unknown): boolean =>
+    chainId === mainnet.id && typeof wireMarket === 'string' && scope.has(marketAddressOf(wireMarket));
 
   // --- Monthly: Σ profit over raw rows in the window --------------------------
   const earnedThisMonth: Maybe<EarningsFigure> = (() => {
