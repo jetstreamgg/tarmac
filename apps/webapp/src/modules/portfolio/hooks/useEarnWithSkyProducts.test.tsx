@@ -15,7 +15,7 @@ vi.mock('@/hooks', () => ({
   useMultipleRewardsChartInfo: () => h.charts,
   useHighestRateFromChartData: (charts: { rate: string }[][]) => charts[0]?.[0] ?? null
 }));
-vi.mock('@/modules/geo-config', () => ({ useGeoConfig: () => h.geo }));
+vi.mock('@/modules/geo-config/hooks/useGeoConfig', () => ({ useGeoConfig: () => h.geo }));
 
 const savings: EarnProductRow = {
   id: 'savings',
@@ -58,19 +58,22 @@ describe('useEarnWithSkyProducts', () => {
     expect(result.current[1].isLoading).toBe(true);
   });
 
-  it('drops the Stake card when the region restricts the stake module', () => {
+  it('keeps the cards in a restricted region, marking Savings but never Stake', () => {
     h.geo = { isLoading: false, isModuleEnabled: vi.fn(() => false) };
 
     const { result } = renderHook(() => useEarnWithSkyProducts([savings]));
 
-    expect(result.current.map(p => p.id)).toEqual(['savings']);
+    expect(result.current.map(p => [p.id, p.supplyAccess])).toEqual([
+      ['savings', 'restricted'],
+      ['stake', 'open']
+    ]);
   });
 
-  it('keeps the Stake card while the geo config is still loading', () => {
+  it('claims neither state for Savings while the region loads', () => {
     h.geo = { isLoading: true, isModuleEnabled: vi.fn(() => false) };
 
     const { result } = renderHook(() => useEarnWithSkyProducts([savings]));
 
-    expect(result.current.map(p => p.id)).toEqual(['savings', 'stake']);
+    expect(result.current.map(p => p.supplyAccess)).toEqual(['loading', 'open']);
   });
 });
