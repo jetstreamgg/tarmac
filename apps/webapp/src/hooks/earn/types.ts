@@ -104,7 +104,11 @@ export type EarnProductRow = EarnProductDescriptor & {
    */
   rate30d: EarnRate;
   tvl?: EarnUsdAmount;
-  /** The wallet's position, 0 included. Undefined without a wallet, or when its balance couldn't be read. */
+  /**
+   * The wallet's position, 0 included. Undefined without a wallet, and for a
+   * Fixed Yield market whose balance couldn't be read. Don't rely on that for
+   * other products: a failed savings read gives 0.
+   */
   position?: EarnUsdAmount;
   /**
    * Set on a wound-down product: a matured Pendle market. Such a row carries
