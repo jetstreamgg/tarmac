@@ -23,7 +23,7 @@ import { ModuleId } from './types';
  * Shares the provider's query (same key, same client), so the config is fetched
  * once and the guard is a cache read on every navigation after the first. The
  * first navigation awaits it; `fetchGeoConfig` resolves to the restrictive
- * FALLBACK_CONFIG on error or after its own 5s timeout, so a failed lookup
+ * FALLBACK_CONFIG once its retries or its 5s budget run out, so a failed lookup
  * redirects rather than hanging.
  */
 export async function requireModuleEnabled(
@@ -38,8 +38,8 @@ export async function requireModuleEnabled(
   try {
     config = await queryClient.ensureQueryData(geoConfigQueryOptions);
   } catch {
-    // ensureQueryData rejects only if every retry threw; fetchGeoConfig already
-    // swallows its own failures, so this is belt-and-braces. Restrictive default.
+    // fetchGeoConfig swallows its own failures, so this is belt-and-braces.
+    // Restrictive default.
     config = FALLBACK_CONFIG;
   }
 

@@ -25,7 +25,6 @@ vi.mock('../query', async importOriginal => {
 vi.mock('@/pages/router', () => ({
   router: { history: { location: { search: '' }, subscribe: () => () => {} } }
 }));
-vi.mock('@/modules/sentry/reportError', () => ({ reportError: vi.fn() }));
 
 import { GeoConfigProvider } from '../context/GeoConfigProvider';
 import { useJurisdictionLabel } from './useJurisdictionLabel';
@@ -47,6 +46,9 @@ const config = (countryCode: string, restricted: ModuleId[]): GeoConfig => ({
 });
 
 const respondWith = (body: GeoConfig) => vi.mocked(fetch).mockImplementation(async () => Response.json(body));
+
+/** What running out of time looks like; fails at once, without the retries. */
+const failLookup = () => vi.mocked(fetch).mockRejectedValue(new DOMException('Timed out', 'AbortError'));
 
 const renderAccess = (moduleId: ModuleId, hasPosition: boolean) => {
   const client = new QueryClient();
@@ -113,7 +115,7 @@ describe('useProductAccess and useJurisdictionLabel', () => {
   });
 
   it.each(EARN_MODULES)('restricts %s without naming a country when the lookup fails', async moduleId => {
-    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 500 }));
+    failLookup();
     const result = renderAccess(moduleId, true);
 
     await waitFor(() => expect(result.current.access).toBe('withdraw-only'));
@@ -121,7 +123,7 @@ describe('useProductAccess and useJurisdictionLabel', () => {
   });
 
   it.each(OPEN_MODULES)('keeps %s open when the lookup fails', async moduleId => {
-    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 500 }));
+    failLookup();
     const result = renderAccess(moduleId, false);
 
     await waitFor(() => expect(result.current.access).toBe('full'));
