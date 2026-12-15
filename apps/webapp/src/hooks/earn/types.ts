@@ -186,9 +186,10 @@ export type EarnMarketplaceResult = {
    * True when any source feeding `row.position` has errored. A failed source
    * settles as an empty position, indistinguishable from a genuinely empty
    * wallet — consumers that persist or act on the settled totals must skip
-   * when this is set. A single Fixed Yield market that couldn't be read does
-   * NOT set it: one unreadable market would then block the landing decision for
-   * every wallet. Check the row's `position`, or `hasPosition`, for that.
+   * when this is set. Fixed Yield sets it only when none of its markets could
+   * be read: a single unreadable market would otherwise block the landing
+   * decision for every wallet. To detect that one, check the row's `position`,
+   * or `hasPosition`.
    */
   isPositionsError: boolean;
 };

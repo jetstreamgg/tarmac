@@ -552,6 +552,9 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
       !!rewardsBalancesError ||
       !!vaultUserAssetsError ||
       !!pendleUserAssetsError ||
+      // A failed batch resolves without an error. One unreadable market is
+      // tolerated: it would otherwise block the landing decision for everyone.
+      (unreadPendleMarkets.length > 0 && unreadPendleMarkets.length === PENDLE_MARKETS.length) ||
       !!stUsdsError
   };
 }

@@ -203,14 +203,32 @@ describe('Earn marketplace positions', () => {
   it('does not fail every position when a single Fixed Yield market is unreadable', async () => {
     vi.stubGlobal('fetch', async () => new Response('[]'));
     balance = 0n;
-    revertingTargets = PENDLE_MARKETS.map(market => market.ptToken.toLowerCase());
+    const [unreadable, ...readable] = PENDLE_MARKETS;
+    expect(readable.length).toBeGreaterThan(0);
+    revertingTargets = [unreadable.ptToken.toLowerCase()];
     const { result } = await renderConnected(useEarnMarketplace);
 
-    const fixedRows = () => result.current.positionRows.filter(row => row.kind === 'fixed');
     await waitFor(() => expect(result.current.isPositionsLoading).toBe(false));
-    expect(fixedRows().every(row => row.position === undefined)).toBe(true);
+    for (const row of result.current.positionRows.filter(row => row.kind === 'fixed')) {
+      expect(row.position?.totalUsd).toBe(row.address === unreadable.marketAddress ? undefined : 0);
+    }
     expect(result.current.hasPosition).toBeUndefined();
     expect(result.current.isPositionsError).toBe(false);
+  });
+
+  // Nothing is known about Fixed Yield then: a holder's total would read as zero.
+  it('fails the positions when no Fixed Yield market is readable', async () => {
+    vi.stubGlobal('fetch', async () => new Response('[]'));
+    balance = 0n;
+    revertingTargets = PENDLE_MARKETS.map(market => market.ptToken.toLowerCase());
+    const { result, refetch } = await renderConnected(useEarnMarketplace);
+
+    await waitFor(() => expect(result.current.isPositionsLoading).toBe(false));
+    expect(result.current.isPositionsError).toBe(true);
+
+    revertingTargets = [];
+    await refetch();
+    await waitFor(() => expect(result.current.isPositionsError).toBe(false));
   });
 
   it('finds the position from the balances alone, before any USD value', async () => {
