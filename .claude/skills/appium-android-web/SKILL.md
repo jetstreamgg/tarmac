@@ -16,13 +16,13 @@ Follow [bridge-cctp-l2-ethereum](../bridge-cctp-l2-ethereum/SKILL.md) for the L2
 ## Layout
 
 ```
-apps/webapp/src/test/appium/
+apps/device-tests/src/
   wdio.conf.ts
   pages/<Flow>Page.ts
   specs/<flow>.spec.ts
 ```
 
-Playwright's `testDir` is `src/test/e2e/tests`. Files under `src/test/appium/` are not collected by Playwright. Specs call a page object. Do not put selectors in the spec.
+Playwright's `testDir` is `apps/webapp/src/test/e2e/tests`. The device suite lives in `apps/device-tests`, so Playwright does not collect it. Specs call a page object. Do not put selectors in the spec.
 
 Stack: WebdriverIO + Appium 2 + the UiAutomator2 driver. Add those devDependencies only when creating this suite.
 
@@ -122,8 +122,8 @@ Names: `Tenderly Mainnet`, `Tenderly Base`, `Tenderly Arbitrum`, `Tenderly Optim
 ## Run
 
 ```bash
-cd apps/webapp
-pnpm exec wdio run src/test/appium/wdio.conf.ts --spec src/test/appium/specs/<spec>.spec.ts
+cd apps/device-tests
+pnpm exec wdio run src/wdio.conf.ts --spec src/specs/<spec>.spec.ts
 ```
 
 One spec. Do not start the whole folder on the first run. If chromedriver fails to start, its major version does not match device Chrome; leave `chromedriverAutodownload` on and re-read `versionName`.

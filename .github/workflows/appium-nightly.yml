@@ -68,7 +68,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter '!@jetstreamgg/device-tests'
 
       - name: Create forks
         run: pnpm vnet:fork:ci
@@ -132,7 +132,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter '!@jetstreamgg/device-tests'
 
       - name: Delete this run's forks
         run: |

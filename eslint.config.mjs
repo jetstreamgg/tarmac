@@ -114,7 +114,7 @@ export default [
     }
   },
   {
-    files: ['apps/webapp/src/**/*.{ts,tsx}'],
+    files: ['apps/webapp/src/**/*.{ts,tsx}', 'apps/device-tests/src/**/*.{ts,tsx}'],
     rules: {
       'no-console': ['error', { allow: ['error', 'warn', 'info', 'debug'] }],
       // Browser globals that read like ordinary identifiers. A typo or a
@@ -159,6 +159,7 @@ export default [
     files: [
       'apps/webapp/src/modules/sentry/**/*.{ts,tsx}',
       'apps/webapp/src/test/**/*.{ts,tsx}',
+      'apps/device-tests/src/**/*.{ts,tsx}',
       'apps/webapp/src/pages/Dev.tsx',
       'apps/webapp/src/data/wagmi/config/config.e2e.ts',
       'apps/webapp/src/widgets/**/*.{ts,tsx}'

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Device end-to-end suite. The caller has already booted one Android emulator with Chrome
-# and placed tenderlyTestnetData.json at the repo root. Runs from apps/webapp so the fork
-# RPC file resolves, same as a local `pnpm exec wdio` run.
+# and placed tenderlyTestnetData.json at the repo root. Appium and WebdriverIO come from
+# apps/device-tests. The dev server stays the webapp. The suite runs from apps/device-tests
+# so the fork RPC path (../../tenderlyTestnetData.json) still reaches the repo root.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -16,10 +17,10 @@ fi
 # The driver is a lockfile dependency (appium-uiautomator2-driver@8.7.3). Register
 # that copy. `appium driver install uiautomator2` would fetch an unpinned release.
 driver_pkg="$(
-  cd "$root/apps/webapp" &&
+  cd "$root/apps/device-tests" &&
     pnpm exec node --input-type=module -e "import {createRequire} from 'node:module'; console.log(createRequire(import.meta.url).resolve('appium-uiautomator2-driver/package.json'))"
 )"
-pnpm -F webapp exec appium driver install --source=local "$(dirname "$driver_pkg")"
+pnpm -F device-tests exec appium driver install --source=local "$(dirname "$driver_pkg")"
 
 # The API 34 Play image ships Chrome 113. This is that chromedriver, checksummed,
 # instead of the driver's runtime autodownload.
@@ -33,7 +34,7 @@ unzip -o "$chrome_dir/chromedriver_linux64.zip" -d "$chrome_dir"
 chmod +x "$chrome_dir/chromedriver"
 export CHROMEDRIVER_EXECUTABLE="$chrome_dir/chromedriver"
 
-pnpm -F webapp exec appium --address 127.0.0.1 --port 4723 >"$root/appium-server.log" 2>&1 &
+pnpm -F device-tests exec appium --address 127.0.0.1 --port 4723 >"$root/appium-server.log" 2>&1 &
 appium_pid=$!
 
 cd "$root/apps/webapp"
@@ -66,4 +67,5 @@ wait_for() {
 wait_for "http://127.0.0.1:4723/status" "Appium" "$root/appium-server.log"
 wait_for "http://127.0.0.1:3000" "The dev server" "$root/vite-dev.log"
 
-pnpm exec wdio run src/test/appium/wdio.conf.ts --logLevel error
+cd "$root/apps/device-tests"
+pnpm exec wdio run src/wdio.conf.ts --logLevel error

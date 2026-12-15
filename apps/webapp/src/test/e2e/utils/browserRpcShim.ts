@@ -126,6 +126,9 @@ type Shim = {
   batchSimulations: number;
 };
 
+/** The page copy lives on `window`. Device tests declare their own view of the same field. */
+const rpcWindow = () => window as unknown as { __rpcShim?: Shim };
+
 const MULTICALL3 = '0xcA11bde05977b3631167028862bE2a173976CA11';
 
 const normalizeUrl = (value: string) => value.trim().replace(/\/+$/, '');
@@ -243,9 +246,9 @@ const readConfig = (): RpcConfig => {
 
 /** Patches `window.fetch` so Appium can fail or hold the mock wallet's RPC calls. */
 export function installBrowserRpcShim() {
-  if (typeof window === 'undefined' || window.__rpcShim?.app) return;
+  if (typeof window === 'undefined' || rpcWindow().__rpcShim?.app) return;
 
-  const orig = window.__rpcShim?.orig ?? window.fetch.bind(window);
+  const orig = rpcWindow().__rpcShim?.orig ?? window.fetch.bind(window);
   // Ticket answers read and write one state blob. Overlapping quotes must not drop each other's record.
   let arbitrumChain: Promise<unknown> = Promise.resolve();
   const arbitrumTurn = <T>(run: () => Promise<T>) => {
@@ -622,7 +625,7 @@ export function installBrowserRpcShim() {
     return response;
   };
 
-  window.__rpcShim = shim as Window['__rpcShim'];
+  rpcWindow().__rpcShim = shim;
 }
 
 /** The stake page reads delegates, reward farms, and liquidation barks from the indexer. */

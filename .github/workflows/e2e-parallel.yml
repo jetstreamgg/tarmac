@@ -81,7 +81,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --filter '!@jetstreamgg/device-tests'
 
       - name: Install Playwright browsers
         run: pnpm -F webapp exec playwright install --with-deps chromium

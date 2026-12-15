@@ -90,6 +90,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+      - name: Typecheck device tests
+        run: pnpm -F device-tests typecheck
+
       - name: Restore VNet data from IDs
         run: |
           VNET_IDS="$(printf '%s' "$VNET_IDS_B64" | base64 -d)" node ./scripts/restoreVnetData.ts

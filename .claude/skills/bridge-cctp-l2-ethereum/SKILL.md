@@ -23,7 +23,7 @@ If status stays `Pending` past 90s: the page origin must be that dev server, and
 
 ## Page object
 
-`apps/webapp/src/test/appium/pages/BridgePage.ts`. Specs take an amount and a source chain name; they do not grow selectors.
+`apps/device-tests/src/pages/BridgePage.ts`. Specs take an amount and a source chain name; they do not grow selectors.
 
 | Step                | Locator                                                                                         |
 | ------------------- | ----------------------------------------------------------------------------------------------- |

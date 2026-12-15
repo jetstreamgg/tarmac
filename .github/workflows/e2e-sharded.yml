@@ -65,7 +65,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --filter '!@jetstreamgg/device-tests'
 
       - name: Create VNets
         run: |
@@ -156,7 +156,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --filter '!@jetstreamgg/device-tests'
 
       - name: Install Playwright browsers
         run: pnpm -F webapp exec playwright install --with-deps chromium
@@ -262,7 +262,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --filter '!@jetstreamgg/device-tests'
 
       - name: Download VNet data
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0

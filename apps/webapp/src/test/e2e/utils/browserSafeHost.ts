@@ -137,7 +137,8 @@ const updateState = (mutate: (state: SafeState) => void) => {
   writeState(state);
 };
 
-const originalFetch = () => window.__rpcShim?.orig ?? window.fetch.bind(window);
+const originalFetch = () =>
+  (window as Window & { __rpcShim?: { orig: typeof fetch } }).__rpcShim?.orig ?? window.fetch.bind(window);
 
 const rpc = async (state: SafeState, network: string, method: string, params: unknown[]) => {
   const url = state.rpcUrls[network];

@@ -75,7 +75,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter '!@jetstreamgg/device-tests'
 
       - name: Restore pool VNet data from repo secrets
         id: restore-pool
@@ -221,7 +221,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter '!@jetstreamgg/device-tests'
 
       - name: Install Playwright browsers
         run: pnpm -F webapp exec playwright install --with-deps chromium
@@ -347,7 +347,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter '!@jetstreamgg/device-tests'
 
       # This run's fresh VNets by ID (the age sweep skips anything under 45
       # minutes, so it rarely caught them), then the sweep as a backstop. Not after
