@@ -9,11 +9,12 @@ import { useConnection } from 'wagmi';
 
 const WALLET_CONNECT_CONNECTOR_ID = 'walletConnect';
 
-export const useSafeAppNotification = () => {
+export const useSafeAppNotification = (enabled: boolean) => {
   const { connector } = useConnection();
   const isSafeWallet = useIsSafeWallet();
 
   useEffect(() => {
+    if (!enabled) return;
     const toastDismissed = window.localStorage.getItem('safe-wallet-toast-dismissed');
 
     if (isSafeWallet && connector?.id === WALLET_CONNECT_CONNECTOR_ID && toastDismissed !== 'true') {
@@ -46,5 +47,5 @@ export const useSafeAppNotification = () => {
         }
       );
     }
-  }, [connector?.id, isSafeWallet]);
+  }, [enabled, connector?.id, isSafeWallet]);
 };

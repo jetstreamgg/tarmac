@@ -3,6 +3,10 @@ import { act, render } from '@testing-library/react';
 import { useSyncExternalStore } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chainId as chainIdMap } from '@/utils/chainId';
+import { FALLBACK_CONFIG } from '@/modules/geo-config/constants';
+import { GeoConfigContext } from '@/modules/geo-config/context/GeoConfigContext';
+import { recordLimitedAccessDismissal } from '@/modules/geo-config/limitedAccessStorage';
+import type { GeoConfigContextValue } from '@/modules/geo-config/types';
 
 // Chain resolution on a module route: which wallet switches the app asks for,
 // and which redirects it makes. Every bug this file pins came in from the same
@@ -186,17 +190,22 @@ vi.mock('@/modules/analytics/hooks/useAppAnalytics', () => ({
 }));
 vi.mock('@/modules/analytics/lib/trackRouteRedirected', () => ({ trackRouteRedirected: vi.fn() }));
 vi.mock('./useSafeAppNotification', () => ({ useSafeAppNotification: () => {} }));
-vi.mock('./useGovernanceMigrationToast', () => ({ useGovernanceMigrationToast: () => {} }));
+const mockGovernanceToast = vi.fn();
+vi.mock('./useGovernanceMigrationToast', () => ({
+  useGovernanceMigrationToast: (enabled: boolean) => mockGovernanceToast(enabled)
+}));
 vi.mock('./useSpkStakingRewardsToast', () => ({ useSpkStakingRewardsToast: () => {} }));
 vi.mock('./useUsdsSkyRewardsToast', () => ({ useUsdsSkyRewardsToast: () => {} }));
 vi.mock('./useSealEnginePositionToast', () => ({ useSealEnginePositionToast: () => {} }));
 vi.mock('./useNotificationQueue', () => ({
-  useNotificationQueue: () => ({ shouldShowNotification: () => false })
+  useNotificationQueue: () => ({ shouldShowNotification: (id: string) => id === 'governance-migration' })
 }));
 vi.mock('./usePageLoadNotifications', () => ({ usePageLoadNotifications: () => [] }));
 vi.mock('@/modules/upgrade/hooks/useUpgradeDeepLink', () => ({ useUpgradeDeepLink: () => {} }));
 
 const { useAppOrchestration } = await import('./useAppOrchestration');
+
+let mockGeo: GeoConfigContextValue | undefined;
 
 function Probe() {
   useAppOrchestration();
@@ -207,7 +216,14 @@ function Probe() {
 function mount() {
   // A fresh element each time: React bails out of a re-render given the same
   // reference, and these tests change module-level state between renders.
-  const tree = () => <Probe />;
+  const tree = () =>
+    mockGeo ? (
+      <GeoConfigContext.Provider value={mockGeo}>
+        <Probe />
+      </GeoConfigContext.Provider>
+    ) : (
+      <Probe />
+    );
   const result = render(tree());
   return { refresh: () => result.rerender(tree()) };
 }
@@ -220,6 +236,7 @@ beforeEach(() => {
   mockCommittedPathname = undefined;
   mockLocationSearch = undefined;
   mockIsModalOpen = false;
+  mockGeo = undefined;
   mockConfigChainId = TENDERLY;
   mockWalletChainId = TENDERLY;
   mockRewardContracts = [];
@@ -729,5 +746,38 @@ describe('useAppOrchestration — search params mid-transition', () => {
     mockLocationSearch = { network: 'tenderlybase' };
     refresh();
     expect(mockSwitchChain).toHaveBeenCalledWith({ chainId: BASE });
+  });
+});
+
+describe('useAppOrchestration — page-load notifications', () => {
+  const region = (isRegionRestricted: boolean): GeoConfigContextValue => ({
+    config: { ...FALLBACK_CONFIG, countryCode: 'US' },
+    isLoading: false,
+    error: null,
+    isModuleEnabled: () => false,
+    getModuleRestrictionReason: () => undefined,
+    isRegionRestricted,
+    isRegionVerified: true,
+    isCookieBannerRequired: false
+  });
+
+  beforeEach(() => localStorage.clear());
+
+  it('holds them until the region is known', () => {
+    const { refresh } = mount();
+    expect(mockGovernanceToast).toHaveBeenLastCalledWith(false);
+
+    mockGeo = region(false);
+    refresh();
+    expect(mockGovernanceToast).toHaveBeenLastCalledWith(true);
+  });
+
+  it('holds them until the limited access modal is dismissed', () => {
+    mockGeo = region(true);
+    mount();
+    expect(mockGovernanceToast).toHaveBeenLastCalledWith(false);
+
+    act(() => recordLimitedAccessDismissal('US'));
+    expect(mockGovernanceToast).toHaveBeenLastCalledWith(true);
   });
 });
