@@ -62,6 +62,7 @@ const h = vi.hoisted(() => {
       isPositionsError: boolean;
       /** Left out, it follows the rows. */
       hasPosition?: boolean | undefined;
+      endedRewardPositions?: object[];
     },
     balances: {
       balances: [] as { symbol: string; chainId: number; amount: number; amountUsd: number }[],
@@ -89,6 +90,7 @@ vi.mock('@/hooks', () => ({
       hasPosition: h.marketplace.isPositionsLoading
         ? undefined
         : positionRows.some(row => row.position.totalUsd > 0),
+      endedRewardPositions: [],
       ...h.marketplace,
       positionRows
     };
@@ -174,8 +176,8 @@ vi.mock('./PortfolioTransactionsSection', () => ({
   PortfolioTransactionsSection: () => null
 }));
 vi.mock('./RestrictionBanner', () => ({
-  RestrictionBanner: ({ state }: { state: string }) => (
-    <div data-testid="restriction-banner" data-state={state} />
+  RestrictionBanner: ({ state, hasEndedFarm }: { state: string; hasEndedFarm: boolean }) => (
+    <div data-testid="restriction-banner" data-state={state} data-ended={hasEndedFarm} />
   )
 }));
 vi.mock('./PortfolioStatistics', () => ({
@@ -344,6 +346,30 @@ describe('ConnectedPortfolio in a restricted region', () => {
     renderPage();
     expect(banner()).toBeNull();
     expect(screen.getByTestId('portfolio-banner-skeleton')).toBeTruthy();
+  });
+
+  it('tells the banner about an ended farm, and adds it to no card or total', () => {
+    const ended = () => screen.getByTestId('restriction-banner').dataset.ended;
+    const figures = () => screen.getByTestId('earnings-card').dataset.figures;
+    setSettled({ depositedUsd: 100, idleUsd: 0 });
+    h.geo.restricted = true;
+    renderPage();
+    expect([banner(), ended()]).toEqual(['withdraw-only', 'false']);
+    const before = figures();
+    cleanup();
+
+    h.marketplace.endedRewardPositions = [{ balance: 5000n }];
+    renderPage();
+    expect([banner(), ended()]).toEqual(['withdraw-only', 'true']);
+    expect(figures()).toBe(before);
+    cleanup();
+
+    setSettled({ depositedUsd: 0, idleUsd: 0 });
+    h.geo.restricted = true;
+    h.marketplace.hasPosition = true;
+    h.marketplace.endedRewardPositions = [{ balance: 5000n }];
+    renderPage();
+    expect(banner()).toBe('withdraw-only-unlisted');
   });
 
   it('shows no promo and no banner on a first visit until the region is known', () => {

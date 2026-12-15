@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { Link } from '@tanstack/react-router';
 import { retainOnNavigate } from '@/lib/navigation';
@@ -9,11 +10,26 @@ import { NoResults } from '@/modules/icons';
 import { useJurisdictionLabel } from '@/modules/geo-config/hooks/useJurisdictionLabel';
 import type { RestrictionBannerState } from '../helpers/restrictionBanner';
 
+function EarnPageLink({ children }: { children?: ReactNode }) {
+  return (
+    <Link to={ROUTES.EARN} search={retainOnNavigate} className="text-fgPrimary underline">
+      {children}
+    </Link>
+  );
+}
+
 /**
  * What a user in a restricted region can do with their portfolio (Figma
  * 5220:79957 withdraw only, 5220:81838 view only). Takes the savings promo's place.
  */
-export function RestrictionBanner({ state }: { state: Exclude<RestrictionBannerState, 'loading' | 'none'> }) {
+export function RestrictionBanner({
+  state,
+  hasEndedFarm
+}: {
+  state: Exclude<RestrictionBannerState, 'loading' | 'none'>;
+  /** The wallet also holds an ended farm, which has no card on Portfolio. */
+  hasEndedFarm: boolean;
+}) {
   const jurisdiction = useJurisdictionLabel();
   const withdrawOnly = state !== 'view-only';
 
@@ -40,18 +56,24 @@ export function RestrictionBanner({ state }: { state: Exclude<RestrictionBannerS
       subtitle={
         <p className="text-fgSecondary -mt-1 max-w-[560px] text-xs leading-[18px]">
           {state === 'withdraw-only' ? (
-            <Trans>
-              Sky.money products are no longer available in {jurisdiction}, so you can&apos;t add new funds.
-              Your existing positions are listed below, and you can withdraw from each of them.
-            </Trans>
+            <>
+              <Trans>
+                Sky.money products are no longer available in {jurisdiction}, so you can&apos;t add new funds.
+                Your existing positions are listed below, and you can withdraw from each of them.
+              </Trans>
+              {hasEndedFarm && (
+                <>
+                  {' '}
+                  <Trans>
+                    Withdraw from ended rewards on the <EarnPageLink>Earn page</EarnPageLink>.
+                  </Trans>
+                </>
+              )}
+            </>
           ) : withdrawOnly ? (
             <Trans>
               Sky.money products are no longer available in {jurisdiction}, so you can&apos;t add new funds.
-              You can still withdraw your existing positions from the{' '}
-              <Link to={ROUTES.EARN} search={retainOnNavigate} className="text-fgPrimary underline">
-                Earn page
-              </Link>
-              .
+              You can still withdraw your existing positions from the <EarnPageLink>Earn page</EarnPageLink>.
             </Trans>
           ) : (
             <Trans>

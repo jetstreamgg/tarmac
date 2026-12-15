@@ -43,6 +43,7 @@ export function ConnectedPortfolio() {
   const {
     positionRows: rows,
     hasPosition,
+    endedRewardPositions,
     isLoading,
     isPositionsLoading,
     isPositionsError
@@ -193,7 +194,7 @@ export function ConnectedPortfolio() {
           />
         )}
         {restrictionBanner !== 'loading' && restrictionBanner !== 'none' && (
-          <RestrictionBanner state={restrictionBanner} />
+          <RestrictionBanner state={restrictionBanner} hasEndedFarm={endedRewardPositions.length > 0} />
         )}
         {(optimisticSimulate || callout === 'simulate') && promosAvailable && (
           <SavingsTvlCallout tvlUsd={savingsTvlUsd} savingsRate={savingsRate} />

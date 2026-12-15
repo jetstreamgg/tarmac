@@ -16,10 +16,13 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>
 }));
 
-const renderBanner = (state: 'withdraw-only' | 'withdraw-only-unlisted' | 'view-only') =>
+const renderBanner = (
+  state: 'withdraw-only' | 'withdraw-only-unlisted' | 'view-only',
+  { hasEndedFarm = false } = {}
+) =>
   render(
     <I18nProvider i18n={i18n}>
-      <RestrictionBanner state={state} />
+      <RestrictionBanner state={state} hasEndedFarm={hasEndedFarm} />
     </I18nProvider>
   );
 
@@ -39,11 +42,25 @@ describe('RestrictionBanner', () => {
     );
   });
 
+  it('mentions no ended farm when every position has a card', () => {
+    renderBanner('withdraw-only');
+    const text = screen.getByTestId('portfolio-withdraw-only-banner').querySelector('p')?.textContent;
+    expect(text).toMatch(/listed below, and you can withdraw from each of them\.$/);
+    expect(screen.queryByRole('link', { name: 'Earn page' })).toBeNull();
+  });
+
+  it('adds the Earn page for an ended farm held beside listed positions', () => {
+    renderBanner('withdraw-only', { hasEndedFarm: true });
+    const text = screen.getByTestId('portfolio-withdraw-only-banner').querySelector('p')?.textContent;
+    expect(text).toMatch(/each of them\. Withdraw from ended rewards on the Earn page\.$/);
+    expect(screen.getByRole('link', { name: 'Earn page' }).getAttribute('href')).toBe('/earn');
+  });
+
   it('points to the Earn page when the position has no card on Portfolio', () => {
-    renderBanner('withdraw-only-unlisted');
+    renderBanner('withdraw-only-unlisted', { hasEndedFarm: true });
     const banner = screen.getByTestId('portfolio-withdraw-only-banner');
     expect(banner.textContent).toContain('Your positions are now withdraw only');
-    expect(banner.textContent).not.toContain('listed below');
+    expect(banner.textContent).not.toMatch(/listed below|ended rewards/);
     expect(screen.getByRole('link', { name: 'Earn page' }).getAttribute('href')).toBe('/earn');
   });
 
