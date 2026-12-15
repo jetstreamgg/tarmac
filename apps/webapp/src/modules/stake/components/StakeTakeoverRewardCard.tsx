@@ -50,7 +50,8 @@ export function RewardList({
   const gridClassName = cn('grid grid-cols-1 gap-3', !row && 'md:grid-cols-2');
 
   const { data: chartInfo } = useMultipleRewardsChartInfo({
-    rewardContractAddresses: farms.map(farm => farm.contractAddress)
+    rewardContractAddresses: farms.map(farm => farm.contractAddress),
+    kind: 'staking'
   });
   // The chart series arrive aligned to the input address order.
   const latestFor = (index: number) => {
