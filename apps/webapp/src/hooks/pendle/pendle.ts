@@ -626,4 +626,8 @@ export type AllPendleUserAssetsData = {
 
 export type AllPendleUserAssetsHook = ReadHook & {
   data: AllPendleUserAssetsData;
+  /** Markets whose balance is unknown: absent from `data.markets`, but not known to be empty. */
+  unreadMarkets: `0x${string}`[];
+  /** Whether the user holds PT in any market; undefined until that is known. */
+  hasPosition: boolean | undefined;
 };

@@ -104,6 +104,7 @@ export type EarnProductRow = EarnProductDescriptor & {
    */
   rate30d: EarnRate;
   tvl?: EarnUsdAmount;
+  /** The wallet's position, 0 included. Undefined without a wallet, or when its balance couldn't be read. */
   position?: EarnUsdAmount;
   /**
    * Set on a wound-down product: a matured Pendle market. Such a row carries
@@ -144,8 +145,7 @@ export type EarnMarketplaceResult = {
   rows: EarnProductRow[];
   /**
    * Deprecated farms the wallet still holds a balance in, with the farm's
-   * TVL. Empty while disconnected. NOT geo-gated (neither are `rows`) — the
-   * consumer applies the rewards module's region check.
+   * TVL. Empty while disconnected. NOT geo-gated, like `rows`.
    */
   endedRewardPositions: EndedRewardPosition[];
   /**
@@ -163,6 +163,12 @@ export type EarnMarketplaceResult = {
    * read `rows`.
    */
   positionRows: EarnProductRow[];
+  /**
+   * Whether the wallet holds any Earn position, on any chain of the family,
+   * ended farms and matured markets included. Undefined without a wallet and
+   * until every balance that could change the answer has been read.
+   */
+  hasPosition: boolean | undefined;
   /** True while any row is still loading. Rows fail independently — check per-row error. */
   isLoading: boolean;
   /**

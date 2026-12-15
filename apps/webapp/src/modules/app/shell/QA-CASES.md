@@ -46,11 +46,12 @@ component pages referenced inline in source.
 
 ### Wallet preview drawer
 
-| Frame (node)                               | Surface                   | Status      | Notes                                                                               |
-| ------------------------------------------ | ------------------------- | ----------- | ----------------------------------------------------------------------------------- |
-| Wallet preview (`1030:138710`)             | Desktop sidebar drawer    | implemented | No scrim overlay (by design). Assets + Activity tabs.                               |
-| Mobile wallet panel (`536:26681`)          | Full-width sheet below md | partial     | Shipped; close button replaces collapse rail — verify spacing in design review.     |
-| Network selector in header (`1030:138802`) | Chain dropdown in drawer  | implemented | `wallet-drawer-network`; also used from product pages via shared `NetworkSelector`. |
+| Frame (node)                                                 | Surface                              | Status      | Notes                                                                               |
+| ------------------------------------------------------------ | ------------------------------------ | ----------- | ----------------------------------------------------------------------------------- |
+| Wallet preview (`1030:138710`)                               | Desktop sidebar drawer               | implemented | No scrim overlay (by design). Assets + Activity tabs.                               |
+| Mobile wallet panel (`536:26681`)                            | Full-width sheet below md            | partial     | Shipped; close button replaces collapse rail — verify spacing in design review.     |
+| Restricted region (`5068:96171`, `5068:96331`, `5068:97160`) | "Available" / "Not available" groups | implemented | Badge, muted stablecoins and footer note (APP-736). Tabs and header are unchanged.  |
+| Network selector in header (`1030:138802`)                   | Chain dropdown in drawer             | implemented | `wallet-drawer-network`; also used from product pages via shared `NetworkSelector`. |
 
 ### App Loader
 
@@ -110,14 +111,17 @@ Verdicts from existing e2e + component tests unless marked **pending** (needs ma
 
 ### C — Wallet chip & drawer
 
-| #   | Case                                          | Verdict  | Evidence                                           |
-| --- | --------------------------------------------- | -------- | -------------------------------------------------- |
-| C-1 | Connect opens terms when checks forced        | **pass** | `landing.spec.ts`                                  |
-| C-2 | Connected chip opens drawer                   | **pass** | `landing.spec.ts` + `WalletPreviewDrawer.test.tsx` |
-| C-3 | Network switch via drawer updates URL + label | **pass** | `landing.spec.ts`                                  |
-| C-4 | Assets / Activity tabs swap content           | **pass** | `WalletPreviewDrawer.test.tsx`                     |
-| C-5 | Earn shortcut on asset row navigates          | **pass** | `WalletPreviewDrawer.test.tsx`                     |
-| C-6 | Disconnect / switch account                   | **pass** | `WalletPreviewDrawer.test.tsx`                     |
+| #   | Case                                                                                     | Verdict  | Evidence                                                        |
+| --- | ---------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------- |
+| C-1 | Connect opens terms when checks forced                                                   | **pass** | `landing.spec.ts`                                               |
+| C-2 | Connected chip opens drawer                                                              | **pass** | `landing.spec.ts` + `WalletPreviewDrawer.test.tsx`              |
+| C-3 | Network switch via drawer updates URL + label                                            | **pass** | `landing.spec.ts`                                               |
+| C-4 | Assets / Activity tabs swap content                                                      | **pass** | `WalletPreviewDrawer.test.tsx`                                  |
+| C-5 | Earn shortcut on asset row navigates                                                     | **pass** | `WalletPreviewDrawer.test.tsx`                                  |
+| C-6 | Disconnect / switch account                                                              | **pass** | `WalletPreviewDrawer.test.tsx`                                  |
+| C-7 | Restricted region: SKY available, stablecoins not, no Earn shortcut on them              | **pass** | `WalletDrawerAssets.test.tsx`                                   |
+| C-8 | Restricted badge: "Withdraw only" with any Earn position (L2 included), else "View only" | **pass** | `useWalletDrawerAssets.test.tsx`, `WalletDrawerAssets.test.tsx` |
+| C-9 | Failed balance read: no badge, neutral note                                              | **pass** | same + `failedPositionReads.test.tsx`                           |
 
 ### D — App loader
 

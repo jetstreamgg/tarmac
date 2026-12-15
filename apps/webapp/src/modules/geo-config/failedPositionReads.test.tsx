@@ -10,12 +10,13 @@ import {
   toFunctionSelector,
   type Hex
 } from 'viem';
-import { base, mainnet } from 'viem/chains';
+import { arbitrum, base, mainnet, optimism, unichain } from 'viem/chains';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createConfig, WagmiProvider } from 'wagmi';
 import { connect } from 'wagmi/actions';
 import { mock } from 'wagmi/connectors';
 import {
+  useEarnMarketplace,
   useErc4626VaultData,
   usePendleUserPtBalances,
   useRewardsSuppliedBalance,
@@ -23,6 +24,8 @@ import {
   useStUsdsData
 } from '@/hooks';
 import { PENDLE_MARKETS } from '@/hooks/pendle/constants';
+import { useAllPendleUserAssets } from '@/hooks/pendle/useAllPendleUserAssets';
+import { useMultiChainSavingsBalances } from '@/hooks/savings/useMultiChainSavingsBalances';
 
 // What each product's position read reports when the RPC fails. wagmi, viem and
 // the hooks are real; only the node behind them is fake, because how a failed
@@ -74,9 +77,15 @@ const request = async ({ method, params }: { method: string; params?: unknown })
 async function renderConnected<T>(hook: () => T, chainId: 1 | 8453 = mainnet.id) {
   const transport = custom({ request }, { retryCount: 0 });
   const config = createConfig({
-    chains: [mainnet, base],
+    chains: [mainnet, base, arbitrum, optimism, unichain],
     connectors: [mock({ accounts: [USER] })],
-    transports: { [mainnet.id]: transport, [base.id]: transport },
+    transports: {
+      [mainnet.id]: transport,
+      [base.id]: transport,
+      [arbitrum.id]: transport,
+      [optimism.id]: transport,
+      [unichain.id]: transport
+    },
     storage: null
   });
   await connect(config, { connector: config.connectors[0], chainId });
@@ -137,6 +146,76 @@ describe('Pendle position read', () => {
     balance = 0n;
     await refetch();
     await waitFor(() => expect(result.current.data?.[market]).toBe(0n));
+  });
+});
+
+describe('Pendle positions across markets', () => {
+  const market = PENDLE_MARKETS[0].marketAddress;
+
+  it('keeps a failed balance unknown instead of reporting no position', async () => {
+    failing = [BALANCE_OF];
+    const { result, refetch } = await renderConnected(useAllPendleUserAssets);
+
+    await waitFor(() => expect(result.current.unreadMarkets).toContain(market));
+    expect(result.current.hasPosition).toBeUndefined();
+
+    failing = [];
+    await refetch();
+    await waitFor(() => expect(result.current.hasPosition).toBe(true));
+  });
+
+  it('reports no position once every balance is read as zero', async () => {
+    balance = 0n;
+    const { result } = await renderConnected(useAllPendleUserAssets);
+    await waitFor(() => expect(result.current.hasPosition).toBe(false));
+  });
+});
+
+// What the Earn table, the Portfolio and the wallet drawer read.
+describe('Earn marketplace positions', () => {
+  it('leaves a Fixed Yield position unknown, and flags it, when its balance failed', async () => {
+    balance = 0n;
+    failing = [BALANCE_OF];
+    const { result, refetch } = await renderConnected(useEarnMarketplace);
+
+    await waitFor(() => expect(result.current.isPositionsError).toBe(true));
+    const fixedRows = () => result.current.positionRows.filter(row => row.kind === 'fixed');
+    await waitFor(() => expect(fixedRows().every(row => row.position === undefined)).toBe(true));
+    expect(result.current.hasPosition).toBeUndefined();
+
+    failing = [];
+    await refetch();
+    await waitFor(() => expect(result.current.hasPosition).toBe(false));
+    expect(fixedRows().every(row => row.position?.totalUsd === 0)).toBe(true);
+  });
+
+  it('finds the position from the balances alone, before any USD value', async () => {
+    failing = [MAX_WITHDRAW];
+    const { result } = await renderConnected(useEarnMarketplace);
+    await waitFor(() => expect(result.current.hasPosition).toBe(true));
+  });
+});
+
+describe('savings positions across chains', () => {
+  const useBoth = () => useMultiChainSavingsBalances({ chainIds: [mainnet.id, base.id] });
+
+  it("finds an L2 position before the sUSDS's USDS value is known", async () => {
+    failing = [MAX_WITHDRAW, PREVIEW_SWAP];
+    const { result } = await renderConnected(useBoth);
+
+    await waitFor(() => expect(result.current.hasPosition).toBe(true));
+    // The trap: the value reads as an empty position.
+    expect(result.current.data?.[base.id]).toBe(0n);
+  });
+
+  it('stays unknown when one chain fails and the other is empty', async () => {
+    balance = 0n;
+    failing = [MAX_WITHDRAW];
+    const { result } = await renderConnected(useBoth);
+
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.hasPosition).toBeUndefined();
   });
 });
 
