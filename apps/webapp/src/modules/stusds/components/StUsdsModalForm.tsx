@@ -117,7 +117,7 @@ export function StUsdsModalForm({
     setPercentAmount
   } = form;
 
-  const { execute, nextCalls, steps, prepared, error, calls, isBatch } = useStUsdsLaunch(engineParams);
+  const { execute, nextCalls, steps, prepared, prepareError, calls, isBatch } = useStUsdsLaunch(engineParams);
   // 100% utilization: the supply flow warns on entry and again on the review,
   // and the Withdrawal cell states it.
   const showDepositWarning = isSupply && withdrawalsUnavailable;
@@ -314,7 +314,7 @@ export function StUsdsModalForm({
     analytics
   });
 
-  const prepareErrorMessage = useMemo(() => stUsdsPrepareErrorMessage(error), [error]);
+  const prepareErrorMessage = useMemo(() => stUsdsPrepareErrorMessage(prepareError), [prepareError]);
   // One error line under the entry grid: why the Curve route is held, else a prepare error.
   const entryError = routeHeldCopy ?? (amountReady ? prepareErrorMessage : undefined);
 

@@ -93,6 +93,7 @@ export default ({ mode }: { mode: modeEnum }) => {
       https://staging-api.sky.money
       https://api.sky.money
       https://info-sky.blockanalitica.com
+      https://sky.data.blockanalitica.com
       https://sky-tenderly.blockanalitica.com
       https://api.cow.fi/
       https://api.morpho.org/

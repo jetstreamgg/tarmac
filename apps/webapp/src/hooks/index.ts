@@ -5,6 +5,7 @@ export { useSavingsWithdraw } from './savings/useSavingsWithdraw';
 export { useSavingsAllowance } from './savings/useSavingsAllowance';
 export { useSavingsHistory } from './savings/useSavingsHistory';
 export { useSavingsChartInfo } from './savings/useSavingsChartInfo';
+export { useSkySavingsTotals } from './savings/useSkySavingsTotals';
 export { useSkySavingsRateHistoricData } from './savings/useSkySavingsRateHistoricData';
 export { useReadSavingsUsds, sUsdsAddress } from './savings/useReadSavingsUsds';
 export { useBatchSavingsSupply } from './savings/useBatchSavingsSupply';
@@ -233,7 +234,7 @@ export { toError, isStalledStep } from './helpers';
 export { TOKENS, getTokenDecimals } from './tokens/tokens.constants';
 
 // Export types
-export type { WriteHook, BatchWriteHookParams, TxMutateVariables } from './hooks';
+export type { BatchWriteHookParams, TxMutateVariables } from './hooks';
 export type { RewardContract } from './rewards/rewards';
 export type { Token, TokenForChain } from './tokens/types';
 export type { CombinedHistoryItem } from './shared/shared';

@@ -1,6 +1,6 @@
 # useSavingsChartInfo
 
-Hook for fetching and transforming the savings chart information from the BA Labs API.
+Hook for fetching the daily sUSDS TVL history from the BA Labs data API (`/v1/sky/savings/historic/`). The values are sUSDS only: the legacy DSR is not included, and the series starts when sUSDS launched (2024-09-17). `options.limit` is the number of days back from today.
 
 ## Import
 

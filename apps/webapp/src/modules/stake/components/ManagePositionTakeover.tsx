@@ -491,7 +491,7 @@ export function ManagePositionTakeover({
     usdValue,
     prepared,
     isLoading: launchLoading,
-    error: launchError
+    prepareError: launchPrepareError
   } = useStakeManageLaunch({
     urnIndex: BigInt(urnIndex),
     urnAddress: detail.urnAddress,
@@ -511,10 +511,9 @@ export function ManagePositionTakeover({
   });
 
   // This host outlives the transaction (page-mounted), so pass null while the
-  // form is invalid — a stale execution error must not masquerade as a prepare
-  // failure once the engine is disabled. Same while the engine is re-simulating
-  // (`prepared` dips false with the previous run's write/mining error still
-  // set): a genuine prepare failure survives the load and shows on settle.
+  // form is invalid: a leftover simulation error must not linger once the
+  // engine is disabled. Same while the engine is re-simulating: a genuine
+  // prepare failure survives the load and shows on settle.
   //
   // One message at a time: while a card shows its own error or notice (the
   // debt ceiling, the borrow minimum), the prepare failure isn't shown.
@@ -526,7 +525,7 @@ export function ManagePositionTakeover({
         (state.borrowMode === 'borrow' && collateralData?.debtCeilingUtilization === 1)));
   const launchErrorMessage = cardMessageShown
     ? undefined
-    : enginePrepareErrorMessage(prepared, formValid && !launchLoading ? launchError : null);
+    : enginePrepareErrorMessage(prepared, formValid && !launchLoading ? launchPrepareError : null);
   const confirmHold = useStakeConfirmHold({
     usdValue,
     actionable: formValid && prepared && !launchLoading,
@@ -566,7 +565,7 @@ export function ManagePositionTakeover({
   // anything about the whole form (the wrong chain, screening, an unmapped
   // revert) under the last card. Its own element per failure, so the alert
   // mounts fresh for screen readers.
-  const noteCard = confirmHold.alert?.kind === 'prepare' ? stakeRevertCard(launchError) : undefined;
+  const noteCard = confirmHold.alert?.kind === 'prepare' ? stakeRevertCard(launchPrepareError) : undefined;
   const blockedNote = confirmHold.alert && (
     <p
       className="text-statusError text-sm"

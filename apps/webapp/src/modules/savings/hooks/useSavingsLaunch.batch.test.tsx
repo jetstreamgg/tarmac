@@ -60,18 +60,6 @@ vi.mock('@/hooks/savings/useReadSavingsUsds', async importOriginal => {
   };
 });
 
-vi.mock('@/hooks/shared/useWriteContractFlow', () => ({
-  useWriteContractFlow: () => ({
-    error: null,
-    prepareError: null,
-    isLoading: false,
-    prepared: false,
-    execute: () => undefined,
-    data: undefined,
-    retryPrepare: () => undefined
-  })
-}));
-
 // Capture the shouldUseBatch the routed engine hands to the transaction flow.
 // Only the active (enabled) engine's value is the routed one.
 vi.mock('@/hooks/shared/useTransactionFlow', () => ({

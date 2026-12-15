@@ -3,6 +3,7 @@ import { getAddress, isAddress, type PublicClient } from 'viem';
 import { usePublicClient } from 'wagmi';
 import { useTokenAllowance } from '@/hooks';
 import type { TxMutateVariables } from '@/hooks';
+import type { MinedLeg } from '@/hooks/hooks';
 import type { TxCallbacks } from '@/modules/ui/context/transactionContract';
 import { CCTP_CLAIM_FUNCTION, cctpClaimCalls, isCctpClaimOnly } from '../adapters/cctp/calls';
 import { cctpClaimMessage } from '../adapters/cctp/cctpProgress';
@@ -30,6 +31,7 @@ export function useCctpClaimLegs({
   batchPending,
   onLegSent,
   onLegFailed,
+  onLegMined,
   onLegPrompt,
   onCallsSent,
   getCallbacks
@@ -47,6 +49,8 @@ export function useCctpClaimLegs({
   onLegSent?: (hash: string, variables: TxMutateVariables, context?: unknown) => void;
   /** See `useBridgeCallLegs`: a sent leg reverted or was replaced. */
   onLegFailed?: (hash: string) => void;
+  /** See `useBridgeCallLegs`: a leg sent one at a time mined, with its run's context. */
+  onLegMined?: (leg: MinedLeg, context?: unknown) => void;
   /** See `useBridgeCallLegs`: a leg's wallet prompt opened, with its run's context; returns its release. */
   onLegPrompt?: (variables: TxMutateVariables, context?: unknown) => (() => void) | undefined;
   /** See `useBridgeCallLegs`: the wallet took the bundle, with its run's context. */
@@ -97,6 +101,7 @@ export function useCctpClaimLegs({
     batchPending,
     onLegSent,
     onLegFailed,
+    onLegMined,
     onLegPrompt,
     onCallsSent,
     onAccountSwitch: () => {
