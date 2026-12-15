@@ -111,15 +111,14 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
     isLoading: rewardsChartsLoading,
     error: rewardsChartsError
   } = useMultipleRewardsChartInfo({
-    rewardContractAddresses: rewardContracts.map(c => c.contractAddress)
+    rewardContractAddresses: rewardContracts.map(c => c.contractAddress),
+    kind: 'rewards'
   });
-  // A deprecated farm's TVL only needs the series' latest row (newest-first),
-  // so it is its own single-row call rather than 100 rows folded into the one
-  // above — and keyed on the static deprecated list, not on which farms turn
-  // out to be held, so it runs beside the balance read instead of behind it.
+  // The same request as the one above (it answers with every farm), picked by the
+  // static deprecated list rather than by which of those farms turn out to be held.
   const { data: deprecatedRewardsCharts } = useMultipleRewardsChartInfo({
     rewardContractAddresses: deprecatedRewardContracts.map(c => c.contractAddress),
-    limit: 1
+    kind: 'rewards'
   });
   // ONE balanceOf batch over every farm, live and deprecated: the ended
   // positions used to re-read the deprecated ones in a second multicall with

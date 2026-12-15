@@ -25,7 +25,8 @@ export function useEarnWithSkyProducts(rows: EarnProductRow[]): EarnWithSkyProdu
 
   const { data: stakeRewardContracts, isLoading: contractsLoading } = useStakeRewardContracts();
   const { data: stakeCharts, isLoading: chartsLoading } = useMultipleRewardsChartInfo({
-    rewardContractAddresses: stakeRewardContracts?.map(({ contractAddress }) => contractAddress) ?? []
+    rewardContractAddresses: stakeRewardContracts?.map(({ contractAddress }) => contractAddress) ?? [],
+    kind: 'staking'
   });
   const highestStakeRate = useHighestRateFromChartData(stakeCharts ?? NO_CHARTS);
   const stakeRate = highestStakeRate ? parseFloat(highestStakeRate.rate) : undefined;

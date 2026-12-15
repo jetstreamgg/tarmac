@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { baLabsDataSource, ZERO_ADDRESS } from '../constants';
 import { ReadHook } from '../hooks';
+import { BaLabsDataError } from '../shared/fetchBaLabsData';
 import { toReadHook } from '../shared/toReadHook';
 import { farmDepositorUrl, fetchFarmDepositor } from './baLabsFarms';
 
@@ -13,8 +14,8 @@ type RewardsData = {
 
 const EMPTY_REWARDS_DATA: RewardsData = { walletAddress: '', balance: '', rewardBalance: '' };
 
-// A wallet that never supplied to the farm gets a 404 envelope, which lands
-// here like any other failure: no position, so nothing accrued to show.
+// A wallet that never supplied to the farm gets a 404 envelope: no position, so
+// nothing accrued to show. Any other failure rejects.
 async function fetchRewardsData(url: URL): Promise<RewardsData> {
   try {
     const data = await fetchFarmDepositor(url);
@@ -24,8 +25,8 @@ async function fetchRewardsData(url: URL): Promise<RewardsData> {
       rewardBalance: data.reward_balance || ''
     };
   } catch (error) {
-    console.error('Error fetching BaLabs data:', error);
-    return EMPTY_REWARDS_DATA;
+    if (error instanceof BaLabsDataError && error.status === 404) return EMPTY_REWARDS_DATA;
+    throw error;
   }
 }
 

@@ -63,23 +63,21 @@ export function useRewardsChartInfo({
   const daysAgo = daysAgoForRows(limit);
   const url = farm ? farmHistoricUrl(farm, daysAgo) : undefined;
 
-  const query = useQuery({
+  const { data, error, isLoading, isLoadingError, isPlaceholderData, refetch } = useQuery({
     enabled: Boolean(url),
     queryKey: ['reward-chart', farm, daysAgo],
-    queryFn: async () => {
-      if (!url) return [];
-      try {
-        return transformRewardsChartData(await fetchFarmsHistoric(url));
-      } catch (error) {
-        console.error('Error fetching BaLabs data:', error);
-        return [];
-      }
-    },
+    queryFn: async () => (url ? transformRewardsChartData(await fetchFarmsHistoric(url)) : []),
     // A timeframe switch only changes `daysAgo`: keep the series on screen while
     // the new range loads (APP-407), but never carry one farm's over to another.
     placeholderData: (previousData, previousQuery) =>
       farm && previousQuery?.queryKey[1] === farm ? previousData : undefined
   });
 
-  return { ...toReadHook(query, [baLabsDataSource(url)]), isPlaceholderData: query.isPlaceholderData };
+  return {
+    // A failed background refetch keeps the series already on screen.
+    ...toReadHook({ data, error: isLoadingError ? error : null, isLoading, refetch }, [
+      baLabsDataSource(url)
+    ]),
+    isPlaceholderData
+  };
 }

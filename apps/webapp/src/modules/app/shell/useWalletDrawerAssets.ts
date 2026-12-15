@@ -93,7 +93,8 @@ export function useWalletDrawerAssets(): UseWalletDrawerAssetsResult {
 
   const { data: stakeRewardContracts } = useStakeRewardContracts();
   const { data: stakeChartsData } = useMultipleRewardsChartInfo({
-    rewardContractAddresses: stakeRewardContracts?.map(({ contractAddress }) => contractAddress) || []
+    rewardContractAddresses: stakeRewardContracts?.map(({ contractAddress }) => contractAddress) || [],
+    kind: 'staking'
   });
   const highestStakeRateData = useHighestRateFromChartData(stakeChartsData || []);
   const stakeRate = parseFloat(highestStakeRateData?.rate || '0');

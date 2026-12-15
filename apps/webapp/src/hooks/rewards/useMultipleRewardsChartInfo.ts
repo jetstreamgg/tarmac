@@ -15,74 +15,76 @@ import {
   transformStakingFarmChartData
 } from './useRewardsChartInfo';
 
-type RowWithAddress = { address: string };
+/**
+ * Which endpoint a farm lives on: `rewards` for the token-rewards farms,
+ * `staking` for the staking engine's. No farm is on both.
+ */
+export type FarmKind = 'rewards' | 'staking';
 
-function groupByAddress<T extends RowWithAddress>(rows: T[]): Map<string, T[]> {
-  const byAddress = new Map<string, T[]>();
-  for (const row of rows) {
-    const address = row.address.toLowerCase();
-    byAddress.set(address, [...(byAddress.get(address) ?? []), row]);
-  }
-  return byAddress;
+/** Every farm's series of one kind, by lowercase address. */
+type SeriesByFarm = Record<string, RewardsChartInfoParsed[]>;
+
+const FARMS_STALE_TIME_MS = 5 * 60_000;
+
+function seriesByFarm<T extends { address: string }>(
+  rows: T[],
+  transform: (rows: T[]) => RewardsChartInfoParsed[]
+): SeriesByFarm {
+  const rowsByFarm: Record<string, T[]> = {};
+  for (const row of rows) (rowsByFarm[row.address.toLowerCase()] ??= []).push(row);
+  return Object.fromEntries(Object.entries(rowsByFarm).map(([farm, own]) => [farm, transform(own)]));
 }
 
-/**
- * Each farm's series, aligned to `addresses`. Rewards farms and staking-engine
- * farms live on separate endpoints, each returning every farm of its kind in
- * one response, so a farm's series is looked up in both. The two are fetched
- * independently: one failing leaves the other's farms intact. A farm on
- * neither endpoint (the deprecated SKY → SPK staking farm) gets an empty series.
- */
-export async function fetchRewardsChartInfo(
-  addresses: string[],
-  daysAgo: number
-): Promise<RewardsChartInfoParsed[][]> {
-  const [farms, stakingFarms] = await Promise.allSettled([
-    fetchFarmsHistoric(farmsHistoricUrl(daysAgo)),
-    fetchStakingFarmsHistoric(stakingFarmsHistoricUrl(daysAgo))
-  ]);
-  if (farms.status === 'rejected') console.warn('Failed to fetch BaLabs farms data', farms.reason);
-  if (stakingFarms.status === 'rejected') {
-    console.warn('Failed to fetch BaLabs staking farms data', stakingFarms.reason);
-  }
+const historicUrl = (kind: FarmKind, daysAgo: number): URL =>
+  kind === 'staking' ? stakingFarmsHistoricUrl(daysAgo) : farmsHistoricUrl(daysAgo);
 
-  const farmRows = groupByAddress(farms.status === 'fulfilled' ? farms.value : []);
-  const stakingRows = groupByAddress(stakingFarms.status === 'fulfilled' ? stakingFarms.value : []);
-
-  return addresses.map(address => {
-    const key = address.toLowerCase();
-    const rewardsFarm = farmRows.get(key);
-    if (rewardsFarm) return transformRewardsChartData(rewardsFarm);
-    const stakingFarm = stakingRows.get(key);
-    return stakingFarm ? transformStakingFarmChartData(stakingFarm) : [];
-  });
+/** Every farm of one kind in a single request; rejects when the endpoint fails. */
+export async function fetchSeriesByFarm(kind: FarmKind, daysAgo: number): Promise<SeriesByFarm> {
+  const url = historicUrl(kind, daysAgo);
+  return kind === 'staking'
+    ? seriesByFarm(await fetchStakingFarmsHistoric(url), transformStakingFarmChartData)
+    : seriesByFarm(await fetchFarmsHistoric(url), transformRewardsChartData);
 }
 
 /**
  * Several farms' daily histories, newest first, aligned to
  * `rewardContractAddresses`. `limit` is the number of daily rows, ending today.
+ *
+ * The endpoint answers with every farm of its kind, so the cache entry holds
+ * them all and each caller selects its own: callers asking for different farms
+ * over the same range share one request. A farm the endpoint does not list
+ * (the deprecated SKY → SPK staking farm) gets an empty series.
  */
 export function useMultipleRewardsChartInfo({
   rewardContractAddresses,
+  kind,
   limit = 100
 }: {
   rewardContractAddresses: string[];
+  kind: FarmKind;
   limit?: number;
 }): ReadHook & { data?: RewardsChartInfoParsed[][] } {
   const daysAgo = daysAgoForRows(limit);
-  const addresses = rewardContractAddresses.map(address => address.toLowerCase());
-  const enabled = addresses.length > 0;
+  const enabled = rewardContractAddresses.length > 0;
 
-  const query = useQuery({
+  const { data, error, isLoading, isLoadingError, refetch } = useQuery({
     enabled,
-    queryKey: ['reward-charts', daysAgo, addresses],
-    queryFn: () => fetchRewardsChartInfo(addresses, daysAgo)
+    queryKey: ['reward-charts', kind, daysAgo],
+    queryFn: () => fetchSeriesByFarm(kind, daysAgo),
+    select: series => rewardContractAddresses.map(address => series[address.toLowerCase()] ?? []),
+    // Daily rows: a surface opened next to another reuses its series.
+    staleTime: FARMS_STALE_TIME_MS
   });
 
   return toReadHook(
-    query,
-    enabled
-      ? [baLabsDataSource(farmsHistoricUrl(daysAgo)), baLabsDataSource(stakingFarmsHistoricUrl(daysAgo))]
-      : []
+    {
+      // The entry is shared, so a caller with no farms can find it filled.
+      data: enabled ? data : undefined,
+      // A failed background refetch keeps the series already on screen.
+      error: enabled && isLoadingError ? error : null,
+      isLoading,
+      refetch
+    },
+    enabled ? [baLabsDataSource(historicUrl(kind, daysAgo))] : []
   );
 }

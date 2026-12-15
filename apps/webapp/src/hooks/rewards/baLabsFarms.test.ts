@@ -8,13 +8,11 @@ import {
   fetchFarmsHistoric,
   stakingFarmsHistoricUrl
 } from './baLabsFarms';
-import { fetchRewardsChartInfo } from './useMultipleRewardsChartInfo';
 import { transformRewardsChartData, transformStakingFarmChartData } from './useRewardsChartInfo';
 
 const SPK_FARM = '0x173e314c7635b45322cd8cb14f44b312e079f3af';
 const CHRONICLE_FARM = '0x10ab606b067c9c461d8893c47c7512472e19e2ce';
 const STAKING_USDS_FARM = '0x38e4254bd82ed5ee97cd1c4278faae748d998865';
-const DEPRECATED_STAKING_SPK_FARM = '0x99cbc0e4e6427f6939536ed24d1275b95ff77404';
 
 const farmRow = (address: string, date: string, rate: string | null) => ({
   address,
@@ -74,7 +72,9 @@ describe('BA Labs farms endpoints', () => {
 
   it('rejects an error envelope', async () => {
     respondWith(() => ({ data: null, status: 404, success: false }));
-    await expect(fetchFarmDepositor(farmDepositorUrl(SPK_FARM, '0xdead'))).rejects.toThrow('404');
+    await expect(fetchFarmDepositor(farmDepositorUrl(SPK_FARM, '0xdead'))).rejects.toMatchObject({
+      status: 404
+    });
   });
 
   it('unwraps the data envelope', async () => {
@@ -122,44 +122,5 @@ describe('transformStakingFarmChartData', () => {
       totalSupplied: '8571278453.242'
     });
     expect(parsed[1].rate).toBe('0.1063');
-  });
-});
-
-describe('fetchRewardsChartInfo', () => {
-  const routes = (farms: unknown, staking: unknown) => (url: string) =>
-    url.includes('/staking/farms/') ? staking : farms;
-
-  it('returns each farm from its own endpoint, aligned to the addresses asked for', async () => {
-    respondWith(
-      routes(
-        envelope([farmRow(SPK_FARM, '2026-12-10', '0.0508'), farmRow(CHRONICLE_FARM, '2026-12-10', null)]),
-        envelope([stakingRow(STAKING_USDS_FARM, '2026-12-10', '0.1097')])
-      )
-    );
-
-    const series = await fetchRewardsChartInfo(
-      [STAKING_USDS_FARM, DEPRECATED_STAKING_SPK_FARM, SPK_FARM.toUpperCase().replace('0X', '0x')],
-      7
-    );
-
-    expect(series).toHaveLength(3);
-    expect(series[0][0].rate).toBe('0.1097');
-    expect(series[1]).toEqual([]);
-    expect(series[2][0]).toMatchObject({ rate: '0.0508', suppliers: 361 });
-  });
-
-  it('keeps one endpoint when the other fails', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    respondWith(
-      routes(
-        { data: null, status: 500, success: false },
-        envelope([stakingRow(STAKING_USDS_FARM, '2026-12-10', '0.1097')])
-      )
-    );
-
-    const series = await fetchRewardsChartInfo([SPK_FARM, STAKING_USDS_FARM], 7);
-
-    expect(series[0]).toEqual([]);
-    expect(series[1][0].rate).toBe('0.1097');
   });
 });
