@@ -138,3 +138,35 @@ describe('buildStUsdsReviewRows — vault-template review grids', () => {
     expect(curve['Route']).toMatchObject({ labelBadge: 'Curve', value: 'Curve pool' });
   });
 });
+
+describe('stUSDS modal rows — Curve route slippage (APP-719)', () => {
+  const SLIPPAGE = { value: '0.05%', mode: 'Auto' } as const;
+
+  it('pairs the Slippage cell and its gear with Network fee on the entry', () => {
+    const action = { gear: true } as unknown as React.ReactNode;
+    const rows = buildStUsdsEntryRows({ ...ENTRY_INPUT, slippage: { ...SLIPPAGE, action } });
+    expect(gridLabels(rows).at(-1)).toEqual(['Slippage', 'Network fee']);
+    const cell = byLabel(rows)['Slippage'];
+    expect(cell).toMatchObject({ kind: 'single', labelBadge: 'Auto', value: '0.05%' });
+    expect(cell.action).toBe(action);
+  });
+
+  it('adds a read-only [Slippage | Min. received] row above the fee row on the review', () => {
+    const supply = buildStUsdsReviewRows('supply', {
+      ...REVIEW_INPUT,
+      slippage: { ...SLIPPAGE, minReceived: '9.93' }
+    });
+    expect(gridLabels(supply).slice(-2)).toEqual([
+      ['Slippage', 'Min. received'],
+      ['Route', 'Network fee']
+    ]);
+    expect(byLabel(supply)['Slippage'].action).toBeUndefined();
+    expect(byLabel(supply)['Min. received']).toMatchObject({ value: '9.93', token: 'stUSDS' });
+
+    const withdraw = buildStUsdsReviewRows('withdraw', {
+      ...REVIEW_INPUT,
+      slippage: { ...SLIPPAGE, minReceived: '9.95' }
+    });
+    expect(byLabel(withdraw)['Min. received']).toMatchObject({ value: '9.95', token: 'USDS' });
+  });
+});

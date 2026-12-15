@@ -38,7 +38,7 @@ export function useBatchCurveSwap({
   direction,
   inputAmount,
   expectedOutput,
-  slippageBps = STUSDS_PROVIDER_CONFIG.maxSlippageBps,
+  slippageBps = STUSDS_PROVIDER_CONFIG.defaultSlippageBps,
   onMutate = () => null,
   onSuccess = () => null,
   onError = () => null,

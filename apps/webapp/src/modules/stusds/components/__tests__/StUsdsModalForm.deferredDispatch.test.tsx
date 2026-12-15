@@ -19,7 +19,7 @@ const ADDRESS = '0x0000000000000000000000000000000000000001';
 const AMOUNT = parseUnits('100000', 18);
 const QUOTE_A = parseUnits('92000', 18);
 const QUOTE_B = parseUnits('35000', 18);
-const REVIEWED_MIN_OUT = calculateMinOutputWithSlippage(QUOTE_A, STUSDS_PROVIDER_CONFIG.maxSlippageBps);
+const REVIEWED_MIN_OUT = calculateMinOutputWithSlippage(QUOTE_A, STUSDS_PROVIDER_CONFIG.defaultSlippageBps);
 // The rate-driven drift between polls: a slightly better quote.
 const QUOTE_A_UP = parseUnits('92001', 18);
 
@@ -166,13 +166,13 @@ vi.mock('../../hooks/useStUsdsTransactionForm', async io => {
           isLoading: false,
           allProvidersBlocked: false
         },
-        priceImpactBps: undefined,
-        needsImpactAcknowledgement: false,
-        impactAccepted: false,
-        setImpactAccepted: () => {},
-        needsRiskAcknowledgement: false,
-        riskAccepted: false,
-        acceptRisk: () => {},
+        premiumToAcceptBps: undefined,
+        protocolPriceUnknown: false,
+        curveQuoteFailed: false,
+        priceAccepted: false,
+        setPriceAccepted: () => {},
+        riskAccepted: true,
+        setRiskAccepted: () => {},
         toast: { loading: 'l', success: 's', error: 'e' },
         transactionScreenContent: null,
         onInput: () => {},

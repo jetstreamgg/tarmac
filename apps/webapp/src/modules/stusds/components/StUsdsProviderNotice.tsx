@@ -6,9 +6,11 @@ import { CurveLogo } from '@/modules/icons';
 import { Text } from '@/modules/layout/components/Typography';
 import type { StUsdsLaunchFlow } from '../hooks/useStUsdsLaunch';
 import {
+  curveQuoteFailed,
+  priceDifferencePercent,
   getProviderMessage,
-  STUSDS_PREMIUM_HIGH_THRESHOLD,
-  STUSDS_PREMIUM_WARNING_THRESHOLD
+  hasProtocolPrice,
+  premiumToneClass
 } from '../lib/providerNotice';
 
 /**
@@ -25,7 +27,8 @@ export function StUsdsProviderNotice({
   flow: StUsdsLaunchFlow;
 }) {
   const { i18n } = useLingui();
-  const { selectedProvider, selectionReason, rateDifferencePercent, isLoading } = providerSelection;
+  const { selectedProvider, selectionReason, isLoading } = providerSelection;
+  const rateDifferencePercent = priceDifferencePercent(providerSelection.rateDifferencePercent, flow);
 
   // Native route needs no callout (unless everything is blocked).
   if (
@@ -37,6 +40,16 @@ export function StUsdsProviderNotice({
 
   const isCurve = selectedProvider === StUsdsProviderType.CURVE;
   const isWarning = selectionReason === StUsdsSelectionReason.ALL_BLOCKED;
+
+  // No protocol price to compare against: the figure would be wrong, and the form says why it is held.
+  // The same when Curve couldn't quote the amount.
+  if (
+    isCurve &&
+    !isLoading &&
+    (!hasProtocolPrice(providerSelection) || curveQuoteFailed(providerSelection))
+  ) {
+    return null;
+  }
 
   if (isLoading) {
     return (
@@ -64,27 +77,15 @@ export function StUsdsProviderNotice({
     i18n
   );
 
-  const isWarningPremium =
-    Math.abs(rateDifferencePercent) > STUSDS_PREMIUM_WARNING_THRESHOLD &&
-    Math.abs(rateDifferencePercent) <= STUSDS_PREMIUM_HIGH_THRESHOLD &&
-    rateDifferencePercent < 0;
-  const isHighPremium =
-    Math.abs(rateDifferencePercent) > STUSDS_PREMIUM_HIGH_THRESHOLD && rateDifferencePercent < 0;
-  const isDiscount = rateDifferencePercent > 0;
-
   // Style the percentage inside the message (premium amber/red, discount green).
+  const percentClass =
+    rateDifferencePercent > 0 ? 'text-statusSuccessSolid' : premiumToneClass(-rateDifferencePercent);
   const percentMatch = message.match(/(\+?\d+\.?\d*%)/);
   const styledMessage =
-    percentMatch && (isWarningPremium || isHighPremium || isDiscount) ? (
+    percentMatch && percentClass ? (
       <>
         {message.split(percentMatch[0])[0]}
-        <span
-          className={
-            isDiscount ? 'text-statusSuccessSolid' : isHighPremium ? 'text-statusError' : 'text-statusWarning'
-          }
-        >
-          {percentMatch[0]}
-        </span>
+        <span className={percentClass}>{percentMatch[0]}</span>
         {message.split(percentMatch[0])[1]}
       </>
     ) : (

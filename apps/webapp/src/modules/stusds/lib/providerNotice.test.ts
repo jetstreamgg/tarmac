@@ -20,7 +20,9 @@ describe('getProviderMessage, Curve-only with no native blocked reason (APP-509)
   });
 
   it('names the premium instead of calling native unavailable', () => {
-    expect(message(-1.25)).toBe('Routing through Curve with a 1.25% premium');
+    expect(message(-1.25)).toBe(
+      'Showing withdrawal via Curve pool, which is currently 1.25% below the protocol price.'
+    );
   });
 
   it('names a better rate', () => {
@@ -33,7 +35,7 @@ describe('getProviderMessage, Curve-only with no native blocked reason (APP-509)
 
   it('leaves the blocked-reason copy alone', () => {
     expect(message(-1.25, StUsdsBlockedReason.LIQUIDITY_EXHAUSTED)).toBe(
-      'Routing through Curve with a 1.25% premium, as the liquidity is exhausted'
+      'Protocol liquidity is exhausted. Showing withdrawal via Curve pool, which is currently 1.25% below the protocol price.'
     );
   });
 
@@ -46,7 +48,7 @@ describe('getProviderMessage, Curve-only with no native blocked reason (APP-509)
       'Routing through Curve, as the supply capacity is reached'
     );
     expect(message(-1.25, StUsdsBlockedReason.AMOUNT_EXCEEDS_LIQUIDITY, max)).toContain(
-      '1.25% premium. Avoid'
+      '1.25% below the protocol price. Avoid'
     );
   });
 });

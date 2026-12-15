@@ -6,7 +6,7 @@ const priceMoved = msg`The price moved before your swap went through, so you'd r
 // Curve stUSDS/USDS pool (stableswap-ng), mainnet 0x2C7C98A3b1582D83c43987202aEFf638312478aE:
 // `exchange` below `min_dy`.
 export const curveStUsdsUsdsPoolRevertMessages: RevertMessageMap = {
-  'Exchange resulted in fewer coins than expected': priceMoved
+  'Exchange resulted in fewer coins than expected': msg`The price moved before your swap went through, so you'd receive less than your minimum. Try again with the new quote, or increase your slippage tolerance.`
 };
 
 // Spark PSM3 on L2s: USDS/USDC to sUSDS follows the sUSDS rate, which moves every block.

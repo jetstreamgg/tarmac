@@ -28,6 +28,8 @@ export interface StUsdsEngineParams {
   expectedOutput: bigint;
   /** Curve withdrawals: the stUSDS input the quote says is needed for `amount` USDS. */
   stUsdsAmount?: bigint;
+  /** Curve routes: slippage tolerance in bps behind the swap's min-output. Defaults to the config's. */
+  slippageBps?: number;
   /**
    * Form validity (amount entered, within balance, any product gate open). Gates the
    * engines' prepare-time simulation: an input the form already knows is invalid is
@@ -44,7 +46,7 @@ export type UseStUsdsLaunchResult = EngineLaunchResult;
  * the retired StUSDSWidget's provider routing verbatim:
  *  - supply, native  → `useBatchStUsdsDeposit` (approve → deposit)
  *  - supply, Curve   → `useBatchCurveSwap` SUPPLY (approve → exchange, min-output
- *                      slippage applied inside the engine at the config default)
+ *                      slippage applied inside the engine at `slippageBps`)
  *  - withdraw, native → `useStUsdsWithdraw` (Max redeems shares to avoid dust)
  *  - withdraw, Curve  → `useBatchCurveSwap` WITHDRAW (stUSDS input from the quote)
  *
@@ -59,6 +61,7 @@ export function useStUsdsLaunch({
   selectedProvider,
   expectedOutput,
   stUsdsAmount,
+  slippageBps,
   enabled = true
 }: StUsdsEngineParams): UseStUsdsLaunchResult {
   const { txCallbacks } = useTransaction();
@@ -108,6 +111,7 @@ export function useStUsdsLaunch({
     direction: StUsdsDirection.SUPPLY,
     inputAmount: amount,
     expectedOutput,
+    slippageBps,
     shouldUseBatch,
     enabled: enabled && isSupply && isCurve,
     ...txCallbacks
@@ -119,6 +123,7 @@ export function useStUsdsLaunch({
     direction: StUsdsDirection.WITHDRAW,
     inputAmount: stUsdsAmount ?? 0n,
     expectedOutput,
+    slippageBps,
     shouldUseBatch,
     enabled: enabled && !isSupply && isCurve && (stUsdsAmount ?? 0n) > 0n && expectedOutput > 0n,
     ...txCallbacks

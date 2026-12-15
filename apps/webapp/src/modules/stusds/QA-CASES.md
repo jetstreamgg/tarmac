@@ -1,8 +1,8 @@
 # stUSDS product page — QA cases, Figma coverage & e2e curation
 
 Covers `/earn/stusds` (Expert risk-capital module, D7). Legacy `/earn/expert`
-and `/earn/expert/stusds` redirect here. The one-time expert-risk acknowledgement
-lives in the supply modal (not a route gate).
+and `/earn/expert/stusds` redirect here. The expert-risk acknowledgement lives in the
+supply modal (not a route gate) and is required on every supply; nothing is remembered.
 
 ## 1. Figma coverage map
 
@@ -30,17 +30,17 @@ with vault-family product pages is documented as partial with product decision D
 
 ## 2. Behavioral QA matrix
 
-| #   | Case                                                 | Verdict   | Evidence                                                                             |
-| --- | ---------------------------------------------------- | --------- | ------------------------------------------------------------------------------------ |
-| A-1 | Detail page renders chart + transactions (connected) | **pass**  | `stusds.spec.ts` read smoke                                                          |
-| A-2 | Disconnected: supply CTA opens connect modal         | **pass**  | `StUsdsPositionCard.test.tsx`                                                        |
-| A-3 | `/earn/expert` redirects to `/earn/stusds`           | **pass**  | `stusds.spec.ts`, `destinations.test.ts`                                             |
-| A-4 | Provider notice in supply modal                      | **pass*** | `StUsdsProviderNotice` component tests; e2e omits notice when native route is silent |
-| A-5 | Expert risk acknowledgement gates Review             | **pass**  | `StUsdsModalForm` tests, `useStUsdsTransactionForm.test.tsx`                         |
-| A-6 | Price impact acknowledgement when high               | **pass**  | `StUsdsModalForm` tests                                                              |
-| B-1 | Supply modal: invalid amount disables Review         | **pass**  | `stusds.spec.ts`, `useStUsdsTransactionForm.test.tsx`                                |
-| B-2 | Provider switching between allocators                | **pass**  | `useStUsdsTransactionForm.test.tsx` — e2e deferred (see §3)                          |
-| B-3 | USDS supply + withdraw round-trip                    | **pass**  | `useStUsdsLaunch.test.tsx`; e2e write fixme                                          |
+| #   | Case                                                         | Verdict   | Evidence                                                                             |
+| --- | ------------------------------------------------------------ | --------- | ------------------------------------------------------------------------------------ |
+| A-1 | Detail page renders chart + transactions (connected)         | **pass**  | `stusds.spec.ts` read smoke                                                          |
+| A-2 | Disconnected: supply CTA opens connect modal                 | **pass**  | `StUsdsPositionCard.test.tsx`                                                        |
+| A-3 | `/earn/expert` redirects to `/earn/stusds`                   | **pass**  | `stusds.spec.ts`, `destinations.test.ts`                                             |
+| A-4 | Provider notice in supply modal                              | **pass*** | `StUsdsProviderNotice` component tests; e2e omits notice when native route is silent |
+| A-5 | Expert risk acknowledgement gates Review on every supply     | **pass**  | `StUsdsModalForm` tests, `useStUsdsTransactionForm.test.tsx`                         |
+| A-6 | Curve price acknowledgement from 0.5% off the protocol price | **pass**  | `useStUsdsTransactionForm.test.tsx`                                                  |
+| B-1 | Supply modal: invalid amount disables Review                 | **pass**  | `stusds.spec.ts`, `useStUsdsTransactionForm.test.tsx`                                |
+| B-2 | Provider switching between allocators                        | **pass**  | `useStUsdsTransactionForm.test.tsx` — e2e deferred (see §3)                          |
+| B-3 | USDS supply + withdraw round-trip                            | **pass**  | `useStUsdsLaunch.test.tsx`; e2e write fixme                                          |
 
 ---
 
@@ -59,12 +59,12 @@ Specs: `stusds.spec.ts` · contracts `stusds-*.contract.ts` · page object `page
 
 ### Rejections
 
-| Candidate                          | Why not e2e                                                                              |
-| ---------------------------------- | ---------------------------------------------------------------------------------------- |
-| Provider allocator switching       | `useStUsdsTransactionForm.test.tsx` — was planned as `stusds-provider-switching.spec.ts` |
-| Risk / impact acknowledgement copy | Component tests                                                                          |
-| Capacity error when module full    | Hook tests with mocked capacity                                                          |
-| stUSDS earnings on Portfolio       | Portfolio module                                                                         |
+| Candidate                         | Why not e2e                                                                              |
+| --------------------------------- | ---------------------------------------------------------------------------------------- |
+| Provider allocator switching      | `useStUsdsTransactionForm.test.tsx` — was planned as `stusds-provider-switching.spec.ts` |
+| Risk / price acknowledgement copy | Component tests                                                                          |
+| Capacity error when module full   | Hook tests with mocked capacity                                                          |
+| stUSDS earnings on Portfolio      | Portfolio module                                                                         |
 
 ### Migration (`e2e-migration.md`)
 

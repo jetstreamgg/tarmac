@@ -10,6 +10,7 @@
  * feed, and the savings green gradient is Savings-specific.
  */
 
+import type { ReactNode } from 'react';
 import type { ModalGridCell } from '@/components/product/ModalGridCells';
 import { estEarningsTrendCell, productCell, rateCell } from '@/components/product/ModalGridCells';
 import {
@@ -24,22 +25,44 @@ export type StUsdsModalGridRow = ModalGridCell[];
 
 const stUsdsRateCell = (rate: string) => rateCell('Rate', rate, undefined, 'stusds');
 
+/** The Curve route's slippage tolerance, as the grids draw it. */
+export type StUsdsSlippageInput = {
+  /** Current tolerance, formatted (e.g. "0.05%"). */
+  value: string;
+  /** Mode badge text — "Auto" at the default, "Custom" otherwise. */
+  mode: string;
+  /** Inline gear opening the slippage menu (entry only; passed through opaquely). */
+  action?: ReactNode;
+};
+
+const slippageCell = ({ value, mode, action }: StUsdsSlippageInput): ModalGridCell => ({
+  kind: 'single',
+  label: 'Slippage',
+  labelBadge: mode,
+  value,
+  action
+});
+
 /** Display strings for the stUSDS supply/withdraw entry screens. */
 export type StUsdsEntryRowInput = EarnEntryRowInput & {
   /** Current module rate, formatted (e.g. "6.50%"). */
   rate: string;
+  /** Curve route only: the slippage tolerance and its settings gear. */
+  slippage?: StUsdsSlippageInput;
 };
 
 /**
  * Grid for the stUSDS entry screens — one shape for both flows, mirroring the
  * vault entries: [Rate | Network], [Supply | Est. earnings (1Y)] as
- * before→after deltas, then Network fee full-width.
+ * before→after deltas, then Network fee — full-width, or on the Curve route
+ * paired with the Slippage cell and its settings gear.
  */
 export function buildStUsdsEntryRows(input: StUsdsEntryRowInput): StUsdsModalGridRow[] {
   return buildEarnEntryRows(input, {
     rate: stUsdsRateCell(input.rate),
     supplyToken: 'USDS',
-    earningsToken: 'USDS'
+    earningsToken: 'USDS',
+    ...(input.slippage && { feeCompanion: slippageCell(input.slippage) })
   });
 }
 
@@ -57,6 +80,8 @@ export type StUsdsReviewRowInput = EarnReviewRowInput & {
   route: string;
   /** What executes the route, shown as the cell value (e.g. "stUSDS module" / "Curve pool"). */
   routeDetail: string;
+  /** Curve route only: the slippage tolerance and the least the swap can return, formatted. */
+  slippage?: StUsdsSlippageInput & { minReceived: string };
   /** Withdrawal availability — "Liquidity based" per the risk sheet (RiskTierDetails); diverges from the vault-family comp's "Anytime"/"Instant". */
   withdrawal: string;
 };
@@ -66,7 +91,8 @@ export type StUsdsReviewRowInput = EarnReviewRowInput & {
  * [You'll supply ◉USDS | You'll receive ◉stUSDS] (receive replaces the vault's
  * Est. earnings — the Curve route's price impact makes the quote material, and
  * earnings already showed on entry), [Product | Rate], [Withdrawal | Network],
- * [Route | Network fee]. Withdraw keeps the vault shape: [You'll receive ◉USDS
+ * [Route | Network fee]. The Curve route adds [Slippage | Min. received] above
+ * that last row, read-only: the tolerance is set on the entry. Withdraw keeps the vault shape: [You'll receive ◉USDS
  * | Est. earnings (1Y)], then the same tail. Product draws the stUSDS icon in
  * the neutral default ring (`productVisuals` — no product gradient for stUSDS).
  */
@@ -84,10 +110,25 @@ export function buildStUsdsReviewRows(
           { kind: 'single', label: "You'll receive", value: input.receive, token: 'USDS' },
           estEarningsTrendCell(input.estEarnings, 'USDS')
         ];
-  return buildEarnReviewRows(input, {
+  const rows = buildEarnReviewRows(input, {
     leading,
     product: productCell('stUSDS', 'stUSDS', 'default'),
     rate: stUsdsRateCell(input.rate),
     feeCompanion: { kind: 'single', label: 'Route', labelBadge: input.route, value: input.routeDetail }
   });
+  if (!input.slippage) return rows;
+  const { minReceived, value, mode } = input.slippage;
+  return [
+    ...rows.slice(0, -1),
+    [
+      slippageCell({ value, mode }),
+      {
+        kind: 'single',
+        label: 'Min. received',
+        value: minReceived,
+        token: flow === 'supply' ? 'stUSDS' : 'USDS'
+      }
+    ],
+    ...rows.slice(-1)
+  ];
 }
