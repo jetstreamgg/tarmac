@@ -222,7 +222,7 @@ export class StakePage {
         await tap('[data-testid^="stake-takeover-delegate-0x"]');
       } catch (error) {
         if (isDevtoolsDisconnect(error)) throw error;
-        throw new Error('No delegate to select');
+        throw new Error('No delegate to select', { cause: error });
       }
     }
 
@@ -897,7 +897,7 @@ export class StakePage {
       await tap('[data-testid^="stake-manage-delegate-0x"][aria-pressed="false"]');
     } catch (error) {
       if (isDevtoolsDisconnect(error)) throw error;
-      throw new Error('No other delegate to select');
+      throw new Error('No other delegate to select', { cause: error });
     }
     await this.clickEnabledLabel('Change');
     await this.expectSuccess();
@@ -1329,7 +1329,7 @@ export class StakePage {
       await tapTextInside('stake-position-row-0', 'Details');
     } catch (error) {
       if (isDevtoolsDisconnect(error)) throw error;
-      throw new Error('No Details button on the first position');
+      throw new Error('No Details button on the first position', { cause: error });
     }
     await this.waitFor('stake-position-details', 30_000, 'Position details did not appear');
     const footer = await browser.waitUntil(

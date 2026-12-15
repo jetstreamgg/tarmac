@@ -37,7 +37,7 @@ const freshSafe = async (owner: Address, networks: NetworkName[]) => {
   try {
     return await deploySafe({ owners: [owner], saltNonce: BigInt(Date.now()), networks });
   } catch (error) {
-    sanitize(error);
+    return sanitize(error);
   }
 };
 

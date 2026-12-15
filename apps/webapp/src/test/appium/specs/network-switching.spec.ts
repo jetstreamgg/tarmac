@@ -78,7 +78,7 @@ describe('Network switching on navigation (V2 shell)', () => {
 
   it('Stake on Tenderly Mainnet renders directly with no switch and no toast', async () => {
     const page = new NetworkSwitchPage();
-    await page.open(`/portfolio?geo_module_stake=true`);
+    await page.open('/portfolio?geo_module_stake=true');
     await page.connectOnPortfolio();
     await page.and(async () => {
       await page.clickNav('stake');
@@ -146,7 +146,7 @@ describe('Network switching on navigation (V2 shell)', () => {
 
   it('wallet-side switch to Base while on Savings stays put and is announced', async () => {
     const page = new NetworkSwitchPage();
-    await page.open(`/portfolio?geo_module_savings=true`);
+    await page.open('/portfolio?geo_module_savings=true');
     await page.connectOnPortfolio();
     await page.and(async () => {
       await page.clickNav('earn');
@@ -165,7 +165,7 @@ describe('Network switching on navigation (V2 shell)', () => {
 
   it('the Savings network dropdown switches the wallet', async () => {
     const page = new NetworkSwitchPage();
-    await page.open(`/portfolio?geo_module_savings=true`);
+    await page.open('/portfolio?geo_module_savings=true');
     await page.connectOnPortfolio();
     await page.and(async () => {
       await page.clickNav('earn');

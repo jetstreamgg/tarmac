@@ -137,7 +137,7 @@ export class RewardsPage {
       await tap('[data-testid="rewards-position-supply"], [data-testid="rewards-supply-cta"]');
     } catch (error) {
       if (isDevtoolsDisconnect(error)) throw error;
-      throw new Error('No supply action to click');
+      throw new Error('No supply action to click', { cause: error });
     }
     await this.waitForDialog(`Supply to ${displayName}`);
   }

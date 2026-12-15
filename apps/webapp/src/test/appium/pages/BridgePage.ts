@@ -635,7 +635,7 @@ export class BridgePage {
         })
         .catch(() => '');
       const message = error instanceof Error ? error.message : 'No success toast';
-      throw new Error(`${message}. Page was "${detail}"`);
+      throw new Error(`${message}. Page was "${detail}"`, { cause: error });
     }
     await this.dismissToasts();
   }

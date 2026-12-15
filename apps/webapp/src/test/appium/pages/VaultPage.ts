@@ -146,7 +146,7 @@ export class VaultPage {
       await tap('[data-testid="vault-position-supply"], [data-testid="vault-supply-cta"]');
     } catch (error) {
       if (isDevtoolsDisconnect(error)) throw error;
-      throw new Error('No supply action to click');
+      throw new Error('No supply action to click', { cause: error });
     }
     await this.waitForDialog(`Supply to ${vaultName}`);
   }

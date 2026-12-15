@@ -152,7 +152,7 @@ export class AppLoaderPage {
     await browser
       .waitUntil(
         async () => {
-          actual = await browser.execute(() => location.pathname);
+          actual = await browser.execute(() => window.location.pathname);
           return actual === pathname;
         },
         { timeout: 30_000, interval: 250 }
@@ -215,7 +215,7 @@ export class AppLoaderPage {
         const detail = await browser.execute((lastKey: string) => {
           const keys = Object.keys(localStorage);
           return {
-            path: location.pathname,
+            path: window.location.pathname,
             last: localStorage.getItem(lastKey),
             keys: keys.filter(key => key.startsWith('portfolioDecision:') || key.startsWith('appLoader:'))
           };

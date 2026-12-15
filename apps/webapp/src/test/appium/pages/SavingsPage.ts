@@ -421,7 +421,7 @@ export class SavingsPage {
       await tap('[data-testid="savings-position-supply"], [data-testid="savings-supply-cta"]');
     } catch (error) {
       if (isDevtoolsDisconnect(error)) throw error;
-      throw new Error('No supply action to click');
+      throw new Error('No supply action to click', { cause: error });
     }
     await this.waitForDialog('Supply to Sky Savings');
   }
@@ -601,10 +601,10 @@ export class SavingsPage {
       );
     } catch (error) {
       if (error instanceof Error && error.message.includes('Review stayed disabled')) {
-        throw new Error(`Review stayed disabled (${detail})`);
+        throw new Error(`Review stayed disabled (${detail})`, { cause: error });
       }
       if (!(error instanceof Error) || !/timeout|still not existing/i.test(error.message)) throw error;
-      throw new Error(`Review stayed disabled (${detail})`);
+      throw new Error(`Review stayed disabled (${detail})`, { cause: error });
     }
     await this.clickLabel('Review');
   }

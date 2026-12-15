@@ -48,17 +48,14 @@ describe('Verify funding', () => {
     });
 
     for (const [token, tokenAddress] of TOKENS) {
-      let balance: bigint;
-      try {
-        balance = await client.readContract({
+      const balance = await client
+        .readContract({
           address: getAddress(tokenAddress),
           abi: erc20Abi,
           functionName: 'balanceOf',
           args: [account]
-        });
-      } catch (error) {
-        sanitize(error);
-      }
+        })
+        .catch(sanitize);
       const nonZero = balance > 0n;
       console.log(`${token}: ${balance} (non-zero: ${nonZero})`);
       if (token !== 'SKY' && !nonZero) throw new Error(`${token} balance was 0`);

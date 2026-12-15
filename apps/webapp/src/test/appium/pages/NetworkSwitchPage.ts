@@ -91,7 +91,7 @@ export class NetworkSwitchPage {
         await this.afterDrop();
         return;
       }
-      throw new Error(`No ${destination} navigation link`);
+      throw new Error(`No ${destination} navigation link`, { cause: error });
     }
   }
 
@@ -113,7 +113,7 @@ export class NetworkSwitchPage {
               .map(el => el.getAttribute('data-testid') ?? '')
               .filter(Boolean)
               .slice(0, 6);
-            return `${location.pathname}${location.search} [${ids.join(', ')}]`;
+            return `${window.location.pathname}${window.location.search} [${ids.join(', ')}]`;
           }, id);
           if (snapshot) {
             detail = snapshot;
@@ -129,7 +129,7 @@ export class NetworkSwitchPage {
         await this.openEarnCard(id);
         return;
       }
-      throw new Error(`No earn card ${id} (${detail || 'not rendered'})`);
+      throw new Error(`No earn card ${id} (${detail || 'not rendered'})`, { cause: error });
     }
     const toggleSelector = id.endsWith('-')
       ? `[data-testid^="earn-card-toggle-${id}"]`
@@ -164,7 +164,7 @@ export class NetworkSwitchPage {
       await tapText(detailSelector, 'View details');
     } catch (error) {
       if (isDevtoolsDisconnect(error)) throw error;
-      throw new Error(`View details was not on the ${id} card`);
+      throw new Error(`View details was not on the ${id} card`, { cause: error });
     }
   }
 
@@ -229,7 +229,7 @@ export class NetworkSwitchPage {
             if (button instanceof HTMLElement) return '';
             const marker = (id: string) =>
               document.querySelector(`[data-testid="${id}"]`) instanceof HTMLElement;
-            return `${location.pathname}${location.search} skeleton=${marker('savings-position-card-skeleton')} error=${marker('savings-position-card-error')}`;
+            return `${window.location.pathname}${window.location.search} skeleton=${marker('savings-position-card-skeleton')} error=${marker('savings-position-card-error')}`;
           });
           if (snapshot) {
             detail = snapshot;
@@ -245,7 +245,7 @@ export class NetworkSwitchPage {
         await this.clickSupply();
         return;
       }
-      throw new Error(`No Supply button (${detail || 'not rendered'})`);
+      throw new Error(`No Supply button (${detail || 'not rendered'})`, { cause: error });
     }
     await tapButtonLabel('Supply', { startsWith: true });
   }
@@ -314,7 +314,7 @@ export class NetworkSwitchPage {
       await browser.waitUntil(
         async () => {
           const state = await browser.execute(() => ({
-            url: location.href,
+            url: window.location.href,
             chain: window.__MOCK_APP_CHAIN__?.().name ?? '',
             text: (document.body?.innerText ?? '').replace(/\s+/g, ' ')
           }));
@@ -365,7 +365,7 @@ export class NetworkSwitchPage {
         await this.expectState(options);
         return;
       }
-      throw new Error(`Network switch did not land (${detail})`);
+      throw new Error(`Network switch did not land (${detail})`, { cause: error });
     }
   }
 
@@ -410,7 +410,7 @@ export class NetworkSwitchPage {
             const marker = (id: string) =>
               document.querySelector(`[data-testid="${id}"]`) instanceof HTMLElement;
             if (marker('rewards-supply-card') || marker('rewards-position-card')) return '';
-            return `${location.pathname}${location.search} skeleton=${marker('rewards-position-card-skeleton')}`;
+            return `${window.location.pathname}${window.location.search} skeleton=${marker('rewards-position-card-skeleton')}`;
           });
           if (snapshot) {
             detail = snapshot;
@@ -426,7 +426,7 @@ export class NetworkSwitchPage {
         await this.expectRewardsShell();
         return;
       }
-      throw new Error(`Rewards card did not appear (${detail || 'not rendered'})`);
+      throw new Error(`Rewards card did not appear (${detail || 'not rendered'})`, { cause: error });
     }
   }
 

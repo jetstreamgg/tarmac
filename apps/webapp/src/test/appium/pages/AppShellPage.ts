@@ -21,13 +21,17 @@ export class AppShellPage {
   /** The root is on screen and the document has styles. React has mounted into `#root`. */
   async expectLoaded() {
     let detail = '';
-    let loaded: {
-      button: boolean;
-      width: number;
-      height: number;
-      title: string;
-      url: string;
-    } | null = null;
+    // A property, not a let assigned inside the wait. TypeScript drops a let that a
+    // closure writes, so the fields after the null check become never.
+    const loaded: {
+      current: {
+        button: boolean;
+        width: number;
+        height: number;
+        title: string;
+        url: string;
+      } | null;
+    } = { current: null };
     await browser
       .waitUntil(
         async () => {
@@ -47,12 +51,12 @@ export class AppShellPage {
               width: window.innerWidth,
               height: window.innerHeight,
               title: document.title,
-              url: location.pathname
+              url: window.location.pathname
             };
           });
           detail = `visible=${next.visible} mounted=${next.mounted} styles=${next.styles}`;
           if (!next.ready) return false;
-          loaded = next;
+          loaded.current = next;
           return true;
         },
         { timeout: 30_000, interval: 250 }
@@ -60,10 +64,11 @@ export class AppShellPage {
       .catch(() => {
         throw new Error(`The app did not load (${detail})`);
       });
-    if (!loaded) throw new Error(`The app did not load (${detail})`);
-    console.log(`Viewport size: ${loaded.width}x${loaded.height}`);
-    console.log(`Mock wallet button visible: ${loaded.button}`);
-    console.log(`Page URL: ${loaded.url}`);
-    console.log(`Page title: ${loaded.title}`);
+    const shell = loaded.current;
+    if (!shell) throw new Error(`The app did not load (${detail})`);
+    console.log(`Viewport size: ${shell.width}x${shell.height}`);
+    console.log(`Mock wallet button visible: ${shell.button}`);
+    console.log(`Page URL: ${shell.url}`);
+    console.log(`Page title: ${shell.title}`);
   }
 }

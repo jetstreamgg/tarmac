@@ -103,7 +103,7 @@ export class EarnMarketplacePage {
     await browser
       .waitUntil(
         async () => {
-          path = await browser.execute(() => location.pathname);
+          path = await browser.execute(() => window.location.pathname);
           return /^\/earn\/savings$/.test(path) && (await this.shown('product-detail'));
         },
         { timeout: 30_000, interval: 250 }

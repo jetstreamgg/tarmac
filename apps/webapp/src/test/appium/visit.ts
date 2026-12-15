@@ -136,6 +136,13 @@ export const installDevtoolsRecovery = async () => {
     'selectByIndex'
   ];
   const required = new Set(['url', 'execute', 'getUrl']);
+  // Names are probed at runtime. A session can omit one, and the command list is
+  // wider than the typed browser and element command unions.
+  const overwrite = browser.overwriteCommand as (
+    name: string,
+    func: (this: unknown, originalCommand: Command, ...args: unknown[]) => Promise<unknown>,
+    options?: { attachToElement?: boolean }
+  ) => Promise<void>;
   for (const name of browserCommands) {
     const note =
       name === 'url'
@@ -144,7 +151,7 @@ export const installDevtoolsRecovery = async () => {
           ? (result: unknown) => remember(result)
           : undefined;
     try {
-      await browser.overwriteCommand(name, async function (this: unknown, orig: Command, ...args: unknown[]) {
+      await overwrite(name, async function (this: unknown, orig: Command, ...args: unknown[]) {
         const result = await guard(true).call(this, orig, ...args);
         note?.(result, args);
         return result;
@@ -155,7 +162,7 @@ export const installDevtoolsRecovery = async () => {
   }
   for (const name of elementCommands) {
     try {
-      await browser.overwriteCommand(name, guard(false), { attachToElement: true });
+      await overwrite(name, guard(false), { attachToElement: true });
     } catch {
       // This session has no element command by that name.
     }
