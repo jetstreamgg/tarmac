@@ -8,7 +8,9 @@ i18n.activate('en');
 
 const h = vi.hoisted(() => ({
   connected: true,
-  suppliedUsds: 0n as bigint
+  suppliedUsds: 0n as bigint,
+  unread: false,
+  error: null as Error | null
 }));
 
 const openSupply = vi.fn();
@@ -36,13 +38,16 @@ vi.mock('@/hooks', async importOriginal => {
   return {
     ...actual,
     useStUsdsData: () => ({
-      data: {
-        userUsdsBalance: 30_000n * 10n ** 18n,
-        userSuppliedUsds: h.suppliedUsds,
-        userStUsdsBalance: h.suppliedUsds,
-        // Per-second RAY rate ≈ 5% APY.
-        moduleRate: 1000000001547125957863212448n
-      },
+      error: h.error,
+      data: h.unread
+        ? undefined
+        : {
+            userUsdsBalance: 30_000n * 10n ** 18n,
+            userSuppliedUsds: h.suppliedUsds,
+            userStUsdsBalance: h.suppliedUsds,
+            // Per-second RAY rate ≈ 5% APY.
+            moduleRate: 1000000001547125957863212448n
+          },
       mutate: () => undefined
     })
   };
@@ -166,5 +171,31 @@ describe('StUsdsPositionCard in a restricted region', () => {
     expect(screen.queryByTestId('stusds-position-withdraw')).toBeNull();
     expect(screen.queryByTestId('stusds-supply-cta')).toBeNull();
     expect(screen.queryByTestId('product-availability')).toBeNull();
+  });
+});
+
+describe('StUsdsPositionCard when the position read fails', () => {
+  afterEach(() => {
+    cleanup();
+    h.unread = false;
+    h.error = null;
+    h.suppliedUsds = 0n;
+  });
+
+  it.each(['loading', 'full'] as const)('shows the error card, not an endless skeleton (%s)', access => {
+    h.unread = true;
+    h.error = new Error('read failed');
+    render(wrap(access));
+
+    expect(screen.getByTestId('stusds-position-card-error')).toBeTruthy();
+    expect(screen.queryByTestId('stusds-position-card-skeleton')).toBeNull();
+  });
+
+  it('keeps the position when only a refetch failed', () => {
+    h.suppliedUsds = 100n * 10n ** 18n;
+    h.error = new Error('read failed');
+    render(wrap('withdraw-only'));
+
+    expect(screen.getByTestId('stusds-position-withdraw')).toBeTruthy();
   });
 });

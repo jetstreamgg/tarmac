@@ -26,6 +26,7 @@ vi.mock('@/hooks', async importOriginal => {
     ...actual,
     usePendleClaimableRewards: () => ({ data: undefined }),
     usePendleUserPtBalances: () => ({
+      unreadMarkets: [],
       data: Object.fromEntries(actual.PENDLE_MARKETS.map(m => [m.marketAddress, h.ptBalance])),
       mutate: vi.fn()
     }),

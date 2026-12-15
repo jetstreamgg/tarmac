@@ -28,6 +28,7 @@ const h = vi.hoisted(() => ({
   balanceChainIds: [] as (number | undefined)[],
   connected: true,
   ptBalance: 0n as bigint,
+  unread: false,
   walletBalance: 0n as bigint,
   // The API's expiry stat — display-only (dates, progress). The matured
   // branch keys on the registry's market.expiry, so these specs reach it by
@@ -66,6 +67,7 @@ vi.mock('@/hooks', async importOriginal => {
     ...actual,
     usePendleUserPtBalances: () => ({
       data: { [MARKET.marketAddress]: h.ptBalance },
+      unreadMarkets: h.unread ? [MARKET.marketAddress] : [],
       isLoading: false,
       error: undefined,
       mutate: () => undefined,
@@ -163,6 +165,7 @@ describe('PendlePositionCard', () => {
     h.balanceChainIds = [];
     h.connected = true;
     h.ptBalance = 0n;
+    h.unread = false;
     h.walletBalance = 0n;
     h.expirySec = undefined;
     h.boost = undefined;
@@ -390,6 +393,21 @@ describe('PendlePositionCard', () => {
       expect(card.textContent).toContain('Connect your wallet to check');
       expect(screen.queryByTestId('pendle-supply-cta')).toBeNull();
     });
+  });
+
+  it.each([
+    ['live', MARKET],
+    ['matured', { ...MARKET, expiry: 1_700_000_000 }]
+  ])('shows the error card, not an empty position, when a %s balance is unread', (_state, market) => {
+    h.unread = true;
+    for (const access of ['loading', 'full'] as const) {
+      renderCard(market, access);
+
+      expect(screen.getByTestId('pendle-position-card-error')).toBeTruthy();
+      expect(screen.queryByTestId('pendle-supply-card')).toBeNull();
+      expect(screen.queryByTestId('pendle-matured-closed-card')).toBeNull();
+      cleanup();
+    }
   });
 
   describe('in a restricted region', () => {

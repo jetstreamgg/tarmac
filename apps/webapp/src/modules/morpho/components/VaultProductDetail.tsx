@@ -92,13 +92,8 @@ export function VaultProductDetail({
   const chainId = useChainId();
   const networks = useProductNetworks(Intent.VAULTS_INTENT, vault.vaultAddress);
 
-  // `maxWithdraw` comes with the user's own reads; without them `userAssets` is
-  // a 0n fallback, not a position.
-  const { data: vaultData } = useErc4626VaultData({ vaultAddress });
-  const access = usePositionAccess(
-    'vaults',
-    vaultData?.maxWithdraw === undefined ? undefined : vaultData.userAssets > 0n
-  );
+  const { hasPosition } = useErc4626VaultData({ vaultAddress });
+  const access = usePositionAccess('vaults', hasPosition);
 
   const { data: marketData } = useMorphoVaultMarketApiData({ vaultAddress });
   // Daily series → trailing 30-day average for the "30D Rate" row (no dedicated

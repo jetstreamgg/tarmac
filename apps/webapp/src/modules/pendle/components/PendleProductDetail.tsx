@@ -49,8 +49,13 @@ export type PendleProductDetailProps = {
 export function PendleProductDetail({ market }: PendleProductDetailProps) {
   const networks = useProductNetworks(Intent.FIXED_INTENT);
 
-  const { data: ptBalances } = usePendleUserPtBalances();
-  const access = usePositionAccess('fixed', ptBalances && (ptBalances[market.marketAddress] ?? 0n) > 0n);
+  const { data: ptBalances, unreadMarkets } = usePendleUserPtBalances();
+  const access = usePositionAccess(
+    'fixed',
+    !ptBalances || unreadMarkets.includes(market.marketAddress)
+      ? undefined
+      : (ptBalances[market.marketAddress] ?? 0n) > 0n
+  );
 
   const { data: marketsApi, isLoading: statsLoading } = usePendleMarketsApiData();
   const stats = marketsApi?.[market.marketAddress];

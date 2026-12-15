@@ -10,7 +10,7 @@ import { HighRateInfo, WithdrawalsUnavailableNotice } from '@/components/product
 import { calculateApyFromStr, formatDecimalPercentage, formatNumber, projectAnnualEarnings } from '@/utils';
 import { Button } from '@/components/ui/button';
 import { PositionHero } from '@/components/product/PositionHero';
-import { PositionCardSkeleton } from '@/components/product/PositionCardSkeleton';
+import { PositionCardError, PositionCardSkeleton } from '@/components/product/PositionCardSkeleton';
 import {
   ProductActions,
   ProductBadge,
@@ -176,7 +176,7 @@ function StUsdsSupplyCard({
  */
 export function StUsdsPositionCard({ access }: { access: ProductAccess }) {
   const { isConnected } = useConnection();
-  const { data: stUsdsData, mutate: mutateStUsds } = useStUsdsData();
+  const { data: stUsdsData, error: stUsdsError, mutate: mutateStUsds } = useStUsdsData();
   const withdrawalsUnavailable = withdrawalsUnavailableFor(
     'stusds',
     stUsdsData?.availableLiquidity,
@@ -197,6 +197,11 @@ export function StUsdsPositionCard({ access }: { access: ProductAccess }) {
   // vaults.fyi indexes stUSDS holders; react-query shares the fetches.
   const walletEarnings = useWalletEarnings();
   const accrued = earningsForPosition(walletEarnings, 'stusds');
+
+  // A failed read is not an empty position, and must not pulse forever either.
+  if (isConnected && stUsdsData === undefined && stUsdsError) {
+    return <PositionCardError testId="stusds-position-card-error" />;
+  }
 
   // Hold the card slot until the position read resolves — deciding on the 0n
   // fallback flashes the supply pitch at users who hold a position.

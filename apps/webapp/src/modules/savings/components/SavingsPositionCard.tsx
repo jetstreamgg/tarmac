@@ -51,7 +51,12 @@ const formatToken = (value?: bigint) =>
 export function SavingsPositionCard({ access }: { access: ProductAccess }) {
   const chainId = useChainId();
   const { address, isConnected } = useConnection();
-  const { data: savingsData, error: savingsError, mutate: mutateSavings } = useSavingsData();
+  const {
+    data: savingsData,
+    positionReadFailed,
+    error: savingsError,
+    mutate: mutateSavings
+  } = useSavingsData();
   const { data: susdsBalance, refetch: refetchSusds } = useTokenBalance({
     address,
     chainId,
@@ -77,15 +82,15 @@ export function SavingsPositionCard({ access }: { access: ProductAccess }) {
   // that opens this flow, e.g. Portfolio quick-deposit).
   const { openSupply, openWithdraw } = useSavingsModal({ onSuccess: refreshPosition });
 
+  // A failed read is not an empty position, and must not pulse forever either.
+  if (isConnected && (positionReadFailed || (savingsData === undefined && savingsError))) {
+    return <PositionCardError testId="savings-position-card-error" />;
+  }
+
   // Hold the card slot until the position read resolves — deciding on the 0n
-  // fallback flashes the supply pitch at users who hold a position. A failed
-  // read settles on the error card rather than pulsing forever.
+  // fallback flashes the supply pitch at users who hold a position.
   if (access === 'loading' || (isConnected && savingsData === undefined)) {
-    return isConnected && savingsError ? (
-      <PositionCardError testId="savings-position-card-error" />
-    ) : (
-      <PositionCardSkeleton testId="savings-position-card-skeleton" />
-    );
+    return <PositionCardSkeleton testId="savings-position-card-skeleton" />;
   }
 
   const hasPosition = (savingsData?.userSavingsBalance ?? 0n) > 0n;

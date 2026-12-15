@@ -242,6 +242,11 @@ export type PendleUserPtBalances = Record<`0x${string}`, bigint>;
 
 export type PendleUserPtBalancesHook = ReadHook & {
   data?: PendleUserPtBalances;
+  /**
+   * Markets whose balance could not be read, by `marketAddress`. Their `0n` in
+   * `data` means "unknown", not "none held".
+   */
+  unreadMarkets: `0x${string}`[];
 };
 
 // ---------------------------------------------------------------------------

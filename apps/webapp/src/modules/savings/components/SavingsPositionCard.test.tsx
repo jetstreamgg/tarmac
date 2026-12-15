@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   savingsBalance: 0n as bigint,
   savingsUnresolved: false,
   savingsError: null as Error | null,
+  positionReadFailed: false,
   launch: vi.fn()
 }));
 
@@ -38,6 +39,7 @@ vi.mock('@/hooks', async importOriginal => {
       data: h.savingsUnresolved
         ? undefined
         : { userSavingsBalance: h.savingsBalance, userNstBalance: 0n, savingsRate: 0n, savingsTvl: 0n },
+      positionReadFailed: h.positionReadFailed,
       error: h.savingsError,
       isLoading: h.savingsUnresolved && !h.savingsError,
       mutate: vi.fn(),
@@ -128,6 +130,7 @@ describe('SavingsPositionCard — position routing', () => {
     h.savingsBalance = 0n;
     h.savingsUnresolved = false;
     h.savingsError = null;
+    h.positionReadFailed = false;
     h.launch.mockClear();
     earningsHolder.value = savingsEarnings(ok({ usd: 46.4 }));
   });
@@ -151,6 +154,20 @@ describe('SavingsPositionCard — position routing', () => {
     expect(screen.queryByTestId('savings-position-card-skeleton')).toBeNull();
     expect(screen.queryByTestId('savings-supply-card')).toBeNull();
   });
+
+  // The 0n fallback must not read as an empty position, and an L2
+  // holder whose balance has no USDS value must not be left on the skeleton.
+  it.each(['loading', 'withdraw-only', 'full'] as const)(
+    'shows the error card when the position read failed (%s)',
+    access => {
+      h.positionReadFailed = true;
+      renderCard(access);
+
+      expect(screen.getByTestId('savings-position-card-error')).toBeTruthy();
+      expect(screen.queryByTestId('savings-position-card-skeleton')).toBeNull();
+      expect(screen.queryByTestId('savings-supply-card')).toBeNull();
+    }
+  );
 
   it('renders the no-position "Supply" card when the savings balance is zero', () => {
     h.savingsBalance = 0n;

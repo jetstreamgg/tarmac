@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
   asked: undefined as { module: ModuleId; hasPosition: boolean | undefined } | undefined,
   staked: undefined as bigint | undefined,
   stUsds: undefined as { userSuppliedUsds: bigint } | undefined,
-  vault: undefined as { userAssets: bigint; maxWithdraw?: bigint } | undefined
+  holdsVault: undefined as boolean | undefined
 }));
 
 vi.mock('./hooks/usePositionAccess', () => ({
@@ -40,7 +40,7 @@ vi.mock('@/hooks', async importOriginal => {
     useProductNetworks: () => [1],
     useRewardsSuppliedBalance: () => ({ data: h.staked }),
     useStUsdsData: () => ({ data: h.stUsds }),
-    useErc4626VaultData: () => ({ data: h.vault })
+    useErc4626VaultData: () => ({ hasPosition: h.holdsVault })
   };
 });
 vi.mock('@/components/product/ProductDetailTemplate', async importOriginal => {
@@ -82,7 +82,7 @@ const PAGES: [ModuleId, () => ReactNode, (assets: bigint) => void][] = [
   [
     'vaults',
     () => <VaultProductDetail vault={VAULT} vaultAddress={VAULT.vaultAddress[1]} />,
-    assets => (h.vault = { userAssets: assets, maxWithdraw: assets })
+    assets => (h.holdsVault = assets > 0n)
   ]
 ];
 
@@ -91,7 +91,7 @@ describe.each(PAGES)('%s product page', (module, page, setPosition) => {
     h.access = 'full';
     h.staked = undefined;
     h.stUsds = undefined;
-    h.vault = undefined;
+    h.holdsVault = undefined;
   });
   afterEach(cleanup);
 
@@ -125,19 +125,5 @@ describe.each(PAGES)('%s product page', (module, page, setPosition) => {
       renderPage();
       expect(h.asked).toEqual({ module, hasPosition });
     }
-  });
-});
-
-describe('vault position', () => {
-  // `userAssets` falls back to 0n until the user's own reads land.
-  it('is unknown while only the vault itself has been read', () => {
-    h.vault = { userAssets: 0n };
-    render(
-      <I18nProvider i18n={i18n}>
-        <VaultProductDetail vault={VAULT} vaultAddress={VAULT.vaultAddress[1]} />
-      </I18nProvider>
-    );
-    expect(h.asked?.hasPosition).toBeUndefined();
-    cleanup();
   });
 });

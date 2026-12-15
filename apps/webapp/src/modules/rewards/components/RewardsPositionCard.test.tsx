@@ -15,6 +15,7 @@ const WAD = 10n ** 18n;
 
 const h = vi.hoisted(() => ({
   staked: 0n as bigint | undefined,
+  stakedError: null as Error | null,
   earned: 0n as bigint | undefined,
   openClaim: vi.fn(),
   openSupply: vi.fn()
@@ -30,7 +31,7 @@ vi.mock('@/hooks', async importOriginal => {
   return {
     ...actual,
     getTokenDecimals: () => 18,
-    useRewardsSuppliedBalance: () => ({ data: h.staked, mutate: () => {} }),
+    useRewardsSuppliedBalance: () => ({ data: h.staked, error: h.stakedError, mutate: () => {} }),
     useRewardsRewardsBalance: () => ({ data: h.earned, mutate: () => {} }),
     useUserRewardsBalance: () => ({ data: undefined }),
     useTokenBalance: () => ({ data: { value: 0n } })
@@ -209,5 +210,29 @@ describe('RewardsPositionCard in a restricted region', () => {
 
     expect(screen.queryByTestId('rewards-position-card')).toBeNull();
     expect(screen.queryByTestId('rewards-supply-card')).toBeNull();
+  });
+});
+
+describe('RewardsPositionCard when the staked balance read fails', () => {
+  afterEach(() => {
+    cleanup();
+    h.stakedError = null;
+  });
+
+  it.each(['loading', 'full'] as const)('shows the error card, not an endless skeleton (%s)', access => {
+    h.staked = undefined;
+    h.stakedError = new Error('read failed');
+    renderCard(farm(SPK_FARM, 'SPK'), false, access);
+
+    expect(screen.getByTestId('rewards-position-card-error')).toBeTruthy();
+    expect(screen.queryByTestId('rewards-position-card-skeleton')).toBeNull();
+  });
+
+  it('keeps the position when only a refetch failed', () => {
+    h.staked = 1000n * WAD;
+    h.stakedError = new Error('read failed');
+    renderCard(farm(SPK_FARM, 'SPK'), false, 'withdraw-only');
+
+    expect(screen.getByTestId('rewards-position-withdraw')).toBeTruthy();
   });
 });

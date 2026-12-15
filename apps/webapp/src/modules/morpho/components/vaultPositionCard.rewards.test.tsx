@@ -27,7 +27,7 @@ const CLAIMED = '20000000000000000';
 // flight, error card if the read failed.
 const h = vi.hoisted(() => ({
   vaultUnresolved: false,
-  vaultError: null as Error | null,
+  positionReadFailed: false,
   // 8.24 USDS supplied: enough of a position to render the "My position" card.
   userAssets: 8_240_000_000_000_000_000n
 }));
@@ -82,7 +82,7 @@ vi.mock('@/hooks', async importOriginal => {
     getTokenDecimals: () => 18,
     useErc4626VaultData: () => ({
       data: h.vaultUnresolved ? undefined : { userAssets: h.userAssets },
-      error: h.vaultError,
+      positionReadFailed: h.positionReadFailed,
       mutate: () => {}
     }),
     useVaultMarketData: () => ({ data: { rate: { netRate: 0.05 } } })
@@ -187,7 +187,7 @@ describe('VaultPositionCard in a restricted region', () => {
   beforeEach(() => {
     stubMerkl();
     h.vaultUnresolved = false;
-    h.vaultError = null;
+    h.positionReadFailed = false;
     h.userAssets = 8_240_000_000_000_000_000n;
     earningsHolder.value = vaultEarnings(ok({ usd: 875.1 }));
   });
@@ -228,7 +228,7 @@ describe('VaultPositionCard held slot (APP-491)', () => {
   beforeEach(() => {
     stubMerkl();
     h.vaultUnresolved = false;
-    h.vaultError = null;
+    h.positionReadFailed = false;
     earningsHolder.value = vaultEarnings(ok({ usd: 875.1 }));
   });
 
@@ -247,7 +247,7 @@ describe('VaultPositionCard held slot (APP-491)', () => {
 
   it('settles a failed position read on the error card, not an endless skeleton', () => {
     h.vaultUnresolved = true;
-    h.vaultError = new Error('read failed');
+    h.positionReadFailed = true;
     renderCard();
 
     expect(screen.queryByTestId('vault-position-card-error')).not.toBeNull();
@@ -259,7 +259,7 @@ describe('VaultPositionCard claimable rewards (APP-442)', () => {
   beforeEach(() => {
     stubMerkl();
     h.vaultUnresolved = false;
-    h.vaultError = null;
+    h.positionReadFailed = false;
     earningsHolder.value = vaultEarnings(ok({ usd: 875.1 }));
   });
 

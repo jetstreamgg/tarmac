@@ -25,7 +25,7 @@ import { Pendle } from '@/modules/icons/PendleSymbol';
 import { PopoverRateInfo } from '@/modules/ui/components/PopoverRateInfo';
 import { RateInfo } from '@/components/product/RateInfo';
 import { PositionHero } from '@/components/product/PositionHero';
-import { PositionCardSkeleton } from '@/components/product/PositionCardSkeleton';
+import { PositionCardError, PositionCardSkeleton } from '@/components/product/PositionCardSkeleton';
 import {
   ProductActions,
   ProductFigure,
@@ -408,7 +408,7 @@ export function PendlePositionCard({
 }) {
   const { isConnected } = useConnection();
 
-  const { data: ptBalances, mutate: mutateBalances } = usePendleUserPtBalances();
+  const { data: ptBalances, unreadMarkets, mutate: mutateBalances } = usePendleUserPtBalances();
   const ptBalance = ptBalances?.[market.marketAddress] ?? 0n;
 
   const { data: marketsApi } = usePendleMarketsApiData();
@@ -436,6 +436,11 @@ export function PendlePositionCard({
   // market's row (APP-450); react-query shares the underlying fetches.
   const walletEarnings = useWalletEarnings();
   const accrued = earningsForPosition(walletEarnings, `fixed-${market.marketAddress.toLowerCase()}`);
+
+  // A failed read is not an empty position: say so on live and matured markets.
+  if (isConnected && unreadMarkets.includes(market.marketAddress)) {
+    return <PositionCardError testId="pendle-position-card-error" />;
+  }
 
   // Hold the card slot until the position read resolves — deciding on the 0n
   // fallback flashes the supply pitch at users who hold a position.

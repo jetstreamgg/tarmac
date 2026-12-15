@@ -15,7 +15,7 @@ import {
 import { formatNumber, projectAnnualEarnings } from '@/utils';
 import { Button } from '@/components/ui/button';
 import { PositionHero } from '@/components/product/PositionHero';
-import { PositionCardSkeleton } from '@/components/product/PositionCardSkeleton';
+import { PositionCardError, PositionCardSkeleton } from '@/components/product/PositionCardSkeleton';
 import {
   ProductActions,
   ProductFigure,
@@ -74,7 +74,11 @@ export function RewardsPositionCard({
   const decimals = getTokenDecimals(contract.supplyToken, chainId);
   const isDeprecated = isDeprecatedRewardContract(contractAddress, chainId);
 
-  const { data: suppliedBalance, mutate: mutateSupplied } = useRewardsSuppliedBalance({
+  const {
+    data: suppliedBalance,
+    error: suppliedError,
+    mutate: mutateSupplied
+  } = useRewardsSuppliedBalance({
     contractAddress,
     address,
     chainId
@@ -117,6 +121,11 @@ export function RewardsPositionCard({
     rewardTokenSymbol: isPointsFarm ? undefined : contract.rewardToken.symbol,
     rate
   };
+
+  // A failed read is not an empty position, and must not pulse forever either.
+  if (isConnected && suppliedBalance === undefined && suppliedError) {
+    return <PositionCardError testId="rewards-position-card-error" />;
+  }
 
   // Hold the card slot until the position read resolves — deciding on the 0n
   // fallback flashes the supply pitch at users who hold a position.

@@ -28,6 +28,7 @@ const h = vi.hoisted(() => ({
   // What the page reported to the access hook.
   hasPosition: undefined as boolean | undefined,
   ptBalances: undefined as Record<string, bigint> | undefined,
+  unreadMarkets: [] as string[],
   stats: undefined as
     | Record<
         string,
@@ -59,7 +60,7 @@ vi.mock('@/hooks', async importOriginal => {
       mutate: () => undefined,
       dataSources: []
     }),
-    usePendleUserPtBalances: () => ({ data: h.ptBalances }),
+    usePendleUserPtBalances: () => ({ data: h.ptBalances, unreadMarkets: h.unreadMarkets }),
     productNetworks: () => [1]
   };
 });
@@ -333,6 +334,7 @@ describe('PendleProductDetail region restriction', () => {
     cleanup();
     h.access = 'full';
     h.ptBalances = undefined;
+    h.unreadMarkets = [];
   });
 
   it.each([
@@ -363,5 +365,12 @@ describe('PendleProductDetail region restriction', () => {
     h.ptBalances = balances;
     renderDetail();
     expect(h.hasPosition).toBe(expected);
+  });
+
+  it('does not report a failed balance as no position', () => {
+    h.ptBalances = { [MARKET.marketAddress]: 0n };
+    h.unreadMarkets = [MARKET.marketAddress];
+    renderDetail();
+    expect(h.hasPosition).toBeUndefined();
   });
 });
