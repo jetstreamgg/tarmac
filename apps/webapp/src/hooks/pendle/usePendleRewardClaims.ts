@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { mainnet } from 'viem/chains';
 import { useChainId, useChains, useConnection, useReadContracts } from 'wagmi';
@@ -30,6 +30,9 @@ export type PendleRewardClaimsHook = {
 
 const NO_CLAIMS: PendleRewardClaim[] = [];
 
+export const ROOT_RETRY_INTERVAL_MS = 30 * 1000;
+export const ROOT_RETRY_LIMIT = 10;
+
 /**
  * The boost rewards the connected wallet can claim from Pendle's merkle
  * distributor (APP-717), for the reward tokens its PT earned in the app's
@@ -44,7 +47,10 @@ const NO_CLAIMS: PendleRewardClaim[] = [];
  *
  * A proof is only usable against the root it was built for. If the
  * distributor's root has moved on, or has not caught up yet, the claim would
- * revert, so the status is `unavailable` until the two agree.
+ * revert, so the status is `unavailable` until the two agree. While they
+ * disagree both are refetched, at once and then every 30 seconds up to
+ * `ROOT_RETRY_LIMIT` times: Pendle posts a new root about weekly, and its API
+ * and the chain do not change over at the same moment.
  *
  * `enabled: false` skips the proof and distributor reads, for callers on a
  * chain where the claim cannot be sent.
@@ -164,6 +170,24 @@ export function usePendleRewardClaims({
     void refetchProof();
     void refetchReads();
   }, [refetchProof, refetchReads]);
+
+  const rootRead = reads?.[0];
+  const rootsDisagree =
+    canRead &&
+    !!proofResult?.merkleRoot &&
+    rootRead?.status === 'success' &&
+    (rootRead.result as string).toLowerCase() !== proofResult.merkleRoot.toLowerCase();
+  useEffect(() => {
+    if (!rootsDisagree) return;
+    mutate();
+    let attempts = 1;
+    const timer = setInterval(() => {
+      mutate();
+      attempts += 1;
+      if (attempts >= ROOT_RETRY_LIMIT) clearInterval(timer);
+    }, ROOT_RETRY_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [rootsDisagree, mutate]);
 
   return { ...result, mutate };
 }
