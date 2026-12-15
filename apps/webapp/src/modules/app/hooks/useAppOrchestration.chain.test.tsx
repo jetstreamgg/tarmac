@@ -39,6 +39,7 @@ let mockWalletChainId: number | undefined = TENDERLY;
 let mockRewardContracts: { contractAddress: string }[] | undefined = [];
 let mockConnectionStatus = 'connected';
 let mockIsModalOpen = false;
+let mockIsSafeWallet = false;
 
 const mockNavigate = vi.fn();
 const mockSwitchChain = vi.fn();
@@ -91,7 +92,11 @@ vi.mock('@/lib/navigation', async () => {
 vi.mock('wagmi', () => ({
   useChainId: () => mockConfigChainId,
   useChains: () => CHAINS,
-  useConnection: () => ({ connector: { emitter }, chainId: mockWalletChainId, status: mockConnectionStatus }),
+  useConnection: () => ({
+    connector: { id: 'walletConnect', emitter },
+    chainId: mockWalletChainId,
+    status: mockConnectionStatus
+  }),
   // The settle callbacks ride on each call, and only the latest request's
   // fire — the same as TanStack's per-call mutate callbacks.
   // A request stays pending until a test settles it through those callbacks.
@@ -115,6 +120,7 @@ vi.mock('wagmi', () => ({
 }));
 vi.mock('@/hooks', () => ({
   useAvailableTokenRewardContracts: () => mockRewardContracts,
+  useIsSafeWallet: () => mockIsSafeWallet,
   // The real one reads the same two wagmi hooks mocked above; inlining its rule
   // here keeps the mock honest without pulling the whole barrel in.
   useAppChainId: () =>
@@ -189,11 +195,23 @@ vi.mock('@/modules/analytics/hooks/useAppAnalytics', () => ({
   useAppAnalytics: () => ({ trackNetworkAutoSwitched: vi.fn() })
 }));
 vi.mock('@/modules/analytics/lib/trackRouteRedirected', () => ({ trackRouteRedirected: vi.fn() }));
-vi.mock('./useSafeAppNotification', () => ({ useSafeAppNotification: () => {} }));
-const mockGovernanceToast = vi.fn();
-vi.mock('./useGovernanceMigrationToast', () => ({
-  useGovernanceMigrationToast: (enabled: boolean) => mockGovernanceToast(enabled)
+// The governance and Safe toasts are the real hooks; only raising one is mocked.
+const mockToast = vi.fn<(content: unknown, options: { id: string }) => void>();
+vi.mock('@/components/ui/use-toast', () => ({
+  toast: { dismiss: vi.fn() },
+  toastWithClose: (content: unknown, options: { id: string }) => mockToast(content, options)
 }));
+vi.mock('@/modules/upgrade/hooks/useUpgradeModal', () => ({ useUpgradeModal: () => ({ open: vi.fn() }) }));
+const mockGovernanceToast = vi.fn();
+vi.mock('./useGovernanceMigrationToast', async io => {
+  const actual = await io<typeof import('./useGovernanceMigrationToast')>();
+  return {
+    useGovernanceMigrationToast: (enabled: boolean) => {
+      mockGovernanceToast(enabled);
+      actual.useGovernanceMigrationToast(enabled);
+    }
+  };
+});
 vi.mock('./useSpkStakingRewardsToast', () => ({ useSpkStakingRewardsToast: () => {} }));
 vi.mock('./useUsdsSkyRewardsToast', () => ({ useUsdsSkyRewardsToast: () => {} }));
 vi.mock('./useSealEnginePositionToast', () => ({ useSealEnginePositionToast: () => {} }));
@@ -236,6 +254,7 @@ beforeEach(() => {
   mockCommittedPathname = undefined;
   mockLocationSearch = undefined;
   mockIsModalOpen = false;
+  mockIsSafeWallet = false;
   mockGeo = undefined;
   mockConfigChainId = TENDERLY;
   mockWalletChainId = TENDERLY;
@@ -779,5 +798,29 @@ describe('useAppOrchestration — page-load notifications', () => {
 
     act(() => recordLimitedAccessDismissal('US'));
     expect(mockGovernanceToast).toHaveBeenLastCalledWith(true);
+  });
+
+  it('shows each one once when a late lookup brings up the modal after them', () => {
+    vi.useFakeTimers();
+    const shown = () => mockToast.mock.calls.map(([, options]) => options.id);
+    try {
+      // The first lookup failed: restricted, but not verified, so no modal is due.
+      mockIsSafeWallet = true;
+      mockGeo = { ...region(true), config: FALLBACK_CONFIG, isRegionVerified: false };
+      const { refresh } = mount();
+      act(() => vi.advanceTimersByTime(1000));
+      expect(shown()).toEqual(['safe-app-toast', 'governance-migration-toast']);
+
+      // The retry finds a restricted region, and the user dismisses the modal.
+      mockGeo = region(true);
+      refresh();
+      expect(mockGovernanceToast).toHaveBeenLastCalledWith(false);
+      act(() => recordLimitedAccessDismissal('US'));
+      expect(mockGovernanceToast).toHaveBeenLastCalledWith(true);
+      act(() => vi.advanceTimersByTime(5000));
+      expect(shown()).toEqual(['safe-app-toast', 'governance-migration-toast']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

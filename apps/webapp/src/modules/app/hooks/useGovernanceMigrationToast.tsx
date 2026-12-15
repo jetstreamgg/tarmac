@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { toast, toastWithClose } from '@/components/ui/use-toast';
+import { toast } from '@/components/ui/use-toast';
 import { Text } from '@/modules/layout/components/Typography';
 import { VStack } from '@/modules/layout/components/VStack';
 import { Button } from '@/components/ui/button';
 import { ExternalLink } from '@/modules/layout/components/ExternalLink';
 import { GOVERNANCE_MIGRATION_NOTIFICATION_KEY } from '@/lib/constants';
 import { useUpgradeModal } from '@/modules/upgrade/hooks/useUpgradeModal';
+import { toastOncePerPageLoad } from './toastOncePerPageLoad';
 
 export const useGovernanceMigrationToast = (isAuthorized: boolean) => {
   const onClose = useCallback(() => {
@@ -30,7 +31,7 @@ export const useGovernanceMigrationToast = (isAuthorized: boolean) => {
 
     // Add a small delay to ensure smooth UX
     const timer = setTimeout(() => {
-      toastWithClose(
+      toastOncePerPageLoad(
         toastId => (
           <div>
             <Text variant="medium" className="text-selectActive light:text-text">
@@ -67,6 +68,7 @@ export const useGovernanceMigrationToast = (isAuthorized: boolean) => {
           </div>
         ),
         {
+          id: 'governance-migration-toast',
           duration: 15000,
           dismissible: true,
           onDismiss: onClose
