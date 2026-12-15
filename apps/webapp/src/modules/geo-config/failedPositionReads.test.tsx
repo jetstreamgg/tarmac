@@ -11,7 +11,7 @@ import {
   type Hex
 } from 'viem';
 import { arbitrum, base, mainnet, optimism, unichain } from 'viem/chains';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createConfig, WagmiProvider } from 'wagmi';
 import { connect } from 'wagmi/actions';
 import { mock } from 'wagmi/connectors';
@@ -46,6 +46,8 @@ const AGGREGATE3 = toFunctionSelector('aggregate3((address target, bool allowFai
 
 /** Selectors whose requests fail; a batch fails as a whole, as one HTTP request does. */
 let failing: Hex[] = [];
+/** Contracts whose own call fails while the rest of its batch succeeds. */
+let revertingTargets: string[] = [];
 let balance = WAD;
 
 const selectorOf = (data: Hex) => data.slice(0, 10) as Hex;
@@ -65,12 +67,16 @@ const request = async ({ method, params }: { method: string; params?: unknown })
     return answer(data);
   }
   const { args } = decodeFunctionData({ abi: multicall3Abi, data });
-  const calls = args![0] as readonly { callData: Hex }[];
+  const calls = args![0] as readonly { target: Hex; callData: Hex }[];
   if (calls.some(call => failing.includes(selectorOf(call.callData)))) throw new Error('RPC down');
   return encodeFunctionResult({
     abi: multicall3Abi,
     functionName: 'aggregate3',
-    result: calls.map(call => ({ success: true, returnData: answer(call.callData) }))
+    result: calls.map(call =>
+      revertingTargets.includes(call.target.toLowerCase())
+        ? { success: false, returnData: '0x' as const }
+        : { success: true, returnData: answer(call.callData) }
+    )
   });
 };
 
@@ -102,9 +108,13 @@ async function renderConnected<T>(hook: () => T, chainId: 1 | 8453 = mainnet.id)
 
 beforeEach(() => {
   failing = [];
+  revertingTargets = [];
   balance = WAD;
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('Pendle position read', () => {
   const market = PENDLE_MARKETS[0].marketAddress;
@@ -173,12 +183,11 @@ describe('Pendle positions across markets', () => {
 
 // What the Earn table, the Portfolio and the wallet drawer read.
 describe('Earn marketplace positions', () => {
-  it('leaves a Fixed Yield position unknown, and flags it, when its balance failed', async () => {
+  it('leaves a Fixed Yield position unknown when its balance failed', async () => {
     balance = 0n;
     failing = [BALANCE_OF];
     const { result, refetch } = await renderConnected(useEarnMarketplace);
 
-    await waitFor(() => expect(result.current.isPositionsError).toBe(true));
     const fixedRows = () => result.current.positionRows.filter(row => row.kind === 'fixed');
     await waitFor(() => expect(fixedRows().every(row => row.position === undefined)).toBe(true));
     expect(result.current.hasPosition).toBeUndefined();
@@ -187,6 +196,21 @@ describe('Earn marketplace positions', () => {
     await refetch();
     await waitFor(() => expect(result.current.hasPosition).toBe(false));
     expect(fixedRows().every(row => row.position?.totalUsd === 0)).toBe(true);
+  });
+
+  // The app loader settles no wallet's landing page while `isPositionsError` is
+  // true, so one market nobody can read must not set it for everyone.
+  it('does not fail every position when a single Fixed Yield market is unreadable', async () => {
+    vi.stubGlobal('fetch', async () => new Response('[]'));
+    balance = 0n;
+    revertingTargets = PENDLE_MARKETS.map(market => market.ptToken.toLowerCase());
+    const { result } = await renderConnected(useEarnMarketplace);
+
+    const fixedRows = () => result.current.positionRows.filter(row => row.kind === 'fixed');
+    await waitFor(() => expect(result.current.isPositionsLoading).toBe(false));
+    expect(fixedRows().every(row => row.position === undefined)).toBe(true);
+    expect(result.current.hasPosition).toBeUndefined();
+    expect(result.current.isPositionsError).toBe(false);
   });
 
   it('finds the position from the balances alone, before any USD value', async () => {

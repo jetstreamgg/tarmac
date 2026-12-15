@@ -552,7 +552,6 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
       !!rewardsBalancesError ||
       !!vaultUserAssetsError ||
       !!pendleUserAssetsError ||
-      unreadPendleMarkets.length > 0 ||
       !!stUsdsError
   };
 }
