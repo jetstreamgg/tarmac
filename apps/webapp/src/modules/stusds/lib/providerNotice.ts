@@ -153,7 +153,13 @@ export function getProviderMessage(
         // costs when there's a rate to compare.
         default:
           if (rateDifferencePercent < 0) {
-            return i18n._(msg`Routing through Curve with a ${rateText}% premium`);
+            return flow === 'supply'
+              ? i18n._(
+                  msg`Showing supply via Curve pool, which is currently ${rateText}% above the protocol price.`
+                )
+              : i18n._(
+                  msg`Showing withdrawal via Curve pool, which is currently ${rateText}% below the protocol price.`
+                );
           }
           if (rateDifferencePercent > 0) {
             return `${i18n._(msg`Routing through Curve for a better rate`)} (+${rateText}%)`;

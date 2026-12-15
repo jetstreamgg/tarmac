@@ -20,7 +20,9 @@ describe('getProviderMessage, Curve-only with no native blocked reason (APP-509)
   });
 
   it('names the premium instead of calling native unavailable', () => {
-    expect(message(-1.25)).toBe('Routing through Curve with a 1.25% premium');
+    expect(message(-1.25)).toBe(
+      'Showing withdrawal via Curve pool, which is currently 1.25% below the protocol price.'
+    );
   });
 
   it('names a better rate', () => {
