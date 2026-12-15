@@ -24,6 +24,10 @@ const MARKET: PendleMarketConfig = {
 
 // Mutable API stats — tests drive loading/loaded branches.
 const h = vi.hoisted(() => ({
+  access: 'full' as import('@/modules/geo-config/hooks/useProductAccess').ProductAccess,
+  // What the page reported to the access hook.
+  hasPosition: undefined as boolean | undefined,
+  ptBalances: undefined as Record<string, bigint> | undefined,
   stats: undefined as
     | Record<
         string,
@@ -55,9 +59,17 @@ vi.mock('@/hooks', async importOriginal => {
       mutate: () => undefined,
       dataSources: []
     }),
+    usePendleUserPtBalances: () => ({ data: h.ptBalances }),
     productNetworks: () => [1]
   };
 });
+
+vi.mock('@/modules/geo-config/hooks/usePositionAccess', () => ({
+  usePositionAccess: (_module: string, hasPosition: boolean | undefined) => {
+    h.hasPosition = hasPosition;
+    return h.access;
+  }
+}));
 
 // TanStack Router <Link> needs a router context — swap AppLink for a plain anchor.
 vi.mock('@/lib/navigation', async importOriginal => {
@@ -70,8 +82,8 @@ vi.mock('../PendleDetailChart', () => ({
   PendleDetailChart: () => <div data-testid="mock-chart" />
 }));
 vi.mock('../PendlePositionCard', () => ({
-  PendlePositionCard: ({ market }: { market: { slug: string } }) => (
-    <div data-testid="mock-position" data-market-slug={market.slug} />
+  PendlePositionCard: ({ market, access }: { market: { slug: string }; access: string }) => (
+    <div data-testid="mock-position" data-market-slug={market.slug} data-access={access} />
   )
 }));
 vi.mock('../PendleTransactionsTable', () => ({
@@ -313,5 +325,43 @@ describe('PendleProductDetail', () => {
 
       expect(screen.getByTestId('mock-chart')).toBeTruthy();
     });
+  });
+});
+
+describe('PendleProductDetail region restriction', () => {
+  afterEach(() => {
+    cleanup();
+    h.access = 'full';
+    h.ptBalances = undefined;
+  });
+
+  it.each([
+    ['withdraw-only', 'Withdraw only'],
+    ['view-only', 'View only']
+  ] as const)('badges the title and tells the card when %s', (access, label) => {
+    h.access = access;
+    renderDetail();
+
+    expect(screen.getByTestId(`${access}-badge`).textContent).toBe(label);
+    expect(screen.getByTestId('mock-position').dataset.access).toBe(access);
+  });
+
+  it.each(['full', 'loading'] as const)('shows no badge when %s', access => {
+    h.access = access;
+    renderDetail();
+
+    expect(screen.queryByTestId('withdraw-only-badge')).toBeNull();
+    expect(screen.queryByTestId('view-only-badge')).toBeNull();
+  });
+
+  // An unread balance must not pass for an empty one.
+  it.each([
+    [undefined, undefined],
+    [{ [MARKET.marketAddress]: 1n }, true],
+    [{ [MARKET.marketAddress]: 0n }, false]
+  ])('reports the read position (%s)', (balances, expected) => {
+    h.ptBalances = balances;
+    renderDetail();
+    expect(h.hasPosition).toBe(expected);
   });
 });

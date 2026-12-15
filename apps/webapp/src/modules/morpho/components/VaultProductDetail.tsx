@@ -4,10 +4,13 @@ import { Trans } from '@lingui/react/macro';
 import { RateInfo } from '@/components/product/RateInfo';
 import { AudioLines, Vault, Droplet, Percent } from 'lucide-react';
 import { ROUTES } from '@/lib/routes';
+import { ProductAccessBadge } from '@/modules/geo-config/components/ProductRestriction';
+import { usePositionAccess } from '@/modules/geo-config/hooks/usePositionAccess';
 import { Intent } from '@/lib/enums';
 import {
   getTokenDecimals,
   type VaultConfig,
+  useErc4626VaultData,
   useMorphoVaultChartInfo,
   useMorphoVaultMarketApiData,
   useProductNetworks,
@@ -89,6 +92,14 @@ export function VaultProductDetail({
   const chainId = useChainId();
   const networks = useProductNetworks(Intent.VAULTS_INTENT, vault.vaultAddress);
 
+  // `maxWithdraw` comes with the user's own reads; without them `userAssets` is
+  // a 0n fallback, not a position.
+  const { data: vaultData } = useErc4626VaultData({ vaultAddress });
+  const access = usePositionAccess(
+    'vaults',
+    vaultData?.maxWithdraw === undefined ? undefined : vaultData.userAssets > 0n
+  );
+
   const { data: marketData } = useMorphoVaultMarketApiData({ vaultAddress });
   // Daily series → trailing 30-day average for the "30D Rate" row (no dedicated
   // endpoint; same approach as the Savings 6M rate). `useHourlyInterval: false`
@@ -167,15 +178,23 @@ export function VaultProductDetail({
       }}
       title={vault.name}
       titleBadges={
-        <HeaderBadge size="s" icon={<Morpho className="size-4 rounded-sm" />}>
-          <Trans>Powered by Morpho</Trans>
-        </HeaderBadge>
+        <>
+          <ProductAccessBadge access={access} />
+          <HeaderBadge size="s" icon={<Morpho className="size-4 rounded-sm" />}>
+            <Trans>Powered by Morpho</Trans>
+          </HeaderBadge>
+        </>
       }
       networkChainIds={networks}
       networkTestId="vault-detail-network"
       chart={<VaultDetailChart vaultAddress={vaultAddress} assetToken={vault.assetToken} />}
       position={
-        <VaultPositionCard vaultAddress={vaultAddress} assetToken={vault.assetToken} vaultName={vault.name} />
+        <VaultPositionCard
+          vaultAddress={vaultAddress}
+          assetToken={vault.assetToken}
+          vaultName={vault.name}
+          access={access}
+        />
       }
       details={details}
       afterDetails={{ title: <Trans>Strategy</Trans>, body: <VaultStrategy vaultAddress={vaultAddress} /> }}

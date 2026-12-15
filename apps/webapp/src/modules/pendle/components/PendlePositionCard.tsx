@@ -50,6 +50,12 @@ import { formatMaturity } from '@/modules/earn/helpers/formatMaturity';
 import { NO_VALUE } from '@/lib/constants';
 import { remainingDaysToMaturity } from '@/modules/earn/helpers/daysToMaturity';
 import { FixedYieldTerm } from '@/modules/earn/components/FixedYieldTerm';
+import {
+  AvailabilityStat,
+  FixedYieldWithdrawOnlyNote,
+  RestrictionLearnMoreButton
+} from '@/modules/geo-config/components/ProductRestriction';
+import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
 /**
  * No-position Pendle entry card (Figma 486:33862): "Supply USDS/USDC and earn
@@ -61,6 +67,7 @@ function PendleSupplyCard({
   fixedApy,
   rateBreakdown,
   remainingDays,
+  viewOnly,
   onSupply
 }: {
   market: PendleMarketConfig;
@@ -68,6 +75,8 @@ function PendleSupplyCard({
   /** Set while a boost campaign runs: the Current Rate stat then shows the net rate (APP-717). */
   rateBreakdown?: PendleRateBreakdown;
   remainingDays: number;
+  /** The region can't supply: say so in place of the stats and the CTA. */
+  viewOnly: boolean;
   onSupply: () => void;
 }) {
   const chainId = useChainId();
@@ -131,49 +140,57 @@ function PendleSupplyCard({
         </>
       }
       stats={
-        <SupplyCardStats
-          rate={currentRate}
-          rateFigure={
-            <>
-              {/* A boosted rate carries the stars mark and its breakdown in
-                  place of the PT mark, like the vault supply card. */}
-              {rateBreakdown ? (
-                <FixedYieldRateBreakdown breakdown={rateBreakdown} value={currentRate} align="start" />
-              ) : (
-                <>
-                  {rate}
-                  <TokenIcon
-                    token={{ symbol: `PT-${market.underlyingSymbol}` }}
-                    width={16}
-                    showChainIcon={false}
-                    className="h-4 w-4 shrink-0"
-                  />
-                </>
-              )}
-              <PopoverRateInfo type="fixedYield" />
-            </>
-          }
-          idle={idleBalance}
-          idleIcon={
-            <TokenIcon
-              token={{ symbol: 'USDS' }}
-              width={16}
-              showChainIcon={false}
-              className="h-4 w-4 shrink-0"
-            />
-          }
-        />
+        viewOnly ? (
+          <AvailabilityStat />
+        ) : (
+          <SupplyCardStats
+            rate={currentRate}
+            rateFigure={
+              <>
+                {/* A boosted rate carries the stars mark and its breakdown in
+                    place of the PT mark, like the vault supply card. */}
+                {rateBreakdown ? (
+                  <FixedYieldRateBreakdown breakdown={rateBreakdown} value={currentRate} align="start" />
+                ) : (
+                  <>
+                    {rate}
+                    <TokenIcon
+                      token={{ symbol: `PT-${market.underlyingSymbol}` }}
+                      width={16}
+                      showChainIcon={false}
+                      className="h-4 w-4 shrink-0"
+                    />
+                  </>
+                )}
+                <PopoverRateInfo type="fixedYield" />
+              </>
+            }
+            idle={idleBalance}
+            idleIcon={
+              <TokenIcon
+                token={{ symbol: 'USDS' }}
+                width={16}
+                showChainIcon={false}
+                className="h-4 w-4 shrink-0"
+              />
+            }
+          />
+        )
       }
       cta={
-        <Button
-          variant="primary"
-          size="l"
-          className="w-full"
-          onClick={onSupplyOrConnect}
-          data-testid="pendle-supply-cta"
-        >
-          <Trans>Supply</Trans>
-        </Button>
+        viewOnly ? (
+          <RestrictionLearnMoreButton />
+        ) : (
+          <Button
+            variant="primary"
+            size="l"
+            className="w-full"
+            onClick={onSupplyOrConnect}
+            data-testid="pendle-supply-cta"
+          >
+            <Trans>Supply</Trans>
+          </Button>
+        )
       }
     />
   );
@@ -377,7 +394,18 @@ function PendleMaturedCard({
   );
 }
 
-export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
+/**
+ * `access` is what the user's region allows: a restricted one drops Supply from
+ * both live cards, and holds the slot until the state is known. Matured markets
+ * take no supply from anyone, so their cards read the same everywhere.
+ */
+export function PendlePositionCard({
+  market,
+  access
+}: {
+  market: PendleMarketConfig;
+  access: ProductAccess;
+}) {
   const { isConnected } = useConnection();
 
   const { data: ptBalances, mutate: mutateBalances } = usePendleUserPtBalances();
@@ -411,7 +439,7 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
 
   // Hold the card slot until the position read resolves — deciding on the 0n
   // fallback flashes the supply pitch at users who hold a position.
-  if (isConnected && ptBalances === undefined) {
+  if (access === 'loading' || (isConnected && ptBalances === undefined)) {
     return <PositionCardSkeleton testId="pendle-position-card-skeleton" />;
   }
 
@@ -440,6 +468,7 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
         fixedApy={stats?.impliedApy}
         rateBreakdown={rateBreakdown}
         remainingDays={remainingDays}
+        viewOnly={access === 'view-only'}
         onSupply={() => openSupply(market)}
       />
     );
@@ -460,7 +489,8 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
   // read as "nothing to claim".
   const showRewards = !!reward || (!!rateBreakdown && claimableRewards !== undefined);
 
-  const supplyButton = (
+  const withdrawOnly = access === 'withdraw-only';
+  const supplyButton = !withdrawOnly && (
     <Button
       variant="primary"
       size="l"
@@ -527,7 +557,7 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
           /* With rewards to claim, the Morpho card's layout: Supply full width
              over a secondary pair. */
           <div className="flex flex-col gap-2">
-            <ProductActions>{supplyButton}</ProductActions>
+            {supplyButton && <ProductActions>{supplyButton}</ProductActions>}
             <ProductActions>
               <ClaimOnPendleButton className="flex-1" testId="pendle-position-claim" />
               {withdrawButton}
@@ -540,6 +570,7 @@ export function PendlePositionCard({ market }: { market: PendleMarketConfig }) {
           </ProductActions>
         )
       }
+      note={withdrawOnly && <FixedYieldWithdrawOnlyNote />}
     />
   );
 }

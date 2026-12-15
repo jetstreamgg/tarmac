@@ -88,7 +88,7 @@ const pendleEarnings = (
 const renderCard = () =>
   render(
     <I18nProvider i18n={i18n}>
-      <PendlePositionCard market={MARKET} />
+      <PendlePositionCard market={MARKET} access="full" />
     </I18nProvider>
   );
 

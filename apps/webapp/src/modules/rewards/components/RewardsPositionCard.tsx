@@ -32,6 +32,8 @@ import { useRewardsModal, type RewardsModalArgs } from '../hooks/useRewardsModal
 import { rewardContractDisplayName } from '../helpers/rewardContractDisplayName';
 import { RewardsSupplyCard } from './RewardsSupplyCard';
 import { NO_VALUE } from '@/lib/constants';
+import { WithdrawOnlyNote } from '@/modules/geo-config/components/ProductRestriction';
+import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
 /**
  * Position-aware action card for the rewards product page (ProductDetailTemplate
@@ -52,13 +54,19 @@ import { NO_VALUE } from '@/lib/constants';
 export function RewardsPositionCard({
   contract,
   isPointsFarm,
-  rate
+  rate,
+  access
 }: {
   contract: RewardContract;
   /** Farms rewarding off-chain points (Chronicle). */
   isPointsFarm: boolean;
   /** Reward rate as a decimal fraction; undefined/0 renders "–". */
   rate?: number;
+  /**
+   * What the user's region allows: a restricted one drops Supply from both
+   * cards, and holds the slot until the state is known.
+   */
+  access: ProductAccess;
 }) {
   const { address, isConnected } = useConnection();
   const contractAddress = contract.contractAddress as `0x${string}`;
@@ -112,7 +120,7 @@ export function RewardsPositionCard({
 
   // Hold the card slot until the position read resolves — deciding on the 0n
   // fallback flashes the supply pitch at users who hold a position.
-  if (isConnected && suppliedBalance === undefined) {
+  if (access === 'loading' || (isConnected && suppliedBalance === undefined)) {
     return <PositionCardSkeleton testId="rewards-position-card-skeleton" />;
   }
 
@@ -131,6 +139,8 @@ export function RewardsPositionCard({
 
   const staked = suppliedBalance ?? 0n;
   const hasPosition = staked > 0n;
+  const viewOnly = access === 'view-only';
+  const withdrawOnly = access === 'withdraw-only';
   if (!hasPosition) {
     return (
       <RewardsSupplyCard
@@ -142,7 +152,9 @@ export function RewardsPositionCard({
         // Rewards a full withdrawal left behind stay claimable from here.
         unclaimed={hasClaimable ? { amount: accruedRewards, onClaim } : undefined}
         // With no Supply the card would otherwise read as a pitch with no way to act on it.
-        showDeprecatedNotice={isDeprecated}
+        // It points at the other farms, which a restricted region can't supply to either.
+        showDeprecatedNotice={isDeprecated && !viewOnly}
+        viewOnly={viewOnly}
       />
     );
   }
@@ -227,12 +239,12 @@ export function RewardsPositionCard({
       actions={
         /* Supply / Claim rewards / Withdraw — each opens its shared modal. */
         <div className="flex flex-col gap-3">
-          {isDeprecated && (
+          {isDeprecated && !withdrawOnly && (
             <p className="text-fgSecondary text-xs leading-[18px]" data-testid="rewards-position-deprecated">
               <Trans>SKY Rewards have been disabled and other reward options are available.</Trans>
             </p>
           )}
-          {!isDeprecated && (
+          {!isDeprecated && !withdrawOnly && (
             <ProductActions>
               <Button
                 variant="primary"
@@ -252,7 +264,7 @@ export function RewardsPositionCard({
               </Button>
             )}
             <Button
-              variant="secondary"
+              variant={withdrawOnly ? 'primary' : 'secondary'}
               size="l"
               onClick={() => openWithdraw(modalArgs)}
               disabled={!isConnected}
@@ -263,6 +275,7 @@ export function RewardsPositionCard({
           </ProductActions>
         </div>
       }
+      note={withdrawOnly && <WithdrawOnlyNote />}
     />
   );
 }

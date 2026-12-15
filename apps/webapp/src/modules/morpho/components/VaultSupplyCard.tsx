@@ -16,6 +16,10 @@ import { hasRateBreakdown, VaultRateMark, VaultRateTooltip } from './VaultRateBr
 import { Morpho } from '@/modules/icons';
 import { useConnectThenAct } from '@/modules/ui/context/ConnectThenActContext';
 import { NO_VALUE, USER_RISKS_VAULTS_URL } from '@/lib/constants';
+import {
+  AvailabilityStat,
+  RestrictionLearnMoreButton
+} from '@/modules/geo-config/components/ProductRestriction';
 
 /**
  * Per-vault blurb (APP-526 item 7): the same one-liner the risk card shows,
@@ -59,6 +63,7 @@ export function VaultSupplyCard({
   netRate,
   rateData,
   withdrawalsUnavailable,
+  viewOnly,
   onSupply
 }: {
   assetToken: Token;
@@ -69,6 +74,8 @@ export function VaultSupplyCard({
   rateData?: MorphoVaultRateData;
   /** Liquidity fully lent out (100% utilization): warn above the rate and explain it. */
   withdrawalsUnavailable?: boolean;
+  /** The region can't supply: say so in place of the stats and the CTA. */
+  viewOnly: boolean;
   onSupply: () => void;
 }) {
   const chainId = useChainId();
@@ -108,48 +115,56 @@ export function VaultSupplyCard({
         ) : undefined
       }
       stats={
-        <SupplyCardStats
-          rate={rate}
-          rateFigure={
-            <>
-              {/* The rate carries the DS sparkle rather than a token mark — the
-                  vault's yield is not one asset's — and hovering it opens the
-                  breakdown (APP-443 item 14; the mark shipped without one).
-                  Both are gated on the rate actually being incentive-boosted,
-                  so an unboosted vault no longer flags a boost it doesn't have
-                  — and never shows a mark the tooltip can't explain. */}
-              <VaultRateTooltip rate={rateData}>
-                {rate}
-                {hasRateBreakdown(rateData) && <VaultRateMark className="text-statusInfoSolid" />}
-              </VaultRateTooltip>
-              {withdrawalsUnavailable ? (
-                <HighRateInfo assetSymbol={assetToken.symbol} />
-              ) : (
-                <RateInfo type="morpho" />
-              )}
-            </>
-          }
-          idle={idleBalance}
-          idleIcon={
-            <TokenIcon
-              token={{ symbol: assetToken.symbol }}
-              width={16}
-              showChainIcon={false}
-              className="h-4 w-4 shrink-0"
-            />
-          }
-        />
+        viewOnly ? (
+          <AvailabilityStat />
+        ) : (
+          <SupplyCardStats
+            rate={rate}
+            rateFigure={
+              <>
+                {/* The rate carries the DS sparkle rather than a token mark — the
+                    vault's yield is not one asset's — and hovering it opens the
+                    breakdown (APP-443 item 14; the mark shipped without one).
+                    Both are gated on the rate actually being incentive-boosted,
+                    so an unboosted vault no longer flags a boost it doesn't have
+                    — and never shows a mark the tooltip can't explain. */}
+                <VaultRateTooltip rate={rateData}>
+                  {rate}
+                  {hasRateBreakdown(rateData) && <VaultRateMark className="text-statusInfoSolid" />}
+                </VaultRateTooltip>
+                {withdrawalsUnavailable ? (
+                  <HighRateInfo assetSymbol={assetToken.symbol} />
+                ) : (
+                  <RateInfo type="morpho" />
+                )}
+              </>
+            }
+            idle={idleBalance}
+            idleIcon={
+              <TokenIcon
+                token={{ symbol: assetToken.symbol }}
+                width={16}
+                showChainIcon={false}
+                className="h-4 w-4 shrink-0"
+              />
+            }
+          />
+        )
       }
       cta={
-        <Button
-          variant="primary"
-          size="l"
-          className="w-full"
-          onClick={onSupplyOrConnect}
-          data-testid="vault-supply-cta"
-        >
-          <Trans>Supply</Trans>
-        </Button>
+        viewOnly ? (
+          <RestrictionLearnMoreButton />
+        ) : (
+          <Button
+            variant="primary"
+            size="l"
+            className="w-full"
+            onClick={onSupplyOrConnect}
+            data-testid="vault-supply-cta"
+          >
+            <Trans>Supply</Trans>
+          </Button>
+        )
       }
     />
   );

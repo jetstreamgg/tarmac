@@ -428,7 +428,7 @@ describe('usePortfolioSupplyActions', () => {
     expect(h.openPendleSupply).not.toHaveBeenCalled();
   });
 
-  it('returns undefined for a savings position when the savings module is geo-restricted (caller navigates to the guarded route)', () => {
+  it('returns undefined for a savings position when the savings module is geo-restricted (caller navigates to the product page)', () => {
     h.geoDisabledModules.add('savings');
     const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
 

@@ -2,6 +2,8 @@ import { Trans } from '@lingui/react/macro';
 import { RateInfo } from '@/components/product/RateInfo';
 import { AudioLines, Asterisk, Calendar, Vault, Droplet } from 'lucide-react';
 import { ROUTES } from '@/lib/routes';
+import { ProductAccessBadge } from '@/modules/geo-config/components/ProductRestriction';
+import { usePositionAccess } from '@/modules/geo-config/hooks/usePositionAccess';
 import { Intent } from '@/lib/enums';
 import {
   type PendleMarketConfig,
@@ -10,6 +12,7 @@ import {
   maturedPendleMarketName,
   useNow,
   usePendleMarketsApiData,
+  usePendleUserPtBalances,
   useProductNetworks
 } from '@/hooks';
 import { formatDecimalPercentage, formatWholeUsd } from '@/utils';
@@ -45,6 +48,9 @@ export type PendleProductDetailProps = {
  */
 export function PendleProductDetail({ market }: PendleProductDetailProps) {
   const networks = useProductNetworks(Intent.FIXED_INTENT);
+
+  const { data: ptBalances } = usePendleUserPtBalances();
+  const access = usePositionAccess('fixed', ptBalances && (ptBalances[market.marketAddress] ?? 0n) > 0n);
 
   const { data: marketsApi, isLoading: statsLoading } = usePendleMarketsApiData();
   const stats = marketsApi?.[market.marketAddress];
@@ -180,11 +186,14 @@ export function PendleProductDetail({ market }: PendleProductDetailProps) {
       }}
       title={matured ? maturedPendleMarketName(market) : market.name}
       titleBadges={
-        // Brand-colored mark from the design system (a bitmap in Figma too) —
-        // the monochrome <Pendle /> glyph reads wrong at badge size.
-        <HeaderBadge size="s" icon={<img src="/images/pendle_logo.png" alt="" className="size-4" />}>
-          <Trans>Powered by Pendle</Trans>
-        </HeaderBadge>
+        <>
+          <ProductAccessBadge access={access} />
+          {/* Brand-colored mark from the design system (a bitmap in Figma too) —
+              the monochrome <Pendle /> glyph reads wrong at badge size. */}
+          <HeaderBadge size="s" icon={<img src="/images/pendle_logo.png" alt="" className="size-4" />}>
+            <Trans>Powered by Pendle</Trans>
+          </HeaderBadge>
+        </>
       }
       // The DS date line under the title (5120:19542).
       titleSubtitle={
@@ -195,7 +204,7 @@ export function PendleProductDetail({ market }: PendleProductDetailProps) {
       }
       networkChainIds={networks}
       chart={<PendleDetailChart market={market} />}
-      position={<PendlePositionCard market={market} />}
+      position={<PendlePositionCard market={market} access={access} />}
       details={details}
       afterDetails={{ title: <Trans>Maturity</Trans>, body: <PendleMaturityProgress market={market} /> }}
       about={{ body: <PendleAboutContent market={market} /> }}

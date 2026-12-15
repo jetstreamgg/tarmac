@@ -5,10 +5,8 @@ import { isPrivateDeployment } from '@/lib/isPrivateDeployment';
 import { reportError } from '@/modules/sentry/reportError';
 
 /**
- * Fetch + query options for the geo config, in a leaf module so both the React
- * provider and the router's `beforeLoad` guard share one query (and therefore
- * one network request and one cache entry). Deliberately imports no router and
- * no provider tree — route modules pull this in.
+ * Fetch + query options for the geo config, in a leaf module: it deliberately
+ * imports no router and no provider tree.
  */
 
 // When true, bypass geo-restrictions entirely (for local development or
@@ -18,11 +16,11 @@ export const GEO_BYPASS = import.meta.env.VITE_GEO_BYPASS === 'true' || isPrivat
 // Endpoint URL - use staging for now, will be configured via env var
 const GEO_CONFIG_URL = import.meta.env.VITE_GEO_CONFIG_URL || 'https://staging-api.sky.money/geo-config';
 
-export const GEO_CONFIG_QUERY_KEY = ['geo-config'] as const;
+const GEO_CONFIG_QUERY_KEY = ['geo-config'] as const;
 
 /**
- * Time a whole lookup may take, retries and body read included. `AppLoader` and
- * the route guard wait on the first lookup, so this is their worst case.
+ * Time a whole lookup may take, retries and body read included. `AppLoader`
+ * waits on the first lookup, so this is its worst case.
  */
 const LOOKUP_BUDGET_MS = 5000;
 /** Pauses before the second and third attempts. */
@@ -120,7 +118,7 @@ export const geoConfigQueryOptions = {
   queryFn: fetchGeoConfig,
   staleTime: query => (isFallback(query.state.data) ? FALLBACK_RETRY_MS : STALE_TIME_MS),
   // Polls only while no region is known, so the user recovers without having to
-  // refocus the tab or reload. Navigation never waits on it: the guard reads the cache.
+  // refocus the tab or reload. Navigation never waits on it.
   refetchInterval: query => (isFallback(query.state.data) ? FALLBACK_RETRY_MS : false),
   gcTime: 10 * 60 * 1000 // 10 minutes
 } satisfies UseQueryOptions<GeoConfig>;

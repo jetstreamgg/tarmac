@@ -31,6 +31,8 @@ import { merklAdapter, useClaimRewardsModal } from '@/modules/claim';
 import { useVaultModal } from '../hooks/useVaultModal';
 import { VaultSupplyCard } from './VaultSupplyCard';
 import { NO_VALUE, USER_RISKS_VAULTS_URL } from '@/lib/constants';
+import { WithdrawOnlyNote } from '@/modules/geo-config/components/ProductRestriction';
+import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
 /**
  * Position-aware action card for the vault product page (ProductDetailTemplate
@@ -44,11 +46,17 @@ import { NO_VALUE, USER_RISKS_VAULTS_URL } from '@/lib/constants';
 export function VaultPositionCard({
   vaultAddress,
   assetToken,
-  vaultName
+  vaultName,
+  access
 }: {
   vaultAddress: `0x${string}`;
   assetToken: Token;
   vaultName: string;
+  /**
+   * What the user's region allows: a restricted one drops Supply from both
+   * cards, and holds the slot until the state is known.
+   */
+  access: ProductAccess;
 }) {
   const chainId = useChainId();
   const { isConnected } = useConnection();
@@ -95,8 +103,8 @@ export function VaultPositionCard({
   // Hold the card slot until the position read resolves — deciding on the 0n
   // fallback flashes the supply pitch at users who hold a position. A failed
   // read settles on the error card rather than pulsing forever.
-  if (isConnected && vaultData === undefined) {
-    return vaultError ? (
+  if (access === 'loading' || (isConnected && vaultData === undefined)) {
+    return isConnected && vaultError ? (
       <PositionCardError testId="vault-position-card-error" />
     ) : (
       <PositionCardSkeleton testId="vault-position-card-skeleton" />
@@ -113,10 +121,12 @@ export function VaultPositionCard({
         netRate={netRate}
         rateData={marketData?.rate}
         withdrawalsUnavailable={withdrawalsUnavailable}
+        viewOnly={access === 'view-only'}
         onSupply={() => openSupply(modalArgs)}
       />
     );
   }
+  const withdrawOnly = access === 'withdraw-only';
 
   // Position value in asset units (USDC is $1-pegged, so it doubles as the USD
   // value used for the projection).
@@ -196,17 +206,19 @@ export function VaultPositionCard({
         /* Supply / Claim rewards / Withdraw — each opens its shared modal. The
            comp (859:38037) gives Supply the full width over a secondary pair. */
         <div className="flex flex-col gap-3">
-          <ProductActions>
-            <Button
-              variant="primary"
-              size="l"
-              onClick={() => openSupply(modalArgs)}
-              disabled={!isConnected}
-              data-testid="vault-position-supply"
-            >
-              <Trans>Supply</Trans>
-            </Button>
-          </ProductActions>
+          {!withdrawOnly && (
+            <ProductActions>
+              <Button
+                variant="primary"
+                size="l"
+                onClick={() => openSupply(modalArgs)}
+                disabled={!isConnected}
+                data-testid="vault-position-supply"
+              >
+                <Trans>Supply</Trans>
+              </Button>
+            </ProductActions>
+          )}
           <ProductActions>
             {/* Nothing left to claim → no button. The adapter has already
                 dropped tokens whose campaign total is fully claimed. */}
@@ -221,7 +233,7 @@ export function VaultPositionCard({
               </Button>
             )}
             <Button
-              variant="secondary"
+              variant={withdrawOnly ? 'primary' : 'secondary'}
               size="l"
               onClick={() => openWithdraw(modalArgs)}
               disabled={!isConnected}
@@ -232,6 +244,7 @@ export function VaultPositionCard({
           </ProductActions>
         </div>
       }
+      note={withdrawOnly && <WithdrawOnlyNote />}
     />
   );
 }

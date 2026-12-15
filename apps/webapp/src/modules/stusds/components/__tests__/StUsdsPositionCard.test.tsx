@@ -81,13 +81,14 @@ import { AnalyticsFlowProvider } from '@/modules/analytics/context/AnalyticsFlow
 import { ConnectModalProvider } from '@/modules/ui/context/ConnectModalContext';
 import { ConnectThenActProvider, CONTINUATION_DELAY_MS } from '@/modules/ui/context/ConnectThenActContext';
 import { StUsdsPositionCard } from '../StUsdsPositionCard';
+import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
-const wrap = () => (
+const wrap = (access: ProductAccess = 'full') => (
   <I18nProvider i18n={i18n}>
     <AnalyticsFlowProvider>
       <ConnectModalProvider>
         <ConnectThenActProvider>
-          <StUsdsPositionCard />
+          <StUsdsPositionCard access={access} />
         </ConnectThenActProvider>
       </ConnectModalProvider>
     </AnalyticsFlowProvider>
@@ -126,5 +127,44 @@ describe('StUsdsPositionCard — no-position entry card', () => {
     view.rerender(wrap());
     act(() => vi.advanceTimersByTime(CONTINUATION_DELAY_MS));
     expect(openSupply).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('StUsdsPositionCard in a restricted region', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    h.connected = true;
+    h.suppliedUsds = 0n;
+  });
+
+  it('offers Withdraw alone, with the reason, on a position', () => {
+    h.suppliedUsds = 100n * 10n ** 18n;
+    render(wrap('withdraw-only'));
+
+    expect(screen.queryByTestId('stusds-position-supply')).toBeNull();
+    expect(screen.getByTestId('withdraw-only-note').textContent).toContain(
+      'You can still withdraw your funds.'
+    );
+    fireEvent.click(screen.getByTestId('stusds-position-withdraw'));
+    expect(openWithdraw).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])('is view only without a position (connected: %s)', connected => {
+    h.connected = connected;
+    render(wrap('view-only'));
+
+    expect(screen.getByTestId('product-availability').textContent).toBe('Not available in your jurisdiction');
+    expect(screen.getByTestId('restriction-learn-more')).toBeTruthy();
+    expect(screen.queryByTestId('stusds-supply-cta')).toBeNull();
+  });
+
+  it('shows neither card until the state is known', () => {
+    h.suppliedUsds = 100n * 10n ** 18n;
+    render(wrap('loading'));
+
+    expect(screen.queryByTestId('stusds-position-withdraw')).toBeNull();
+    expect(screen.queryByTestId('stusds-supply-cta')).toBeNull();
+    expect(screen.queryByTestId('product-availability')).toBeNull();
   });
 });

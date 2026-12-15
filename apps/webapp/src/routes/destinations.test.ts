@@ -1,57 +1,16 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, type AnyRouter } from '@tanstack/react-router';
 import { createAppRouter } from '@/pages/router';
 import { Intent } from '@/lib/enums';
 import { pathToIntent, ROUTES } from '@/lib/routes';
 import { PENDLE_MARKETS } from '@/hooks/pendle/constants';
 import { MORPHO_VAULTS } from '@/hooks/morpho/constants';
-import { QueryClient } from '@tanstack/react-query';
-import { GEO_CONFIG_QUERY_KEY } from '@/modules/geo-config/query';
-import type { GeoConfig, ModuleId } from '@/modules/geo-config/types';
-
-const MODULE_IDS: ModuleId[] = [
-  'savings',
-  'rewards',
-  'expert',
-  'trade',
-  'upgrade',
-  'stake',
-  'vaults',
-  'fixed'
-];
-
-// The module routes gate on geo config in `beforeLoad` (G5, replacing the shell's
-// old Balances-pane swap). Each spec boots its own client — the router takes one
-// through context — and seeds the cache, so the guard reads it instead of hitting
-// the network, which would resolve to the restrictive fallback and redirect half
-// of them. No shared state between specs.
-let queryClient: QueryClient;
-
-function seedGeoConfig(disabled: ModuleId[] = []) {
-  const config: GeoConfig = {
-    version: 'test',
-    countryCode: 'XX',
-    generatedAt: new Date(0).toISOString(),
-    cacheTtl: 60,
-    isRegionRestricted: disabled.length > 0,
-    modules: Object.fromEntries(
-      MODULE_IDS.map(id => [id, { enabled: !disabled.includes(id) }])
-    ) as GeoConfig['modules'],
-    isCookiesBannerRequired: false
-  };
-  queryClient.setQueryData(GEO_CONFIG_QUERY_KEY, config);
-}
-
-beforeEach(() => {
-  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  seedGeoConfig();
-});
 
 // Boots the app's real router (route tree + redirects + not-found config)
 // against a path without rendering, so a missing destination route or broken
 // redirect fails here instead of 404ing on a preview deploy.
 async function routerAt(path: string): Promise<AnyRouter> {
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }), queryClient);
+  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
   await router.load();
   return router;
 }
@@ -310,56 +269,6 @@ describe('vault detail routes', () => {
     const router = await routerAt(path);
     expect(router.state.location.pathname).toBe(ROUTES.EARN);
     expect(router.state.location.search).toEqual({ product: 'vault' });
-  });
-});
-
-// G5: the shell used to swap a geo-restricted module's panes for the Balances
-// pair, but only on the boxed branch — once every route went full-width that
-// swap was unreachable and a deep link rendered the restricted module in full.
-// The gate now lives in the router.
-describe('geo-restricted module routes', () => {
-  const market = PENDLE_MARKETS[0];
-  const vaultAddress = Object.values(MORPHO_VAULTS[0].vaultAddress)[0]!;
-
-  const guarded: [ModuleId, string][] = [
-    ['savings', ROUTES.EARN_SAVINGS],
-    ['expert', ROUTES.EARN_STUSDS],
-    ['rewards', `${ROUTES.EARN_REWARDS}/0x0650CAF159C5A49f711e8169D4336ECB9b950275`],
-    ['stake', '/stake'],
-    ['fixed', `${ROUTES.EARN_FIXED}/${market.slug}`],
-    ['vaults', `${ROUTES.EARN_VAULTS}/morpho/${vaultAddress}`]
-  ];
-
-  it.each(guarded)('redirects %s to the Portfolio when the module is restricted', async (module, path) => {
-    seedGeoConfig([module]);
-    const router = await routerAt(path);
-    expect(router.state.location.pathname).toBe(ROUTES.PORTFOLIO);
-  });
-
-  it.each(guarded)('serves %s when the module is enabled', async (_module, path) => {
-    const router = await routerAt(path);
-    expect(router.state.location.pathname).not.toBe(ROUTES.PORTFOLIO);
-  });
-
-  it('preserves search params through a geo redirect', async () => {
-    seedGeoConfig(['savings']);
-    const router = await routerAt(`${ROUTES.EARN_SAVINGS}?network=ethereum`);
-    expect(router.state.location.pathname).toBe(ROUTES.PORTFOLIO);
-    expect(router.state.location.search).toEqual({ network: 'ethereum' });
-  });
-
-  // Path validity resolves before the geo gate, so a bogus entity still lands on
-  // the marketplace rather than implying it exists but is restricted.
-  it('prefers the unknown-vault fallback over the geo redirect', async () => {
-    seedGeoConfig(['vaults']);
-    const router = await routerAt(`${ROUTES.EARN_VAULTS}/morpho/0x000000000000000000000000000000000000dEaD`);
-    expect(router.state.location.pathname).toBe(ROUTES.EARN);
-  });
-
-  it('prefers the unknown-slug fallback over the geo redirect', async () => {
-    seedGeoConfig(['fixed']);
-    const router = await routerAt(`${ROUTES.EARN_FIXED}/pt-does-not-exist`);
-    expect(router.state.location.pathname).toBe(ROUTES.EARN);
   });
 });
 
