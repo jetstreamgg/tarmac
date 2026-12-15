@@ -1,5 +1,6 @@
 import { browser, $, $$ } from '@wdio/globals';
 import { isAddress, type Address } from 'viem';
+import { tapButtonInside, tapButtonLabel, tapTestId, tapTextInside } from '../tap';
 import { chromeWasJustRestored, isDevtoolsDisconnect, recoverChrome, visit } from '../visit';
 
 export type CctpSource = {
@@ -9,20 +10,11 @@ export type CctpSource = {
   network: 'base' | 'optimism' | 'unichain' | 'arbitrum';
 };
 
-/** Clicks by test id inside the page, so a control at the screen edge is still reached. */
-/** The chip testid is the wrapper. The control that opens the drawer is the button inside it. */
-const clickButtonInside = async (testId: string) => {
-  const clicked = await browser.execute((id: string) => {
-    const root = document.querySelector(`[data-testid="${id}"]`);
-    const button = root?.querySelector('button');
-    if (!(button instanceof HTMLElement)) return false;
-    button.click();
-    return true;
-  }, testId);
-  if (!clicked) throw new Error(`No button inside [data-testid="${testId}"]`);
-};
-
-const clickInPage = async (testId: string) => {
+/**
+ * A coordinate tap on a control that sits under the phone's browser chrome misses
+ * it and can drop the session. The page click still reaches that control.
+ */
+const clickUnderChrome = async (testId: string) => {
   const clicked = await browser.execute((id: string) => {
     const el = document.querySelector(`[data-testid="${id}"]`);
     if (!(el instanceof HTMLElement)) return false;
@@ -51,43 +43,6 @@ const clickCardActionInPage = async (label: string) => {
   if (result !== 'clicked') throw new Error(`Could not click the ${label} card action (${result})`);
 };
 
-/**
- * A scripted click fires `click` only. Radix selects a tab on `mousedown`, so the
- * Activity trigger needs the press a real click sends.
- */
-const pressInPage = async (testId: string) => {
-  const pressed = await browser.execute((id: string) => {
-    const el = document.querySelector(`[data-testid="${id}"]`);
-    if (!(el instanceof HTMLElement)) return false;
-    el.dispatchEvent(
-      new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, buttons: 1, view: window })
-    );
-    el.click();
-    return true;
-  }, testId);
-  if (!pressed) throw new Error(`No element [data-testid="${testId}"] to press`);
-};
-
-const clickVisibleButton = async (label: string, options?: { enabled?: boolean }) => {
-  const clicked = await browser.execute(
-    (name: string, requireEnabled: boolean) => {
-      const matches = [...document.querySelectorAll('button')].filter(el => {
-        if (!(el instanceof HTMLButtonElement)) return false;
-        if (requireEnabled && el.disabled) return false;
-        return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === name;
-      });
-      // A fading sheet can leave the button without a box. Prefer one that has one.
-      const button = matches.find(el => el.getClientRects().length > 0) ?? matches[0];
-      if (!(button instanceof HTMLElement)) return false;
-      button.click();
-      return true;
-    },
-    label,
-    options?.enabled ?? false
-  );
-  if (!clicked) throw new Error(`No visible button "${label}"`);
-};
-
 /** Chrome on a phone, for /convert?tab=bridge. Selectors stay here. */
 export class BridgePage {
   private chromeRestored = false;
@@ -96,7 +51,7 @@ export class BridgePage {
     const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
     await visit(new URL('/convert?tab=bridge', base).href);
     // The first Safari load of this route is slow. A dropped query leaves Bridge mounted on the
-    // inactive tab, and a scripted click does not select it: the tab listens for a mouse press.
+    // inactive tab. The tab selects on a press, which the tap sends.
     let detail = '';
     await browser.waitUntil(
       async () => {
@@ -109,7 +64,7 @@ export class BridgePage {
           }));
           const url = await browser.getUrl();
           detail = `url=${url} panel=${state.panel}`;
-          if (state.tab) await pressInPage('convert-tab-bridge');
+          if (state.tab) await tapTestId('convert-tab-bridge');
           return await this.bridgePanelShown();
         } catch (error) {
           const message = error instanceof Error ? error.message : 'the page did not answer';
@@ -139,14 +94,14 @@ export class BridgePage {
       async () => {
         if (/0x/.test(await this.chipText())) return true;
         try {
-          await clickVisibleButton(label);
+          await tapButtonLabel(label);
         } catch {
           return false;
         }
         const terms = $('[data-testid="terms-modal"]');
         if ((await terms.isExisting()) && (await terms.isDisplayed())) {
           await terms.$('[role="checkbox"]').click();
-          await clickVisibleButton('Agree and continue');
+          await tapButtonLabel('Agree and continue');
         }
         return /0x/.test(await this.chipText());
       },
@@ -174,7 +129,7 @@ export class BridgePage {
       async () => {
         if ((await terms.isExisting()) && (await terms.isDisplayed())) {
           await terms.$('[role="checkbox"]').click();
-          await clickVisibleButton('Agree and continue');
+          await tapButtonLabel('Agree and continue');
         }
         return (await this.chipLabel()).includes('safe:0x');
       },
@@ -199,24 +154,7 @@ export class BridgePage {
 
   /** Clicks the text inside a control. A label's click is what toggles its checkbox. */
   async clickContaining(testId: string, fragment: string) {
-    const clicked = await browser.execute(
-      (id: string, text: string) => {
-        const root = document.querySelector(`[data-testid="${id}"]`);
-        if (!(root instanceof HTMLElement)) return false;
-        const nodes = [root, ...root.querySelectorAll('*')];
-        const target =
-          nodes.find(
-            el =>
-              el instanceof HTMLElement && el.childElementCount === 0 && (el.textContent ?? '').includes(text)
-          ) ?? root;
-        if (!(target instanceof HTMLElement)) return false;
-        target.click();
-        return true;
-      },
-      testId,
-      fragment
-    );
-    if (!clicked) throw new Error(`No "${fragment}" inside [data-testid="${testId}"]`);
+    await tapTextInside(testId, fragment);
   }
 
   async confirmDisabled() {
@@ -290,11 +228,11 @@ export class BridgePage {
 
   async pickSkyLink(footnote: string) {
     await $('[data-testid="bridge-modal-route-toggle"]').waitForDisplayed();
-    // A coordinate tap misses the toggle under the phone browser chrome.
-    await clickInPage('bridge-modal-route-toggle');
+    // The toggle sits under the phone browser chrome. A coordinate tap misses it.
+    await clickUnderChrome('bridge-modal-route-toggle');
     await $('[data-testid="bridge-route-picker"]').waitForDisplayed();
     await $('[data-testid="bridge-route-option-native"]').waitForEnabled({ timeout: 30_000 });
-    await clickInPage('bridge-route-option-native');
+    await tapTestId('bridge-route-option-native');
     // The review slides back in. WebDriver's getText is empty while it is still transparent.
     let row = '';
     await browser
@@ -334,7 +272,7 @@ export class BridgePage {
     );
     if (!open) {
       // A coordinate tap misses this 28px control under the phone browser chrome.
-      await clickInPage('bridge-recipient-button');
+      await tapTestId('bridge-recipient-button');
       await browser.waitUntil(
         async () =>
           browser.execute(
@@ -384,7 +322,7 @@ export class BridgePage {
   async clickTestId(testId: string) {
     const el = $(`[data-testid="${testId}"]`);
     await el.waitForDisplayed();
-    await clickInPage(testId);
+    await tapTestId(testId);
   }
 
   /** The page's text, including a toast that sits outside the dialog. */
@@ -417,7 +355,7 @@ export class BridgePage {
   }
 
   async clickButton(label: string) {
-    await clickVisibleButton(label);
+    await tapButtonLabel(label);
   }
 
   async card(label: string) {
@@ -488,7 +426,7 @@ export class BridgePage {
   }
 
   async openWalletDrawer() {
-    await clickButtonInside('wallet-chip');
+    await tapButtonInside('wallet-chip');
     await $('[data-testid="wallet-drawer"]').waitForDisplayed({ timeout: 15_000 });
   }
 
@@ -496,7 +434,7 @@ export class BridgePage {
     await this.openWalletDrawer();
     const tab = $('[data-testid="wallet-drawer-tab-activity"]');
     await tab.waitForDisplayed();
-    await pressInPage('wallet-drawer-tab-activity');
+    await tapTestId('wallet-drawer-tab-activity');
     await browser.waitUntil(async () => (await tab.getAttribute('data-state')) === 'active', {
       timeout: 10_000,
       timeoutMsg: 'Activity tab did not become selected'
@@ -606,7 +544,7 @@ export class BridgePage {
   }
 
   async openConvertTab() {
-    await pressInPage('convert-tab-swap');
+    await tapTestId('convert-tab-swap');
     await $('[data-testid="convert-form"]').waitForDisplayed({ timeout: 15_000 });
   }
 
@@ -675,7 +613,7 @@ export class BridgePage {
   async confirm() {
     // A coordinate tap misses the button under the Safari toolbar.
     await this.waitForConfirm();
-    await clickVisibleButton('Confirm', { enabled: true });
+    await tapButtonLabel('Confirm', { enabled: true });
   }
 
   async expectSuccess(title: string, timeout = 90_000) {
@@ -765,11 +703,11 @@ export class BridgePage {
 
   private async chooseNetwork(testId: string, network: string) {
     await $(`[data-testid="${testId}"]`).waitForDisplayed();
-    // The control sits under the browser chrome on a phone. A coordinate click misses it and can drop the session.
-    await clickInPage(testId);
+    // The control sits under the browser chrome on a phone. A coordinate tap misses it and can drop the session.
+    await clickUnderChrome(testId);
     const option = $(`[data-testid="${testId}-${network}"]`);
     await option.waitForDisplayed({ timeout: 10_000 });
-    await clickInPage(`${testId}-${network}`);
+    await tapTestId(`${testId}-${network}`);
   }
 
   private async openConnected(source: CctpSource, options?: { batch?: boolean }) {

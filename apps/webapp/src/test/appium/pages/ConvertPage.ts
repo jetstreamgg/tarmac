@@ -1,36 +1,11 @@
 import { browser, $ } from '@wdio/globals';
+import { dismissNotification, tapButtonLabel, tapLastButton, tapTestId } from '../tap';
 import { resetRpcShim } from '../pageRpc';
 import { isDevtoolsDisconnect, visit } from '../visit';
 
-/** Clicks by test id inside the page, so a control at the screen edge is still reached. */
-const clickInPage = async (testId: string) => {
-  const clicked = await browser.execute((id: string) => {
-    const el = document.querySelector(`[data-testid="${id}"]`);
-    if (!(el instanceof HTMLElement)) return false;
-    el.click();
-    return true;
-  }, testId);
-  if (!clicked) throw new Error(`No element [data-testid="${testId}"] to click`);
-};
+const clickInPage = (testId: string) => tapTestId(testId);
 
-const clickVisibleButton = async (label: string, options?: { enabled?: boolean }) => {
-  const clicked = await browser.execute(
-    (name: string, requireEnabled: boolean) => {
-      const matches = [...document.querySelectorAll('button')].filter(el => {
-        if (!(el instanceof HTMLButtonElement)) return false;
-        if (requireEnabled && el.disabled) return false;
-        return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === name;
-      });
-      const button = matches.find(el => el.getClientRects().length > 0) ?? matches[0];
-      if (!(button instanceof HTMLElement)) return false;
-      button.click();
-      return true;
-    },
-    label,
-    options?.enabled ?? false
-  );
-  if (!clicked) throw new Error(`No visible button "${label}"`);
-};
+const clickVisibleButton = (label: string, options?: { enabled?: boolean }) => tapButtonLabel(label, options);
 
 /** Chrome on a phone, for /convert. Selectors stay here. */
 export class ConvertPage {
@@ -277,8 +252,8 @@ export class ConvertPage {
         throw new Error(detail ? `Confirm stayed disabled (${detail})` : 'Confirm stayed disabled');
       });
     // The step list only exists while the modal is open, and a confirmed
-    // transaction closes it before the next command. Watch from the click.
-    const clicked = await browser.execute(() => {
+    // transaction closes it before the next command. The observer records it from the tap.
+    await browser.execute(() => {
       const page = window as Window & { __convertSteps?: string; __convertStepsObserver?: MutationObserver };
       const read = () => {
         const dialogs = [...document.querySelectorAll('[role="dialog"]')].filter(
@@ -300,17 +275,8 @@ export class ConvertPage {
       const observer = new MutationObserver(read);
       observer.observe(document.body, { subtree: true, childList: true, characterData: true });
       page.__convertStepsObserver = observer;
-
-      const button = [...document.querySelectorAll('button')].find(el => {
-        if (!(el instanceof HTMLButtonElement) || el.disabled) return false;
-        return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Confirm';
-      });
-      if (!(button instanceof HTMLElement)) return false;
-      button.click();
-      read();
-      return true;
     });
-    if (!clicked) throw new Error('No visible button "Confirm"');
+    await tapButtonLabel('Confirm', { enabled: true });
   }
 
   async reviewAndConfirm() {
@@ -352,10 +318,7 @@ export class ConvertPage {
       .catch(() => {
         throw new Error(title ? `No success toast "${title}". Toast was "${toast}"` : 'No success toast');
       });
-    await browser.execute(() => {
-      const button = document.querySelector('button[aria-label="Close notification"]');
-      if (button instanceof HTMLElement) button.click();
-    });
+    await dismissNotification();
   }
 
   async clickButton(label: string) {
@@ -367,22 +330,7 @@ export class ConvertPage {
    * aria-label, and the footer button says Back, so the footer is last.
    */
   async clickLastButton(label: string) {
-    const result = await browser.execute((name: string) => {
-      const labelOf = (el: Element) => {
-        const aria = el.getAttribute('aria-label')?.replace(/\s+/g, ' ').trim();
-        if (aria) return aria;
-        return (el.textContent ?? '').replace(/\s+/g, ' ').trim();
-      };
-      const matches = [...document.querySelectorAll('button')].filter(el => labelOf(el) === name);
-      const button = matches.at(-1);
-      if (!(button instanceof HTMLElement)) {
-        const names = [...document.querySelectorAll('button')].map(labelOf).filter(Boolean).join(' | ');
-        return names || '(none)';
-      }
-      button.click();
-      return '';
-    }, label);
-    if (result) throw new Error(`No button "${label}". Buttons were "${result}"`);
+    await tapLastButton(label);
   }
 
   private async chipText() {

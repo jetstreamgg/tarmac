@@ -1,31 +1,11 @@
 import { browser, $ } from '@wdio/globals';
+import { tapButtonLabel, tapTestId, tapTextInside } from '../tap';
 import { resetRpcShim } from '../pageRpc';
 import { visit } from '../visit';
 
-/** Clicks by test id inside the page, so a control at the screen edge is still reached. */
-const clickInPage = async (testId: string) => {
-  const clicked = await browser.execute((id: string) => {
-    const el = document.querySelector(`[data-testid="${id}"]`);
-    if (!(el instanceof HTMLElement)) return false;
-    el.click();
-    return true;
-  }, testId);
-  if (!clicked) throw new Error(`No element [data-testid="${testId}"] to click`);
-};
+const clickInPage = (testId: string) => tapTestId(testId);
 
-const clickVisibleButton = async (label: string) => {
-  const clicked = await browser.execute((name: string) => {
-    const matches = [...document.querySelectorAll('button')].filter(el => {
-      if (!(el instanceof HTMLButtonElement) || el.disabled) return false;
-      return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === name;
-    });
-    const button = matches.find(el => el.getClientRects().length > 0) ?? matches[0];
-    if (!(button instanceof HTMLElement)) return false;
-    button.click();
-    return true;
-  }, label);
-  if (!clicked) throw new Error(`No visible button "${label}"`);
-};
+const clickVisibleButton = (label: string) => tapButtonLabel(label, { enabled: true });
 
 /** Chrome on a phone, for /earn. Selectors stay here. */
 export class EarnMarketplacePage {
@@ -118,16 +98,7 @@ export class EarnMarketplacePage {
       interval: 200,
       timeoutMsg: 'The savings card did not expand'
     });
-    const clicked = await browser.execute(() => {
-      const detail = document.querySelector('[data-testid="earn-card-detail-savings"]');
-      const button = [...(detail?.querySelectorAll('button') ?? [])].find(
-        el => (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'View details'
-      );
-      if (!(button instanceof HTMLElement)) return false;
-      button.click();
-      return true;
-    });
-    if (!clicked) throw new Error('View details was not on the savings card');
+    await tapTextInside('earn-card-detail-savings', 'View details');
     let path = '';
     await browser
       .waitUntil(

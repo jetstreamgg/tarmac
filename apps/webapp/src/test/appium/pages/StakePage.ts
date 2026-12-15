@@ -1,4 +1,5 @@
 import { $, browser } from '@wdio/globals';
+import { dismissNotification, tap, tapButtonLabel, tapShownTestId, tapTestId, tapTextInside } from '../tap';
 import { TENDERLY_CHAIN_ID } from '@/data/wagmi/config/testTenderlyChain';
 import { URL_SKY_INDEXER } from '@/hooks/constants';
 import { STAKE_INDEXER_KEY, type StakeIndexerAnswers } from '../../e2e/utils/browserRpcShim';
@@ -6,30 +7,9 @@ import { SKY_FARM, SPK_FARM, USDS_FARM } from '../../e2e/utils/stakeOnChain';
 import { resetRpcShim } from '../pageRpc';
 import { chromeWasJustRestored, isDevtoolsDisconnect, visit } from '../visit';
 
-/** Clicks by test id inside the page, so a control at the screen edge is still reached. */
-const clickInPage = async (testId: string) => {
-  const clicked = await browser.execute((id: string) => {
-    const el = document.querySelector(`[data-testid="${id}"]`);
-    if (!(el instanceof HTMLElement)) return false;
-    el.click();
-    return true;
-  }, testId);
-  if (!clicked) throw new Error(`No element [data-testid="${testId}"] to click`);
-};
+const clickInPage = (testId: string) => tapTestId(testId);
 
-const clickVisibleButton = async (label: string) => {
-  const clicked = await browser.execute((name: string) => {
-    const matches = [...document.querySelectorAll('button')].filter(el => {
-      if (!(el instanceof HTMLButtonElement)) return false;
-      return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === name;
-    });
-    const button = matches.find(el => el.getClientRects().length > 0) ?? matches[0];
-    if (!(button instanceof HTMLElement)) return false;
-    button.click();
-    return true;
-  }, label);
-  if (!clicked) throw new Error(`No visible button "${label}"`);
-};
+const clickVisibleButton = (label: string) => tapButtonLabel(label);
 
 /**
  * Search keys the stake page keeps. It deletes the rest on arrival, including
@@ -238,13 +218,12 @@ export class StakePage {
 
     if (delegate) {
       await this.enableDelegate();
-      const picked = await browser.execute(() => {
-        const row = document.querySelector('[data-testid^="stake-takeover-delegate-0x"]');
-        if (!(row instanceof HTMLElement)) return false;
-        row.click();
-        return true;
-      });
-      if (!picked) throw new Error('No delegate to select');
+      try {
+        await tap('[data-testid^="stake-takeover-delegate-0x"]');
+      } catch (error) {
+        if (isDevtoolsDisconnect(error)) throw error;
+        throw new Error('No delegate to select');
+      }
     }
 
     await this.confirm('stake-takeover-confirm');
@@ -301,23 +280,7 @@ export class StakePage {
         }),
       { timeout: 30_000, interval: 200, timeoutMsg: 'No manage action on the position' }
     );
-    const clicked = await browser.execute(() => {
-      const shown = (id: string) => {
-        const el = document.querySelector(`[data-testid="${id}"]`);
-        if (!(el instanceof HTMLElement)) return null;
-        let node: HTMLElement | null = el;
-        while (node) {
-          if (getComputedStyle(node).display === 'none') return null;
-          node = node.parentElement;
-        }
-        return el;
-      };
-      const target = shown('stake-details-cta-stake') ?? shown('stake-manage-menu-manage');
-      if (!target) return false;
-      target.click();
-      return true;
-    });
-    if (!clicked) throw new Error('No manage action on the position');
+    await tapShownTestId(['stake-details-cta-stake', 'stake-manage-menu-manage']);
     await this.waitFor('stake-manage-takeover', 30_000, 'Manage sheet did not appear');
   }
 
@@ -930,13 +893,12 @@ export class StakePage {
       throw new Error('Change delegate opened the manage sheet');
     }
     await this.waitFor('stake-manage-delegate-list', 15_000, 'Delegate list did not appear');
-    const picked = await browser.execute(() => {
-      const row = document.querySelector('[data-testid^="stake-manage-delegate-0x"][aria-pressed="false"]');
-      if (!(row instanceof HTMLElement)) return false;
-      row.click();
-      return true;
-    });
-    if (!picked) throw new Error('No other delegate to select');
+    try {
+      await tap('[data-testid^="stake-manage-delegate-0x"][aria-pressed="false"]');
+    } catch (error) {
+      if (isDevtoolsDisconnect(error)) throw error;
+      throw new Error('No other delegate to select');
+    }
     await this.clickEnabledLabel('Change');
     await this.expectSuccess();
   }
@@ -1042,25 +1004,7 @@ export class StakePage {
         }, label),
       { timeout: 60_000, interval: 200, timeoutMsg: `${label} stayed disabled` }
     );
-    const clicked = await browser.execute((name: string) => {
-      const shown = (el: HTMLElement) => {
-        let node: HTMLElement | null = el;
-        while (node) {
-          if (getComputedStyle(node).display === 'none') return false;
-          node = node.parentElement;
-        }
-        return true;
-      };
-      const button = [...document.querySelectorAll('button')].find(el => {
-        if (!(el instanceof HTMLButtonElement) || el.disabled) return false;
-        if ((el.textContent ?? '').replace(/\s+/g, ' ').trim() !== name) return false;
-        return shown(el);
-      });
-      if (!(button instanceof HTMLButtonElement)) return false;
-      button.click();
-      return true;
-    }, label);
-    if (!clicked) throw new Error(`No enabled button "${label}"`);
+    await tapButtonLabel(label, { enabled: true });
   }
 
   private async isShown(testId: string) {
@@ -1153,10 +1097,7 @@ export class StakePage {
       .catch(() => {
         throw new Error(`No success toast. Toast was "${toast}"`);
       });
-    await browser.execute(() => {
-      const button = document.querySelector('button[aria-label="Close notification"]');
-      if (button instanceof HTMLElement) button.click();
-    });
+    await dismissNotification();
     await browser.waitUntil(
       async () =>
         !(await browser.execute(
@@ -1384,16 +1325,12 @@ export class StakePage {
   }
 
   private async expectPositionDetails() {
-    const opened = await browser.execute(() => {
-      const row = document.querySelector('[data-testid="stake-position-row-0"]');
-      const button = [...(row?.querySelectorAll('button') ?? [])].find(
-        el => (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Details'
-      );
-      if (!(button instanceof HTMLElement)) return false;
-      button.click();
-      return true;
-    });
-    if (!opened) throw new Error('No Details button on the first position');
+    try {
+      await tapTextInside('stake-position-row-0', 'Details');
+    } catch (error) {
+      if (isDevtoolsDisconnect(error)) throw error;
+      throw new Error('No Details button on the first position');
+    }
     await this.waitFor('stake-position-details', 30_000, 'Position details did not appear');
     const footer = await browser.waitUntil(
       async () =>

@@ -1,37 +1,12 @@
 import { browser, $ } from '@wdio/globals';
+import { dismissNotification, tap, tapButtonLabel, tapTestId } from '../tap';
 import { disableBundling } from '../bundling';
 import { resetRpcShim } from '../pageRpc';
 import { chromeWasJustRestored, isDevtoolsDisconnect, visit } from '../visit';
 
-/** Clicks by test id inside the page, so a control at the screen edge is still reached. */
-const clickInPage = async (testId: string) => {
-  const clicked = await browser.execute((id: string) => {
-    const el = document.querySelector(`[data-testid="${id}"]`);
-    if (!(el instanceof HTMLElement)) return false;
-    el.click();
-    return true;
-  }, testId);
-  if (!clicked) throw new Error(`No element [data-testid="${testId}"] to click`);
-};
+const clickInPage = (testId: string) => tapTestId(testId);
 
-const clickVisibleButton = async (label: string, options?: { enabled?: boolean }) => {
-  const clicked = await browser.execute(
-    (name: string, requireEnabled: boolean) => {
-      const matches = [...document.querySelectorAll('button')].filter(el => {
-        if (!(el instanceof HTMLButtonElement)) return false;
-        if (requireEnabled && el.disabled) return false;
-        return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === name;
-      });
-      const button = matches.find(el => el.getClientRects().length > 0) ?? matches[0];
-      if (!(button instanceof HTMLElement)) return false;
-      button.click();
-      return true;
-    },
-    label,
-    options?.enabled ?? false
-  );
-  if (!clicked) throw new Error(`No visible button "${label}"`);
-};
+const clickVisibleButton = (label: string, options?: { enabled?: boolean }) => tapButtonLabel(label, options);
 
 const reviewEnabled = () =>
   browser.execute(() =>
@@ -158,15 +133,12 @@ export class RewardsPage {
         (await this.present('rewards-position-supply')) || (await this.present('rewards-supply-cta')),
       { timeout: 30_000, interval: 500, timeoutMsg: 'Supply action did not appear' }
     );
-    const clicked = await browser.execute(() => {
-      const el = document.querySelector(
-        '[data-testid="rewards-position-supply"], [data-testid="rewards-supply-cta"]'
-      );
-      if (!(el instanceof HTMLElement)) return false;
-      el.click();
-      return true;
-    });
-    if (!clicked) throw new Error('No supply action to click');
+    try {
+      await tap('[data-testid="rewards-position-supply"], [data-testid="rewards-supply-cta"]');
+    } catch (error) {
+      if (isDevtoolsDisconnect(error)) throw error;
+      throw new Error('No supply action to click');
+    }
     await this.waitForDialog(`Supply to ${displayName}`);
   }
 
@@ -315,10 +287,7 @@ export class RewardsPage {
       .catch(() => {
         throw new Error(`No success toast. Toast was "${toast}"`);
       });
-    await browser.execute(() => {
-      const button = document.querySelector('button[aria-label="Close notification"]');
-      if (button instanceof HTMLElement) button.click();
-    });
+    await dismissNotification();
     await browser.waitUntil(
       async () =>
         !(await browser.execute(

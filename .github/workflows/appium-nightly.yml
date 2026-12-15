@@ -1,8 +1,13 @@
 name: Device E2E (Nightly)
 
-# Appium runs here, not in the pull-request pool. These forks are a separate
-# set (nightly-device-testnet), so setup can revert them without touching the
-# pool the Playwright shards are using.
+# Appium runs here, not in the pull-request pool. Fork creation and deletion
+# stay in the setup and cleanup jobs, which do not install Appium. They use
+# TENDERLY_NIGHTLY_API_KEY, a key that is not the Playwright pool key. The
+# device job receives that key in one step, only to write Admin RPC URLs on
+# the runner. Those URLs are credentials, so they are not job outputs or
+# artifacts. pnpm install, the driver, and the emulator never see the key.
+# These forks use their own display name, so they are not the pool the
+# Playwright shards revert.
 
 permissions:
   contents: read
@@ -22,6 +27,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
+    outputs:
+      # IDs only, base64 because `{` is masked with the pool secret and GitHub
+      # drops any job output that contains a masked value (APP-479).
+      vnet-ids: ${{ steps.export-ids.outputs.vnet-ids }}
+      snapshots: ${{ steps.export-snapshots.outputs.snapshots }}
+
     env:
       VITE_ENV_NAME: development
       VITE_TERMS_LINK: '[{"url":"https://legal-terms","name":"Terms of Use"}]'
@@ -34,6 +45,14 @@ jobs:
       VNET_PREFIX: nightly-device-testnet
 
     steps:
+      # Audit, not block. The action's default is block, and this job's full
+      # host set (GitHub, npm, Tenderly) should be confirmed from one run
+      # before switching.
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - name: Checkout code
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
@@ -49,12 +68,17 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Create forks
         run: pnpm vnet:fork:ci
         env:
-          TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
+          TENDERLY_API_KEY: ${{ secrets.TENDERLY_NIGHTLY_API_KEY }}
+
+      # Exported before funding so cleanup can still delete these forks if funding fails.
+      - name: Export VNet IDs
+        id: export-ids
+        run: echo "vnet-ids=$(jq -c '[.[] | {NETWORK, TENDERLY_TESTNET_ID}]' tenderlyTestnetData.json | base64 -w0)" >> "$GITHUB_OUTPUT"
 
       - name: Fund accounts and create snapshots
         run: |
@@ -65,30 +89,34 @@ jobs:
             exit 1
           fi
         env:
-          TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
+          TENDERLY_API_KEY: ${{ secrets.TENDERLY_NIGHTLY_API_KEY }}
 
-      - name: Upload VNet data
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: vnet-data
-          path: |
-            tenderlyTestnetData.json
-            apps/webapp/src/test/e2e/persistent-vnet-snapshots.json
-          retention-days: 1
+      - name: Export snapshot IDs
+        id: export-snapshots
+        run: echo "snapshots=$(jq -c . src/test/e2e/persistent-vnet-snapshots.json | base64 -w0)" >> "$GITHUB_OUTPUT"
+        working-directory: apps/webapp
 
   appium:
     needs: setup
     uses: ./.github/workflows/appium-e2e.yml
+    with:
+      vnet-ids: ${{ needs.setup.outputs.vnet-ids }}
+      snapshots: ${{ needs.setup.outputs.snapshots }}
     secrets:
-      TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
+      TENDERLY_API_KEY: ${{ secrets.TENDERLY_NIGHTLY_API_KEY }}
 
-  # Deletes only the forks this run created. The pool keeps the ci-tests-testnet name.
+  # Deletes only the forks this run created, by ID. The pool is untouched.
   cleanup:
     needs: [setup, appium]
-    if: always() && needs.setup.result == 'success'
+    if: always() && needs.setup.outputs.vnet-ids != ''
     runs-on: ubuntu-latest
 
     steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - name: Checkout code
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
@@ -104,14 +132,12 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Download VNet data
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: vnet-data
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Delete this run's forks
-        run: pnpm vnet:delete:ci
+        run: |
+          printf '%s' "$VNET_IDS_B64" | base64 -d > tenderlyCreatedVnets.json
+          pnpm vnet:delete:created:ci
         env:
-          TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
+          TENDERLY_API_KEY: ${{ secrets.TENDERLY_NIGHTLY_API_KEY }}
+          VNET_IDS_B64: ${{ needs.setup.outputs.vnet-ids }}

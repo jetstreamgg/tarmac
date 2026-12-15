@@ -13,11 +13,27 @@ if ! adb shell pm path com.android.chrome >/dev/null; then
   exit 1
 fi
 
-pnpm -F webapp exec appium driver install uiautomator2
-# The API 34 Play image ships Chrome 113, which the driver does not bundle a driver for.
-# Downloading one is an insecure feature, so the server has to allow it or the capability is ignored.
-pnpm -F webapp exec appium --address 127.0.0.1 --port 4723 \
-  --allow-insecure uiautomator2:chromedriver_autodownload >"$root/appium-server.log" 2>&1 &
+# The driver is a lockfile dependency (appium-uiautomator2-driver@8.7.3). Register
+# that copy. `appium driver install uiautomator2` would fetch an unpinned release.
+driver_pkg="$(
+  cd "$root/apps/webapp" &&
+    pnpm exec node --input-type=module -e "import {createRequire} from 'node:module'; console.log(createRequire(import.meta.url).resolve('appium-uiautomator2-driver/package.json'))"
+)"
+pnpm -F webapp exec appium driver install --source=local "$(dirname "$driver_pkg")"
+
+# The API 34 Play image ships Chrome 113. This is that chromedriver, checksummed,
+# instead of the driver's runtime autodownload.
+chrome_dir="$root/.ci-chromedriver"
+mkdir -p "$chrome_dir"
+curl -fsSL -o "$chrome_dir/chromedriver_linux64.zip" \
+  "https://chromedriver.storage.googleapis.com/113.0.5672.63/chromedriver_linux64.zip"
+echo "126151e17b5e42a39d6945f1df2b675d08ad2c79b469a84ecca3aa32f9b9a127  chromedriver_linux64.zip" |
+  (cd "$chrome_dir" && sha256sum -c)
+unzip -o "$chrome_dir/chromedriver_linux64.zip" -d "$chrome_dir"
+chmod +x "$chrome_dir/chromedriver"
+export CHROMEDRIVER_EXECUTABLE="$chrome_dir/chromedriver"
+
+pnpm -F webapp exec appium --address 127.0.0.1 --port 4723 >"$root/appium-server.log" 2>&1 &
 appium_pid=$!
 
 cd "$root/apps/webapp"
@@ -41,7 +57,9 @@ wait_for() {
     sleep 2
   done
   echo "$name did not answer. Last log lines:"
-  tail -n 40 "$log" || true
+  # The server log includes execute() arguments, which hold the fork RPC URLs.
+  tail -n 40 "$log" |
+    sed -E 's#https://[^[:space:]'\''"]*tenderly\.co/[^[:space:]'\''"]*#https://tenderly.example/redacted#g' || true
   return 1
 }
 

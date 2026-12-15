@@ -1,29 +1,10 @@
 import { browser } from '@wdio/globals';
+import { tap, tapButtonLabel } from '../tap';
 import { isDevtoolsDisconnect, visit } from '../visit';
 
-const clickInPage = async (selector: string) => {
-  const clicked = await browser.execute((query: string) => {
-    const el = document.querySelector(query);
-    if (!(el instanceof HTMLElement)) return false;
-    el.click();
-    return true;
-  }, selector);
-  if (!clicked) throw new Error(`No element ${selector} to click`);
-};
+const clickInPage = (selector: string) => tap(selector);
 
-const clickVisibleButton = async (label: string) => {
-  const clicked = await browser.execute((name: string) => {
-    const matches = [...document.querySelectorAll('button')].filter(el => {
-      if (!(el instanceof HTMLButtonElement) || el.disabled) return false;
-      return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === name;
-    });
-    const button = matches.find(el => el.getClientRects().length > 0) ?? matches[0];
-    if (!(button instanceof HTMLElement)) return false;
-    button.click();
-    return true;
-  }, label);
-  if (!clicked) throw new Error(`No visible button "${label}"`);
-};
+const clickVisibleButton = (label: string) => tapButtonLabel(label, { enabled: true });
 
 /** The connect control and the terms / blocked states, on the home page. */
 export class WalletGatePage {
@@ -61,23 +42,16 @@ export class WalletGatePage {
       });
 
     await clickInPage('[data-testid="terms-modal"] [role="checkbox"]');
-    let agreed = false;
     await browser
       .waitUntil(
         async () => {
-          agreed = await browser.execute(() => {
-            const matches = [...document.querySelectorAll('[data-testid="terms-modal"] button')].filter(
-              el => {
-                if (!(el instanceof HTMLButtonElement) || el.disabled) return false;
-                return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Agree and continue';
-              }
-            );
-            const button = matches.find(el => el.getClientRects().length > 0) ?? matches[0];
-            if (!(button instanceof HTMLElement)) return false;
-            button.click();
+          try {
+            await tapButtonLabel('Agree and continue', { enabled: true });
             return true;
-          });
-          return agreed;
+          } catch (error) {
+            if (isDevtoolsDisconnect(error)) throw error;
+            return false;
+          }
         },
         { timeout: 15_000, interval: 200 }
       )

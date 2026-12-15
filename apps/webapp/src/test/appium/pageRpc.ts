@@ -50,6 +50,8 @@ type RpcShim = {
   swallowed?: string[];
   heldReceipts?: Set<string>;
   logHits?: number;
+  receiptHits?: number;
+  receiptsAtFirstLog?: number;
   failUrlHits?: number;
   /** `extendedMock request` methods, in order. */
   walletMethods?: string[];
@@ -92,6 +94,7 @@ type RpcConfig = {
   shiftBlockTime: { url: string; seconds: number } | null;
   failUrlIncludes: string;
   countLogsIncluding: string;
+  countReceipts: boolean;
   /** Answers for one fork RPC. The mock-build wrapper applies them; the CDP copy does not. */
   callStubs: { url: string; calls: CallStub[] }[];
   /** Arbitrum fork URL whose ticket estimates and synthesized receipts the page shim answers. */
@@ -240,6 +243,7 @@ const emptyConfig = (): RpcConfig => ({
   shiftBlockTime: null,
   failUrlIncludes: '',
   countLogsIncluding: '',
+  countReceipts: false,
   callStubs: [],
   arbitrumShimUrl: '',
   batchSimulation: null,
@@ -360,6 +364,8 @@ export async function resetRpcShim() {
       shim.batchSimulations = 0;
       shim.stubHits = 0;
       shim.logHits = 0;
+      shim.receiptHits = 0;
+      shim.receiptsAtFirstLog = undefined;
       shim.failUrlHits = 0;
       shim.swallowed = [];
       shim.heldReceipts?.clear();
@@ -528,6 +534,24 @@ export async function countLogsIncluding(includes: string) {
 
 export async function logHitCount() {
   return browser.execute(() => window.__rpcShim?.logHits ?? 0);
+}
+
+/** Counts `eth_getTransactionReceipt`. `false` stops counting. */
+export async function countReceipts(countReceipts = true) {
+  await writeConfig({ countReceipts });
+}
+
+export async function receiptHitCount() {
+  return browser.execute(() => window.__rpcShim?.receiptHits ?? 0);
+}
+
+/** Receipts answered after the first counted log was requested. */
+export async function receiptsAfterFirstLog() {
+  return browser.execute(() => {
+    const shim = window.__rpcShim;
+    if (!shim?.logHits || shim.receiptsAtFirstLog == null) return 0;
+    return (shim.receiptHits ?? 0) - shim.receiptsAtFirstLog;
+  });
 }
 
 /** Hashes of swallowed sends. A swallow mines the transaction and hides its hash from the page. */

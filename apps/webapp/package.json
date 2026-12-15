@@ -103,6 +103,7 @@
     "@wdio/mocha-framework": "catalog:",
     "@wdio/spec-reporter": "catalog:",
     "appium": "catalog:",
+    "appium-uiautomator2-driver": "catalog:",
     "happy-dom": "catalog:",
     "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",

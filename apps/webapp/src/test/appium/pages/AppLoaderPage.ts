@@ -1,24 +1,13 @@
 import { browser } from '@wdio/globals';
 import { APPIUM_TEST_ACCOUNT_KEY } from '../../e2e/utils/testWallets';
-import { visit } from '../visit';
+import { tapButtonLabel } from '../tap';
+import { isDevtoolsDisconnect, visit } from '../visit';
 
 const PLAYED_KEY = 'appLoader:v1:played';
 const DECISION_PREFIX = 'portfolioDecision:v1:';
 const LAST_KEY = 'portfolioDecision:v1:$last';
 
-const clickVisibleButton = async (label: string) => {
-  const clicked = await browser.execute((name: string) => {
-    const matches = [...document.querySelectorAll('button')].filter(el => {
-      if (!(el instanceof HTMLButtonElement) || el.disabled) return false;
-      return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === name;
-    });
-    const button = matches.find(el => el.getClientRects().length > 0) ?? matches[0];
-    if (!(button instanceof HTMLElement)) return false;
-    button.click();
-    return true;
-  }, label);
-  if (!clicked) throw new Error(`No visible button "${label}"`);
-};
+const clickVisibleButton = (label: string) => tapButtonLabel(label, { enabled: true });
 
 type CachedDecision = { outcome: string; tab: string; updatedAt: number };
 
@@ -95,22 +84,17 @@ export class AppLoaderPage {
     await browser
       .waitUntil(
         async () => {
+          const terms = browser.$('[data-testid="terms-modal"]');
+          if ((await terms.isExisting()) && (await terms.isDisplayed())) {
+            const box = terms.$('[role="checkbox"]');
+            if (await box.isDisplayed()) await box.click();
+            try {
+              await tapButtonLabel('Agree and continue', { enabled: true });
+            } catch (error) {
+              if (isDevtoolsDisconnect(error)) throw error;
+            }
+          }
           const state = await browser.execute(() => {
-            const terms = document.querySelector('[data-testid="terms-modal"]');
-            if (terms instanceof HTMLElement) {
-              const box = terms.querySelector('[role="checkbox"]');
-              if (box instanceof HTMLElement) box.click();
-            }
-            const agree = [...document.querySelectorAll('button')].find(
-              el => (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Agree and continue'
-            );
-            if (
-              terms instanceof HTMLElement &&
-              agree instanceof HTMLElement &&
-              !agree.hasAttribute('disabled')
-            ) {
-              agree.click();
-            }
             const chip = document.querySelector('[data-testid="wallet-chip"]');
             return (chip?.textContent ?? '').replace(/\s+/g, ' ').trim();
           });

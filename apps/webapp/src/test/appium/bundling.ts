@@ -1,4 +1,5 @@
 import { browser } from '@wdio/globals';
+import { tapTestId } from './tap';
 import { isDevtoolsDisconnect } from './visit';
 
 const isIos = () =>
@@ -6,32 +7,24 @@ const isIos = () =>
 
 /**
  * The visible control with this test id. A phone and a desktop menu can both be in the document.
- * Safari drops a scripted click on the Radix trigger, so iOS uses a real tap.
+ * Safari drops an element click() on the Radix trigger, so iOS uses the driver click.
  */
 const clickVisible = async (testId: string) => {
-  if (isIos()) {
-    const elements = await browser.$$(`[data-testid="${testId}"]`);
-    for (const element of elements) {
-      try {
-        if (!(await element.isDisplayed())) continue;
-        await element.click();
-        return;
-      } catch (error) {
-        if (isDevtoolsDisconnect(error)) throw error;
-      }
-    }
-    throw new Error(`No visible [data-testid="${testId}"]`);
+  if (!isIos()) {
+    await tapTestId(testId);
+    return;
   }
-  const clicked = await browser.execute((id: string) => {
-    const matches = [...document.querySelectorAll(`[data-testid="${id}"]`)].filter(
-      (el): el is HTMLElement => el instanceof HTMLElement && el.getClientRects().length > 0
-    );
-    const target = matches[0];
-    if (!target) return false;
-    target.click();
-    return true;
-  }, testId);
-  if (!clicked) throw new Error(`No visible [data-testid="${testId}"]`);
+  const elements = await browser.$$(`[data-testid="${testId}"]`);
+  for (const element of elements) {
+    try {
+      if (!(await element.isDisplayed())) continue;
+      await element.click();
+      return;
+    } catch (error) {
+      if (isDevtoolsDisconnect(error)) throw error;
+    }
+  }
+  throw new Error(`No visible [data-testid="${testId}"]`);
 };
 
 const switchState = () =>

@@ -1,23 +1,12 @@
 import { browser, $ } from '@wdio/globals';
+import { tap, tapButtonLabel, tapTestId, tapText } from '../tap';
 import { PT_SUSDS_EXPIRY_SEC } from '../../e2e/utils/pendleE2e';
 import { clearArmedPageClock, shiftPageClock } from '../pendingStore';
 import { chromeWasJustRestored, isDevtoolsDisconnect, visit } from '../visit';
 
 const GEO = 'geo_module_savings=true&geo_module_rewards=true&geo_module_fixed=true&geo_module_expert=true';
 
-const clickVisibleButton = async (label: string) => {
-  const clicked = await browser.execute((name: string) => {
-    const matches = [...document.querySelectorAll('button')].filter(el => {
-      if (!(el instanceof HTMLButtonElement) || el.disabled) return false;
-      return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === name;
-    });
-    const button = matches.find(el => el.getClientRects().length > 0) ?? matches[0];
-    if (!(button instanceof HTMLElement)) return false;
-    button.click();
-    return true;
-  }, label);
-  if (!clicked) throw new Error(`No visible button "${label}"`);
-};
+const clickVisibleButton = (label: string) => tapButtonLabel(label, { enabled: true });
 
 /** Phone navigation for the network-switching cases. Selectors stay here. */
 export class NetworkSwitchPage {
@@ -95,21 +84,15 @@ export class NetworkSwitchPage {
   }
 
   async clickNav(destination: 'stake' | 'earn' | 'portfolio') {
-    const clicked = await browser.execute((name: string) => {
-      const candidates = [
-        ...document.querySelectorAll(`[data-testid="mobile-nav-${name}"], [data-testid="nav-${name}"]`)
-      ];
-      const visible = candidates.find(el => el instanceof HTMLElement && el.getClientRects().length > 0);
-      const link = visible ?? candidates[0];
-      if (!(link instanceof HTMLElement)) return false;
-      link.click();
-      return true;
-    }, destination);
-    if (!clicked && chromeWasJustRestored()) {
-      await this.afterDrop();
-      return;
+    try {
+      await tap(`[data-testid="mobile-nav-${destination}"], [data-testid="nav-${destination}"]`);
+    } catch (error) {
+      if (isDevtoolsDisconnect(error) || chromeWasJustRestored()) {
+        await this.afterDrop();
+        return;
+      }
+      throw new Error(`No ${destination} navigation link`);
     }
-    if (!clicked) throw new Error(`No ${destination} navigation link`);
   }
 
   /** Below the md tier a row is an accordion. View details is the row click. */
@@ -148,14 +131,14 @@ export class NetworkSwitchPage {
       }
       throw new Error(`No earn card ${id} (${detail || 'not rendered'})`);
     }
-    const opened = await browser.execute((rowId: string) => {
-      const toggle = rowId.endsWith('-')
-        ? document.querySelector(`[data-testid^="earn-card-toggle-${rowId}"]`)
-        : document.querySelector(`[data-testid="earn-card-toggle-${rowId}"]`);
-      if (!(toggle instanceof HTMLElement)) return 'missing';
-      if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
-      return 'open';
-    }, id);
+    const toggleSelector = id.endsWith('-')
+      ? `[data-testid^="earn-card-toggle-${id}"]`
+      : `[data-testid="earn-card-toggle-${id}"]`;
+    const toggle = browser.$(toggleSelector);
+    const opened = (await toggle.isExisting()) ? 'open' : 'missing';
+    if (opened === 'open' && (await toggle.getAttribute('aria-expanded')) !== 'true') {
+      await tap(toggleSelector);
+    }
     if (opened === 'missing') {
       if (chromeWasJustRestored()) {
         await this.afterDrop();
@@ -174,18 +157,15 @@ export class NetworkSwitchPage {
         }, id),
       { timeout: 15_000, interval: 200, timeoutMsg: `Earn card ${id} did not expand` }
     );
-    const clicked = await browser.execute((rowId: string) => {
-      const detail = rowId.endsWith('-')
-        ? document.querySelector(`[data-testid^="earn-card-detail-${rowId}"]`)
-        : document.querySelector(`[data-testid="earn-card-detail-${rowId}"]`);
-      const button = [...(detail?.querySelectorAll('button') ?? [])].find(
-        el => (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'View details'
-      );
-      if (!(button instanceof HTMLElement)) return false;
-      button.click();
-      return true;
-    }, id);
-    if (!clicked) throw new Error(`View details was not on the ${id} card`);
+    const detailSelector = id.endsWith('-')
+      ? `[data-testid^="earn-card-detail-${id}"]`
+      : `[data-testid="earn-card-detail-${id}"]`;
+    try {
+      await tapText(detailSelector, 'View details');
+    } catch (error) {
+      if (isDevtoolsDisconnect(error)) throw error;
+      throw new Error(`View details was not on the ${id} card`);
+    }
   }
 
   async armSwitchError(mode: 'reject' | 'error') {
@@ -246,10 +226,7 @@ export class NetworkSwitchPage {
               return text === 'Supply' || text.startsWith('Supply ');
             });
             const button = matches.find(el => el.getClientRects().length > 0) ?? matches[0];
-            if (button instanceof HTMLElement) {
-              button.click();
-              return '';
-            }
+            if (button instanceof HTMLElement) return '';
             const marker = (id: string) =>
               document.querySelector(`[data-testid="${id}"]`) instanceof HTMLElement;
             return `${location.pathname}${location.search} skeleton=${marker('savings-position-card-skeleton')} error=${marker('savings-position-card-error')}`;
@@ -270,26 +247,19 @@ export class NetworkSwitchPage {
       }
       throw new Error(`No Supply button (${detail || 'not rendered'})`);
     }
+    await tapButtonLabel('Supply', { startsWith: true });
   }
 
   async clickChainGuardSwitch() {
-    const clicked = await browser.execute(() => {
-      const button = document.querySelector('[data-testid="transaction-chain-guard-switch"]');
-      if (!(button instanceof HTMLButtonElement) || button.disabled) return false;
-      button.click();
-      return true;
-    });
-    if (!clicked) throw new Error('Chain guard switch was not clickable');
+    const button = browser.$('[data-testid="transaction-chain-guard-switch"]');
+    if (!(await button.isDisplayed()) || (await button.getProperty('disabled'))) {
+      throw new Error('Chain guard switch was not clickable');
+    }
+    await tapTestId('transaction-chain-guard-switch');
   }
 
   async clickTestId(testId: string) {
-    const clicked = await browser.execute((id: string) => {
-      const el = document.querySelector(`[data-testid="${id}"]`);
-      if (!(el instanceof HTMLElement)) return false;
-      el.click();
-      return true;
-    }, testId);
-    if (!clicked) throw new Error(`No element [data-testid="${testId}"] to click`);
+    await tapTestId(testId);
   }
 
   async expectChain(chainName: string) {

@@ -51,15 +51,20 @@ const bootedIosSimulator = () => {
   );
 };
 
-// UiAutomator2 downloads a chromedriver that matches the device's Chrome.
+// A local device's Chrome version varies, so the driver fetches a matching
+// chromedriver. CI sets CHROMEDRIVER_EXECUTABLE to a checksummed Chrome 113
+// binary and must not ask the server to download one.
 const androidChrome = () => {
   const udid = androidSerial();
+  const chromedriver = process.env.CHROMEDRIVER_EXECUTABLE?.trim();
   return {
     platformName: 'Android' as const,
     'appium:automationName': 'UiAutomator2',
     'appium:udid': udid,
     browserName: 'Chrome' as const,
-    'appium:chromedriverAutodownload': true,
+    ...(chromedriver
+      ? { 'appium:chromedriverExecutable': chromedriver }
+      : { 'appium:chromedriverAutodownload': true }),
     'wdio:enforceWebDriverClassic': true,
     'appium:autoGrantPermissions': true,
     'appium:noReset': true,

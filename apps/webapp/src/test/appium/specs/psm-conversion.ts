@@ -268,7 +268,7 @@ export function runPsmConversionTests(
   });
 
   describe('PSM Conversion — Error handling', () => {
-    it('Rejected transaction shows the error state with Back and Retry', async () => {
+    it('A send that never reaches the network shows the error state with Back and Retry', async () => {
       const convert = new ConvertPage();
       await convert.gotoConnected(chainName);
       await convert.fillFromAmount('5');
@@ -285,12 +285,13 @@ export function runPsmConversionTests(
       );
       await setSendRules([{ action: 'abort' }]);
       await convert.confirm();
+      // The wallet never reported the send, so the chip says "Not confirmed", not "Transaction failed" (APP-722).
       let badge = '';
       await browser
         .waitUntil(
           async () => {
             badge = await convert.text('transaction-status-badge');
-            return /Transaction failed/.test(badge);
+            return /Not confirmed/.test(badge);
           },
           { timeout: 60_000, interval: 500 }
         )

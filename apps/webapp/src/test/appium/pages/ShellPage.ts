@@ -1,23 +1,12 @@
 import { browser, $ } from '@wdio/globals';
+import { tapButtonLabel, tapTestId } from '../tap';
 import { chromeWasJustRestored, isDevtoolsDisconnect, visit } from '../visit';
 
 const CONSENT_VALUE = encodeURIComponent(JSON.stringify({ posthog: false, google_analytics: false }));
 
 const DESTINATIONS = ['/portfolio', '/earn', '/stake', '/convert'] as const;
 
-const clickVisibleButton = async (label: string) => {
-  const clicked = await browser.execute((name: string) => {
-    const matches = [...document.querySelectorAll('button')].filter(el => {
-      if (!(el instanceof HTMLButtonElement) || el.disabled) return false;
-      return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === name;
-    });
-    const button = matches.find(el => el.getClientRects().length > 0) ?? matches[0];
-    if (!(button instanceof HTMLElement)) return false;
-    button.click();
-    return true;
-  }, label);
-  if (!clicked) throw new Error(`No visible button "${label}"`);
-};
+const clickVisibleButton = (label: string) => tapButtonLabel(label, { enabled: true });
 
 /** Chrome on a phone, for the bottom navbar. Selectors stay here. */
 export class ShellPage {
@@ -212,16 +201,13 @@ export class ShellPage {
   }
 
   private async clickNav(path: string) {
-    const clicked = await browser.execute(
-      (id: string) => {
-        const el = document.querySelector(`[data-testid="${id}"]`);
-        if (!(el instanceof HTMLElement) || el.getClientRects().length === 0) return false;
-        el.click();
-        return true;
-      },
-      `mobile-nav-${path.slice(1)}`
-    );
-    return clicked;
+    try {
+      await tapTestId(`mobile-nav-${path.slice(1)}`);
+      return true;
+    } catch (error) {
+      if (isDevtoolsDisconnect(error)) throw error;
+      return false;
+    }
   }
 
   private async connected() {

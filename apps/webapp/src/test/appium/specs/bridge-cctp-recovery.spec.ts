@@ -40,10 +40,12 @@ import { BridgePage, type CctpSource } from '../pages/BridgePage';
 import {
   clearSent,
   countLogsIncluding,
+  countReceipts,
   failFetchesIncluding,
   failUrlHitCount,
   holdReceiptsTo,
   logHitCount,
+  receiptsAfterFirstLog,
   resetRpcShim,
   sentTransactions,
   setBlockTimestampShift,
@@ -212,6 +214,12 @@ const claim = async (bridge: BridgePage) => {
   await bridge.expectSuccess('Funds claimed successfully!');
 };
 
+/** The withdrawal scan writes this after it has read every L2, including any burn it would add. */
+const withdrawalScanFinished = () =>
+  browser.execute(() =>
+    Object.keys(localStorage).some(key => key.startsWith('bridgeRecoveryScan:v1:withdrawal:'))
+  );
+
 const lookUpBurn = async (bridge: BridgePage, txHash: string) => {
   await bridge.clickTestId('bridge-claim-lookup-open');
   await bridge.clickTestId('bridge-claim-lookup-network-base');
@@ -299,7 +307,10 @@ describe('Bridge: CCTP recovery', () => {
     await setEmptyLogs('*', TOKEN_MESSENGER_V2);
     bridge = new BridgePage();
     await reconnect(bridge);
-    await browser.pause(8_000);
+    await browser.waitUntil(withdrawalScanFinished, {
+      timeout: 90_000,
+      timeoutMsg: 'The scan did not finish'
+    });
     if ((await bridge.count('pending-bridge-card')) !== 0)
       throw new Error('The scan showed a burn it cannot see');
 
@@ -427,13 +438,19 @@ describe('Bridge: CCTP recovery', () => {
       for (const [key, value] of entries) localStorage.setItem(key, value);
     }, JSON.stringify(pending));
     await countLogsIncluding(TOKEN_MESSENGER_V2);
+    await countReceipts();
     await reconnect(bridge);
     await bridge.expectEthereumStatus('Claimed', 90_000);
     await browser.waitUntil(async () => (await logHitCount()) > 0, {
       timeout: 60_000,
       timeoutMsg: 'The card did not scan for the other device’s claim'
     });
-    await browser.pause(10_000);
+    // The receipt baseline is the count when the mint query was sent, so a receipt that
+    // already came back still counts. That receipt is what decides not to offer a convert.
+    await browser.waitUntil(async () => (await receiptsAfterFirstLog()) > 0, {
+      timeout: 60_000,
+      timeoutMsg: 'The scan did not read the claim receipt'
+    });
     if ((await bridge.count('pending-bridge-convert-note')) !== 0)
       throw new Error('A convert note was offered');
     if ((await bridge.count('pending-bridge-convert')) !== 0) throw new Error('Convert was offered');

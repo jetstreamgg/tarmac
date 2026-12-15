@@ -70,6 +70,8 @@ type RpcConfig = {
   failUrlIncludes?: string;
   /** Counts `eth_getLogs` whose params include this. Empty stops counting. */
   countLogsIncluding?: string;
+  /** Counts `eth_getTransactionReceipt`. Off stops counting. */
+  countReceipts?: boolean;
   /** Answers for one fork's `eth_call`s. `url` is that fork's RPC, matched exactly. */
   callStubs?: { url: string; calls: CallStub[] }[];
   /** Arbitrum fork whose NodeInterface estimate and synthesized ticket receipts this page answers. */
@@ -114,6 +116,9 @@ type Shim = {
   /** How many listed reads this page actually answered. */
   stubHits: number;
   logHits: number;
+  receiptHits: number;
+  /** `receiptHits` when the first counted log was requested, so a later receipt can be told apart. */
+  receiptsAtFirstLog?: number;
   failUrlHits: number;
   /** `extendedMock request` methods, in order. A bundle and a sequential send differ only here. */
   walletMethods: string[];
@@ -295,6 +300,7 @@ export function installBrowserRpcShim() {
     heldReceipts: new Set(),
     stubHits: 0,
     logHits: 0,
+    receiptHits: 0,
     failUrlHits: 0,
     walletMethods: [],
     batchSimulations: 0
@@ -379,6 +385,7 @@ export function installBrowserRpcShim() {
         .toLowerCase()
         .includes(cfg.countLogsIncluding.toLowerCase())
     ) {
+      if (shim.logHits === 0) shim.receiptsAtFirstLog = shim.receiptHits;
       shim.logHits += 1;
     }
     if (
@@ -588,20 +595,31 @@ export function installBrowserRpcShim() {
       request = undefined;
     }
     if (!request) return orig(input, init);
+    const countReceipt = (item: JsonRpc) => {
+      if (readConfig().countReceipts && item.method === 'eth_getTransactionReceipt') shim.receiptHits += 1;
+    };
     if (Array.isArray(request)) {
       const replaced = await Promise.all(request.map(item => answer(url, item, input, init, false)));
-      if (replaced.every(item => item === null)) return orig(input, init);
+      if (replaced.every(item => item === null)) {
+        const response = await orig(input, init);
+        request.forEach(countReceipt);
+        return response;
+      }
       const bodies = await Promise.all(
         request.map(async (item, index) => {
           if (replaced[index]) return replaced[index].json();
           const one = await orig(url, { ...init, body: JSON.stringify(item) });
+          countReceipt(item);
           return one.json();
         })
       );
       return json(bodies);
     }
     const replaced = await answer(url, request, input, init, true);
-    return replaced || orig(input, init);
+    if (replaced) return replaced;
+    const response = await orig(input, init);
+    countReceipt(request);
+    return response;
   };
 
   window.__rpcShim = shim as Window['__rpcShim'];

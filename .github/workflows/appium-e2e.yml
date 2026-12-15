@@ -1,9 +1,21 @@
 name: Device E2E
 
-# Called by the nightly workflow. It downloads the vnet-data artifact that caller uploaded.
+# Called by the nightly workflow. The caller passes VNet IDs and snapshot IDs.
+# One step looks the Admin RPC URLs up and writes them on the runner. That is
+# the only step with TENDERLY_API_KEY. Install, the driver, and the emulator
+# do not receive it. The URLs stay off outputs and artifacts.
 
 on:
   workflow_call:
+    inputs:
+      vnet-ids:
+        description: 'Base64 JSON of {NETWORK, TENDERLY_TESTNET_ID}. No RPC URLs.'
+        required: true
+        type: string
+      snapshots:
+        description: 'Base64 snapshot IDs, one per network.'
+        required: true
+        type: string
     secrets:
       TENDERLY_API_KEY:
         required: true
@@ -25,9 +37,16 @@ jobs:
       VITE_TERMS_ENDPOINT: 'https://staging-api.sky.money/terms-acceptance'
       VITE_GEO_BYPASS: 'true'
       VITE_PROXY_ORIGIN: 'https://staging-proxy.sky.money'
-      TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
 
     steps:
+      # Audit, not block. The action's default is block, and the emulator
+      # reaches Google hosts this file does not yet list. After one nightly,
+      # the insights link is the allowlist (GitHub, npm, Tenderly, Google).
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - name: Checkout code
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
@@ -69,18 +88,18 @@ jobs:
           java-version: '17'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Download VNet data
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: vnet-data
-
-      - name: Verify VNet files
+      - name: Restore VNet data from IDs
         run: |
+          VNET_IDS="$(printf '%s' "$VNET_IDS_B64" | base64 -d)" node ./scripts/restoreVnetData.ts
+          printf '%s' "$VNET_SNAPSHOTS_B64" | base64 -d > apps/webapp/src/test/e2e/persistent-vnet-snapshots.json
           test -s tenderlyTestnetData.json
           test -s apps/webapp/src/test/e2e/persistent-vnet-snapshots.json
-          echo "VNet files ready"
+        env:
+          TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
+          VNET_IDS_B64: ${{ inputs.vnet-ids }}
+          VNET_SNAPSHOTS_B64: ${{ inputs.snapshots }}
 
       - name: Run device E2E tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -98,8 +117,24 @@ jobs:
           disable-animations: true
           script: bash apps/webapp/run-appium-ci.sh
 
-      - name: Upload device logs (if failed)
+      # Appium logs execute() arguments, which include the fork RPC URLs.
+      - name: Scrub fork URLs from device logs
+        id: scrub-logs
         if: failure()
+        run: |
+          redact() {
+            local file="$1"
+            if [ ! -f "$file" ]; then
+              return 0
+            fi
+            sed -E 's#https://[^[:space:]'\''"]*tenderly\.co/[^[:space:]'\''"]*#https://tenderly.example/redacted#g' "$file" > "$file.redacted"
+            mv "$file.redacted" "$file"
+          }
+          redact appium-server.log
+          redact vite-dev.log
+
+      - name: Upload device logs (if failed)
+        if: failure() && steps.scrub-logs.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: appium-logs-${{ github.run_id }}

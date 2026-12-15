@@ -54,6 +54,8 @@ catalog:
   '@wdio/mocha-framework': ^10.2.0
   '@wdio/spec-reporter': ^10.2.0
   appium: ^3.9.1
+  # Exact: the nightly installs this driver from the lockfile, not from npm at runtime.
+  appium-uiautomator2-driver: 8.7.3
   class-variance-authority: ^0.7.1
   date-fns: ^4.4.0
   embla-carousel-react: ^8.6.0
@@ -129,6 +131,7 @@ allowBuilds:
   '@reown/appkit': false
   '@sentry/cli': false
   appium: false
+  appium-uiautomator2-driver: false
   bufferutil: false
   core-js: false
   edgedriver: false

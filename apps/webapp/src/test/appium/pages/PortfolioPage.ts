@@ -1,4 +1,5 @@
 import { browser, $ } from '@wdio/globals';
+import { tapButtonLabel, tapTestId } from '../tap';
 import { getAddress, isAddress, type Address } from 'viem';
 import { NetworkName } from '../../e2e/utils/constants';
 import { PT_SUSDS_EXPIRY_SEC } from '../../e2e/utils/pendleE2e';
@@ -9,30 +10,9 @@ import { isDevtoolsDisconnect, visit } from '../visit';
 
 const GEO = 'geo_module_fixed=true';
 
-/** Clicks by test id inside the page, so a control at the screen edge is still reached. */
-const clickInPage = async (testId: string) => {
-  const clicked = await browser.execute((id: string) => {
-    const el = document.querySelector(`[data-testid="${id}"]`);
-    if (!(el instanceof HTMLElement)) return false;
-    el.click();
-    return true;
-  }, testId);
-  if (!clicked) throw new Error(`No element [data-testid="${testId}"] to click`);
-};
+const clickInPage = (testId: string) => tapTestId(testId);
 
-const clickVisibleButton = async (label: string) => {
-  const clicked = await browser.execute((name: string) => {
-    const matches = [...document.querySelectorAll('button')].filter(el => {
-      if (!(el instanceof HTMLButtonElement)) return false;
-      return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === name;
-    });
-    const button = matches.find(el => el.getClientRects().length > 0) ?? matches[0];
-    if (!(button instanceof HTMLElement)) return false;
-    button.click();
-    return true;
-  }, label);
-  if (!clicked) throw new Error(`No visible button "${label}"`);
-};
+const clickVisibleButton = (label: string) => tapButtonLabel(label);
 
 /** Chrome on a phone, for /portfolio. Selectors stay here. */
 export class PortfolioPage {
