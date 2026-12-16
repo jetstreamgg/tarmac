@@ -275,8 +275,8 @@ describe('SavingsPositionCard — position routing', () => {
       expect(h.launch.mock.calls[0][0].title).toBe('Withdraw from Sky Savings');
     });
 
-    it('shows the view-only supply card without a position', () => {
-      renderCard('view-only');
+    it.each(['view-only', 'connect-wallet'] as const)('shows the view-only supply card when %s', access => {
+      renderCard(access);
       expect(screen.getByTestId('savings-supply-card').dataset.viewOnly).toBe('true');
     });
 

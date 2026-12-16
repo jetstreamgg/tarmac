@@ -27,6 +27,7 @@ const h = vi.hoisted(() => ({
   chainId: 1,
   balanceChainIds: [] as (number | undefined)[],
   connected: true,
+  connect: vi.fn(),
   ptBalance: 0n as bigint,
   unread: false,
   walletBalance: 0n as bigint,
@@ -47,6 +48,8 @@ vi.mock('posthog-js/react', async () => {
   const posthog = (await import('posthog-js')).default;
   return { usePostHog: () => posthog };
 });
+
+vi.mock('@/modules/ui/hooks/useCustomConnectModal', () => ({ useCustomConnectModal: () => h.connect }));
 
 vi.mock('wagmi', async importOriginal => {
   const actual = await importOriginal<typeof import('wagmi')>();
@@ -433,8 +436,18 @@ describe('PendlePositionCard', () => {
       expect(screen.queryByTestId('pendle-position-supply')).toBeNull();
     });
 
-    it.each([true, false])('is view only without a position (connected: %s)', connected => {
-      h.connected = connected;
+    it('asks for a wallet instead of calling a disconnected user view only', () => {
+      h.connected = false;
+      renderCard(MARKET, 'connect-wallet');
+
+      expect(screen.getByTestId('product-availability')).toBeTruthy();
+      expect(screen.queryByTestId('restriction-learn-more')).toBeNull();
+      expect(screen.queryByTestId('pendle-supply-cta')).toBeNull();
+      fireEvent.click(screen.getByTestId('restriction-connect-wallet'));
+      expect(h.connect).toHaveBeenCalledTimes(1);
+    });
+
+    it('is view only without a position', () => {
       renderCard(MARKET, 'view-only');
 
       expect(screen.getByTestId('product-availability').textContent).toBe(

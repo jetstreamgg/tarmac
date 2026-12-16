@@ -167,7 +167,7 @@ describe('SavingsProductDetail region restriction', () => {
     expect(screen.getByTestId('mock-position').dataset.access).toBe(access);
   });
 
-  it.each(['full', 'loading'] as const)('shows no badge when %s', access => {
+  it.each(['full', 'loading', 'connect-wallet'] as const)('shows no badge when %s', access => {
     h.access = access;
     renderDetail();
 

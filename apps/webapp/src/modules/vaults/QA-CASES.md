@@ -35,20 +35,22 @@ APP-266 lands a V2 product page.
 
 ## 2. Behavioral QA matrix
 
-| #   | Case                                                      | Verdict  | Evidence                                                    |
-| --- | --------------------------------------------------------- | -------- | ----------------------------------------------------------- |
-| A-1 | USDC Risk Capital detail: chart + strategy + transactions | **pass** | `vaults-morpho.spec.ts` read smoke                          |
-| A-2 | Disconnected: supply CTA opens connect modal              | **pass** | `VaultSupplyCard.test.tsx`                                  |
-| A-3 | Position card after first supply                          | **pass** | `vaults-morpho.spec.ts`                                     |
-| A-4 | Bare `/earn/vaults` redirects to `/earn`                  | **pass** | `destinations.test.ts`                                      |
-| A-5 | Unknown vault redirects to `/earn`                        | **pass** | `VaultDetailPage.tsx`, orchestration                        |
-| A-6 | Spark sUSDT legacy widget renders (flag-gated)            | **pass** | `vaults-spark.spec.ts` (legacy UI)                          |
-| A-7 | Morpho vault claim CTA when Merkl rewards accrued         | **pass** | `vaultPositionCard.rewards.test.tsx`                        |
-| B-1 | Supply modal: invalid amount disables Review              | **pass** | `vaults-morpho.spec.ts`, `useVaultTransactionForm.test.tsx` |
-| B-2 | Max chip fills wallet balance                             | **pass** | `vaults-morpho.spec.ts`                                     |
-| B-3 | Morpho USDC vault supply + withdraw round-trip            | **pass** | `vaults-morpho.spec.ts`                                     |
-| B-4 | Liquidity-constrained supply notice                       | **pass** | `VaultModalForm` + `useVaultTransactionForm.test.tsx`       |
-| C-1 | Spark sUSDT supply/withdraw via legacy widget             | **pass** | `vaults-spark.spec.ts` (legacy testids)                     |
+| #   | Case                                                                                                                                  | Verdict  | Evidence                                                    |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------- |
+| A-1 | USDC Risk Capital detail: chart + strategy + transactions                                                                             | **pass** | `vaults-morpho.spec.ts` read smoke                          |
+| A-2 | Disconnected: supply CTA opens connect modal                                                                                          | **pass** | `VaultSupplyCard.test.tsx`                                  |
+| A-3 | Position card after first supply                                                                                                      | **pass** | `vaults-morpho.spec.ts`                                     |
+| A-4 | Bare `/earn/vaults` redirects to `/earn`                                                                                              | **pass** | `destinations.test.ts`                                      |
+| A-5 | Unknown vault redirects to `/earn`                                                                                                    | **pass** | `VaultDetailPage.tsx`, orchestration                        |
+| A-6 | Spark sUSDT legacy widget renders (flag-gated)                                                                                        | **pass** | `vaults-spark.spec.ts` (legacy UI)                          |
+| A-7 | Morpho vault claim CTA when Merkl rewards accrued                                                                                     | **pass** | `vaultPositionCard.rewards.test.tsx`                        |
+| A-8 | Restricted region, no wallet: Availability line and Connect wallet (connects only, no supply queued); no title badge                  | **pass** | `VaultSupplyCard.test.tsx`, `usePositionAccess.test.tsx`    |
+| A-9 | Restricted region, connected: "Withdraw only" with a position, "View only" without; a skeleton until the wallet and balance are known | **pass** | `productPages.test.tsx`, `usePositionAccess.test.tsx`       |
+| B-1 | Supply modal: invalid amount disables Review                                                                                          | **pass** | `vaults-morpho.spec.ts`, `useVaultTransactionForm.test.tsx` |
+| B-2 | Max chip fills wallet balance                                                                                                         | **pass** | `vaults-morpho.spec.ts`                                     |
+| B-3 | Morpho USDC vault supply + withdraw round-trip                                                                                        | **pass** | `vaults-morpho.spec.ts`                                     |
+| B-4 | Liquidity-constrained supply notice                                                                                                   | **pass** | `VaultModalForm` + `useVaultTransactionForm.test.tsx`       |
+| C-1 | Spark sUSDT supply/withdraw via legacy widget                                                                                         | **pass** | `vaults-spark.spec.ts` (legacy testids)                     |
 
 ---
 

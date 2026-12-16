@@ -53,9 +53,9 @@ import { FixedYieldTerm } from '@/modules/earn/components/FixedYieldTerm';
 import {
   AvailabilityStat,
   FixedYieldWithdrawOnlyNote,
-  RestrictionLearnMoreButton
+  ViewOnlyAction
 } from '@/modules/geo-config/components/ProductRestriction';
-import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
+import { isSupplyCardViewOnly, type ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
 /**
  * No-position Pendle entry card (Figma 486:33862): "Supply USDS/USDC and earn
@@ -179,7 +179,7 @@ function PendleSupplyCard({
       }
       cta={
         viewOnly ? (
-          <RestrictionLearnMoreButton />
+          <ViewOnlyAction />
         ) : (
           <Button
             variant="primary"
@@ -473,7 +473,7 @@ export function PendlePositionCard({
         fixedApy={stats?.impliedApy}
         rateBreakdown={rateBreakdown}
         remainingDays={remainingDays}
-        viewOnly={access === 'view-only'}
+        viewOnly={isSupplyCardViewOnly(access)}
         onSupply={() => openSupply(market)}
       />
     );

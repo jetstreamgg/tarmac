@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
+import { useConnection } from 'wagmi';
 import { ArrowUpFromLine, Eye } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ProductStat } from '@/components/product/ProductCard';
+import { useCustomConnectModal } from '@/modules/ui/hooks/useCustomConnectModal';
 import { RESTRICTION_LEARN_MORE_URL } from '../constants';
 import { useJurisdictionLabel } from '../hooks/useJurisdictionLabel';
 import type { ProductAccess } from '../hooks/useProductAccess';
@@ -123,8 +125,7 @@ export function AvailabilityStat() {
   );
 }
 
-/** Takes the place of a view-only supply card's Supply button. */
-export function RestrictionLearnMoreButton() {
+function RestrictionLearnMoreButton() {
   return (
     <Button asChild variant="secondary" size="l" className="w-full">
       <a
@@ -137,4 +138,29 @@ export function RestrictionLearnMoreButton() {
       </a>
     </Button>
   );
+}
+
+/** Only connects: unlike Supply's, this click has no action to resume afterwards. */
+function RestrictionConnectButton() {
+  const connect = useCustomConnectModal();
+  return (
+    <Button
+      variant="primary"
+      size="l"
+      className="w-full"
+      onClick={connect}
+      data-testid="restriction-connect-wallet"
+    >
+      <Trans>Connect wallet</Trans>
+    </Button>
+  );
+}
+
+/**
+ * Takes the place of a view-only supply card's Supply button. Without a wallet
+ * it asks for one, so a returning holder finds their position (Figma 5068:95655).
+ */
+export function ViewOnlyAction() {
+  const { isConnected } = useConnection();
+  return isConnected ? <RestrictionLearnMoreButton /> : <RestrictionConnectButton />;
 }

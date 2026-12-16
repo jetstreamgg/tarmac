@@ -30,10 +30,10 @@ import { useStUsdsModal } from '../hooks/useStUsdsModal';
 import { NO_VALUE, USER_RISKS_STUSDS_URL } from '@/lib/constants';
 import {
   AvailabilityStat,
-  RestrictionLearnMoreButton,
+  ViewOnlyAction,
   WithdrawOnlyNote
 } from '@/modules/geo-config/components/ProductRestriction';
-import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
+import { isSupplyCardViewOnly, type ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
 /**
  * No-position stUSDS entry card: "Supply USDS and earn X%" headline, the
@@ -147,7 +147,7 @@ function StUsdsSupplyCard({
       }
       cta={
         viewOnly ? (
-          <RestrictionLearnMoreButton />
+          <ViewOnlyAction />
         ) : (
           <Button
             variant="primary"
@@ -210,7 +210,9 @@ export function StUsdsPositionCard({ access }: { access: ProductAccess }) {
   }
 
   if (suppliedUsds === 0n) {
-    return <StUsdsSupplyCard rate={rate} viewOnly={access === 'view-only'} onSupply={() => openSupply()} />;
+    return (
+      <StUsdsSupplyCard rate={rate} viewOnly={isSupplyCardViewOnly(access)} onSupply={() => openSupply()} />
+    );
   }
   const withdrawOnly = access === 'withdraw-only';
 

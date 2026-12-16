@@ -26,30 +26,33 @@ section `🟢 Earn: Sky Savings` (`772:60818`).
 | Confirm Withdrawal (`859:36377`)                                | Withdraw confirm                                  | implemented | On-chain oracle in hooks tests             |
 | Portfolio (Active) / Positions / Supply (`859:36033`)           | Same modal from Portfolio                         | implemented | Shared modal; portfolio e2e not duplicated |
 | Portfolio (Active) / Positions / Supply Filled (`859:36086`)    | Post-supply modal state                           | implemented | Same component                             |
+| Earn / Savings / US restricted, no wallet (`5068:95648`)        | Supply card asks for a wallet                     | implemented | Our jurisdiction wording, no flag          |
 
 **Status legend:** `implemented` · `partial` · `missing` · `deferred`
 
-No `missing` or `deferred` savings frames in the swept section.
+No `missing` or `deferred` savings frames in the swept section. The US restricted frame is in section `5068:95457`.
 
 ---
 
 ## 2. Behavioral QA matrix
 
-| #   | Case                                                  | Verdict  | Evidence                                                              |
-| --- | ----------------------------------------------------- | -------- | --------------------------------------------------------------------- |
-| A-1 | Product page renders chart + transactions (connected) | **pass** | `mainnet-savings.spec.ts` read smoke                                  |
-| A-2 | Disconnected: supply CTA opens connect modal          | **pass** | `SavingsSupplyCard.test.tsx`                                          |
-| A-3 | Position card replaces supply CTA after first supply  | **pass** | `mainnet-savings.spec.ts` supply/withdraw                             |
-| A-4 | Transactions filter (All / Supply / Withdraw)         | **pass** | `SavingsTransactionsFilter.test.tsx`, `SavingsProductDetail.test.tsx` |
-| B-1 | Supply modal: invalid amount disables Review          | **pass** | `mainnet-savings.spec.ts`, `SavingsModalForm.test.tsx`                |
-| B-2 | Max chip fills wallet balance                         | **pass** | `mainnet-savings.spec.ts`, `SavingsModalForm.test.tsx`                |
-| B-3 | Mainnet USDS supply + withdraw round-trip             | **pass** | `mainnet-savings.spec.ts`                                             |
-| B-4 | Mainnet DAI supply via upgrade-and-supply bundle      | **pass** | `mainnet-savings.spec.ts`, `useSavingsLaunch.dai.test.tsx`            |
-| B-5 | USDC supply gate (geo / availability)                 | **pass** | `useUsdcSupplyGate.test.tsx`, `SavingsModalForm.test.tsx`             |
-| C-1 | L2 USDS + USDC supply and withdraw                    | **pass** | `l2-savings.ts` runner (four L2 specs)                                |
-| C-2 | L2 batch wallet: approve+supply bundled               | **pass** | `l2-savings.ts` batch test                                            |
-| D-1 | Parallel worker account isolation                     | **pass** | `mainnet-savings-parallel.spec.ts` (V2 rewrite)                       |
-| D-2 | Network switch preserves savings route                | **pass** | `network-switching.spec.ts` (Shell boundary)                          |
+| #   | Case                                                                                                                                  | Verdict  | Evidence                                                              |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------- |
+| A-1 | Product page renders chart + transactions (connected)                                                                                 | **pass** | `mainnet-savings.spec.ts` read smoke                                  |
+| A-2 | Disconnected: supply CTA opens connect modal                                                                                          | **pass** | `SavingsSupplyCard.test.tsx`                                          |
+| A-3 | Position card replaces supply CTA after first supply                                                                                  | **pass** | `mainnet-savings.spec.ts` supply/withdraw                             |
+| A-4 | Transactions filter (All / Supply / Withdraw)                                                                                         | **pass** | `SavingsTransactionsFilter.test.tsx`, `SavingsProductDetail.test.tsx` |
+| A-5 | Restricted region, no wallet: Availability line and Connect wallet (connects only, no supply queued); no title badge                  | **pass** | `SavingsSupplyCard.test.tsx`, `usePositionAccess.test.tsx`            |
+| A-6 | Restricted region, connected: "Withdraw only" with a position, "View only" without; a skeleton until the wallet and balance are known | **pass** | `SavingsProductDetail.test.tsx`, `usePositionAccess.test.tsx`         |
+| B-1 | Supply modal: invalid amount disables Review                                                                                          | **pass** | `mainnet-savings.spec.ts`, `SavingsModalForm.test.tsx`                |
+| B-2 | Max chip fills wallet balance                                                                                                         | **pass** | `mainnet-savings.spec.ts`, `SavingsModalForm.test.tsx`                |
+| B-3 | Mainnet USDS supply + withdraw round-trip                                                                                             | **pass** | `mainnet-savings.spec.ts`                                             |
+| B-4 | Mainnet DAI supply via upgrade-and-supply bundle                                                                                      | **pass** | `mainnet-savings.spec.ts`, `useSavingsLaunch.dai.test.tsx`            |
+| B-5 | USDC supply gate (geo / availability)                                                                                                 | **pass** | `useUsdcSupplyGate.test.tsx`, `SavingsModalForm.test.tsx`             |
+| C-1 | L2 USDS + USDC supply and withdraw                                                                                                    | **pass** | `l2-savings.ts` runner (four L2 specs)                                |
+| C-2 | L2 batch wallet: approve+supply bundled                                                                                               | **pass** | `l2-savings.ts` batch test                                            |
+| D-1 | Parallel worker account isolation                                                                                                     | **pass** | `mainnet-savings-parallel.spec.ts` (V2 rewrite)                       |
+| D-2 | Network switch preserves savings route                                                                                                | **pass** | `network-switching.spec.ts` (Shell boundary)                          |
 
 ---
 

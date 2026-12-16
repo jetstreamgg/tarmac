@@ -30,17 +30,19 @@ with vault-family product pages is documented as partial with product decision D
 
 ## 2. Behavioral QA matrix
 
-| #   | Case                                                 | Verdict   | Evidence                                                                             |
-| --- | ---------------------------------------------------- | --------- | ------------------------------------------------------------------------------------ |
-| A-1 | Detail page renders chart + transactions (connected) | **pass**  | `stusds.spec.ts` read smoke                                                          |
-| A-2 | Disconnected: supply CTA opens connect modal         | **pass**  | `StUsdsPositionCard.test.tsx`                                                        |
-| A-3 | `/earn/expert` redirects to `/earn/stusds`           | **pass**  | `stusds.spec.ts`, `destinations.test.ts`                                             |
-| A-4 | Provider notice in supply modal                      | **pass*** | `StUsdsProviderNotice` component tests; e2e omits notice when native route is silent |
-| A-5 | Expert risk acknowledgement gates Review             | **pass**  | `StUsdsModalForm` tests, `useStUsdsTransactionForm.test.tsx`                         |
-| A-6 | Price impact acknowledgement when high               | **pass**  | `StUsdsModalForm` tests                                                              |
-| B-1 | Supply modal: invalid amount disables Review         | **pass**  | `stusds.spec.ts`, `useStUsdsTransactionForm.test.tsx`                                |
-| B-2 | Provider switching between allocators                | **pass**  | `useStUsdsTransactionForm.test.tsx` — e2e deferred (see §3)                          |
-| B-3 | USDS supply + withdraw round-trip                    | **pass**  | `useStUsdsLaunch.test.tsx`; e2e write fixme                                          |
+| #   | Case                                                                                                                                  | Verdict   | Evidence                                                                             |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------ |
+| A-1 | Detail page renders chart + transactions (connected)                                                                                  | **pass**  | `stusds.spec.ts` read smoke                                                          |
+| A-2 | Disconnected: supply CTA opens connect modal                                                                                          | **pass**  | `StUsdsPositionCard.test.tsx`                                                        |
+| A-3 | `/earn/expert` redirects to `/earn/stusds`                                                                                            | **pass**  | `stusds.spec.ts`, `destinations.test.ts`                                             |
+| A-4 | Provider notice in supply modal                                                                                                       | **pass*** | `StUsdsProviderNotice` component tests; e2e omits notice when native route is silent |
+| A-5 | Expert risk acknowledgement gates Review                                                                                              | **pass**  | `StUsdsModalForm` tests, `useStUsdsTransactionForm.test.tsx`                         |
+| A-6 | Price impact acknowledgement when high                                                                                                | **pass**  | `StUsdsModalForm` tests                                                              |
+| A-7 | Restricted region, no wallet: Availability line and Connect wallet (connects only, no supply queued); no title badge                  | **pass**  | `StUsdsPositionCard.test.tsx`, `usePositionAccess.test.tsx`                          |
+| A-8 | Restricted region, connected: "Withdraw only" with a position, "View only" without; a skeleton until the wallet and balance are known | **pass**  | `productPages.test.tsx`, `usePositionAccess.test.tsx`                                |
+| B-1 | Supply modal: invalid amount disables Review                                                                                          | **pass**  | `stusds.spec.ts`, `useStUsdsTransactionForm.test.tsx`                                |
+| B-2 | Provider switching between allocators                                                                                                 | **pass**  | `useStUsdsTransactionForm.test.tsx` — e2e deferred (see §3)                          |
+| B-3 | USDS supply + withdraw round-trip                                                                                                     | **pass**  | `useStUsdsLaunch.test.tsx`; e2e write fixme                                          |
 
 ---
 

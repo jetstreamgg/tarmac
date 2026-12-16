@@ -18,10 +18,7 @@ import {
   type OriginSymbol
 } from './SavingsOriginSelect';
 import { NO_VALUE } from '@/lib/constants';
-import {
-  AvailabilityStat,
-  RestrictionLearnMoreButton
-} from '@/modules/geo-config/components/ProductRestriction';
+import { AvailabilityStat, ViewOnlyAction } from '@/modules/geo-config/components/ProductRestriction';
 
 /**
  * No-position Savings entry card (Figma: undeposited state). Shown when the user
@@ -148,7 +145,7 @@ export function SavingsSupplyCard({ viewOnly, onSupply }: { viewOnly: boolean; o
       }
       cta={
         viewOnly ? (
-          <RestrictionLearnMoreButton />
+          <ViewOnlyAction />
         ) : (
           <Button
             variant="primary"
