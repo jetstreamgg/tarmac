@@ -129,7 +129,9 @@ function AssetRow({
   ctaLabel: ReactNode;
   onStartEarning: () => void;
 }) {
-  const valueColor = asset.isRestricted ? 'text-fgSecondary' : 'text-text';
+  // Light's fg-secondary is nearly its fg-primary, so a dimmed row goes a step lighter there.
+  const valueColor = asset.isRestricted ? 'text-fgSecondary light:text-fgTertiary' : 'text-text';
+  const captionColor = asset.isRestricted ? 'text-textSecondary light:text-fgTertiary' : 'text-textSecondary';
   return (
     <div
       className={cn(
@@ -167,7 +169,7 @@ function AssetRow({
             <Text
               tag="span"
               variant="captionSm"
-              className="text-textSecondary text-[11px] leading-4 md:text-xs"
+              className={cn('text-[11px] leading-4 md:text-xs', captionColor)}
             >
               {asset.name}
             </Text>
@@ -186,7 +188,7 @@ function AssetRow({
           <Text
             tag="span"
             variant="captionSm"
-            className="text-textSecondary text-[11px] leading-4 md:text-xs"
+            className={cn('text-[11px] leading-4 md:text-xs', captionColor)}
           >
             {formatUsd(asset.amountUsd)}
           </Text>
