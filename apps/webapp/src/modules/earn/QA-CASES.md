@@ -37,7 +37,7 @@ No `missing` or `deferred` marketplace frames in the swept section.
 | A-5  | `#earn-opportunities` deep link scrolls to heading         | **pass** | `EarnPage.test.tsx`                                                  |
 | A-6  | Filter edit drops hash (no re-scroll)                      | **pass** | `EarnPage.test.tsx`                                                  |
 | A-7  | Row click navigates to product detail                      | **pass** | `network-switching.spec.ts`, `earn-marketplace.spec.ts`              |
-| A-8  | Restricted region: one list, every product opens           | **pass** | `EarnPage.test.tsx`                                                  |
+| A-8  | Restricted region: one list, every product opens           | **pass** | `EarnPage.test.tsx`, `restricted-region.spec.ts`                     |
 | A-9  | Matured Pendle "Requires action" section                   | **pass** | `EarnPage.test.tsx` (mocked matured positions)                       |
 | A-10 | Earn marketplace never auto-switches network on nav        | **pass** | `network-switching.spec.ts` A2 control                               |
 | A-11 | Mobile marketplace layout                                  | **n/e**  | No shippable mobile-specific earn comp beyond responsive breakpoints |
@@ -54,33 +54,40 @@ page object `pages/EarnMarketplacePage.ts`.
 
 ### Promotions
 
-| #   | Spec                                   | Contract                     | Covers (§2) | Why promoted                                    |
-| --- | -------------------------------------- | ---------------------------- | ----------- | ----------------------------------------------- |
-| 1   | smoke: marketplace shell               | `earn-marketplace-default`   | A-1         | Core destination; catches route/build breakage  |
-| 2   | smoke: token URL filter                | `earn-marketplace-filter`    | A-2, A-4    | Public deep-link API from Portfolio idle supply |
-| 3   | smoke: row navigates to savings detail | `earn-marketplace-drilldown` | A-7         | Drill-down IA contract                          |
+| #   | Spec                                                                                              | Contract                     | Covers (§2) | Why promoted                                                 |
+| --- | ------------------------------------------------------------------------------------------------- | ---------------------------- | ----------- | ------------------------------------------------------------ |
+| 1   | smoke: marketplace shell                                                                          | `earn-marketplace-default`   | A-1         | Core destination; catches route/build breakage               |
+| 2   | smoke: token URL filter                                                                           | `earn-marketplace-filter`    | A-2, A-4    | Public deep-link API from Portfolio idle supply              |
+| 3   | smoke: row navigates to savings detail                                                            | `earn-marketplace-drilldown` | A-7         | Drill-down IA contract                                       |
+| 4   | restricted: one list, products open (`restricted-region.spec.ts`)                                 | `restricted-product`         | A-8         | A restricted user must still reach every product to withdraw |
+| 5   | restricted: five product pages ask for a wallet, then are view only (`restricted-region.spec.ts`) | `restricted-product`         | A-8         | Supply must be closed on every restricted product            |
 
 ### Rejections
 
-| Candidate                             | Why not e2e                            |
-| ------------------------------------- | -------------------------------------- |
-| Risk hover tooltip copy               | Design-review + `EarnTable.test.tsx`   |
-| Featured card wide layout             | Visual; `EarnFeaturedCards.test.tsx`   |
-| Restricted region states              | Geo mock heavy; `EarnPage.test.tsx`    |
-| Requires-action matured Pendle writes | Pendle module e2e (skipped scaffold)   |
-| Sort column toggles                   | `EarnTable.test.tsx`                   |
-| Hash scroll pixel position            | `EarnPage.test.tsx` scrollIntoView spy |
+| Candidate                             | Why not e2e                                    |
+| ------------------------------------- | ---------------------------------------------- |
+| Risk hover tooltip copy               | Design-review + `EarnTable.test.tsx`           |
+| Featured card wide layout             | Visual; `EarnFeaturedCards.test.tsx`           |
+| Restricted region copy                | Copy may change (APP-741); specs read test ids |
+| Requires-action matured Pendle writes | Pendle module e2e (skipped scaffold)           |
+| Sort column toggles                   | `EarnTable.test.tsx`                           |
+| Hash scroll pixel position            | `EarnPage.test.tsx` scrollIntoView spy         |
 
 ### Cross-module coverage
+
+Restricted region: withdrawals from each product are in `restricted-region-withdraw.spec.ts`, and Stake and Convert
+staying usable in `restricted-region.spec.ts`. Both mock the geo config with `restrictRegion()`.
 
 Network-switch matrix cases that touch Earn rows remain in
 `network-switching.spec.ts` (Shell/Earn boundary) — not duplicated here.
 
 ### Migration (`e2e-migration.md`)
 
-| Spec                       | State        | Notes                                                              |
-| -------------------------- | ------------ | ------------------------------------------------------------------ |
-| `earn-marketplace.spec.ts` | rewritten-V2 | First dedicated Earn marketplace e2e; **Gate 7: 3/3** (2026-08-27) |
+| Spec                                 | State        | Notes                                                              |
+| ------------------------------------ | ------------ | ------------------------------------------------------------------ |
+| `earn-marketplace.spec.ts`           | rewritten-V2 | First dedicated Earn marketplace e2e; **Gate 7: 3/3** (2026-08-27) |
+| `restricted-region.spec.ts`          | new-V2       | APP-739; also covers Shell, Portfolio, Stake and Convert           |
+| `restricted-region-withdraw.spec.ts` | new-V2       | APP-739; on-chain withdrawals as a restricted user                 |
 
 **Module complete (Gates 1–7):** Marketplace IA §1–§2 · drill-down + filter e2e · contracts + `EarnMarketplacePage` · product writes delegated to sub-module specs · Gate 7 green.
 
