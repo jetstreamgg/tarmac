@@ -5,7 +5,7 @@ import { Trans } from '@lingui/react/macro';
 import { useAvailableTokenRewardContracts, useTransactionFlow } from '@/hooks';
 import { useModalFeeCell } from '@/modules/ui/hooks/useModalFeeCell';
 import { useShouldUseBatch } from '@/modules/ui/hooks/engineLaunch';
-import { familyMainnetId, formatUsd } from '@/utils';
+import { formatUsd } from '@/utils';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/modules/layout/components/Typography';
 import { ModalSummaryGrid } from '@/components/product/ModalSummaryGrid';
@@ -266,24 +266,15 @@ export function ClaimRewardsPanel({ sessionId, scope }: { sessionId: string; sco
     analytics
   });
 
-  // All four engines are on the family's Ethereum chain. Named from that, not
-  // the connected chain: a Pendle claim can open from an L2, and the modal's
-  // chain guard then moves the wallet over.
-  const engineChainId = familyMainnetId(chainId);
-  const networkName = useNetworkName(engineChainId, NO_VALUE);
+  // All four engines are mainnet, so the network is the connected chain.
+  const networkName = useNetworkName(chainId, NO_VALUE);
 
   // [Network fee | Network] (Figma 1036:190091). Fee is stubbed like the other modules.
   const gridRows = toGridCells(
     [
       [
         { label: NETWORK_FEE_LABEL, kind: 'single', value: feeCell.fee?.formatted ?? NO_VALUE },
-        {
-          label: t`Network`,
-          kind: 'single',
-          value: networkName,
-          network: true,
-          networkChainId: engineChainId
-        }
+        { label: t`Network`, kind: 'single', value: networkName, network: true }
       ]
     ],
     'claim-modal-row',

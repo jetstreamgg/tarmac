@@ -154,22 +154,12 @@ describe('pendleAdapter (APP-717)', () => {
       expect(claimable({ kind: 'pendle' }).isLoading).toBe(true);
     });
 
-    it('reads its own scopes off Ethereum, so a wallet on an L2 is offered the claim', () => {
-      h.chainId = 8453;
-      h.claims = [usds];
-
-      const result = claimable({ kind: 'pendle-market', marketAddress: MARKET_A });
-
-      expect(result.rewards.map(reward => reward.tokenSymbol)).toEqual(['USDS']);
-      expect(h.enabledSeen.every(enabled => enabled === true)).toBe(true);
-    });
-
-    it('stays out of the shared "all" scope off Ethereum and skips the reads there', () => {
+    it('offers nothing off Ethereum and skips the reads there', () => {
       h.chainId = 8453;
       h.claims = [usds];
       h.status = 'loading';
 
-      const result = claimable({ kind: 'all' });
+      const result = claimable({ kind: 'pendle' });
 
       expect(result.rewards).toEqual([]);
       expect(result.isLoading).toBe(false);
@@ -241,15 +231,14 @@ describe('pendleAdapter (APP-717)', () => {
     expect(h.mutate).toHaveBeenCalledWith();
   });
 
-  it('usePendleClaimStatus passes the status through on any chain', () => {
+  it('usePendleClaimStatus passes the status through, with the same chain gate', () => {
     h.status = 'unavailable';
     expect(renderHook(() => usePendleClaimStatus()).result.current).toBe('unavailable');
-    expect(h.enabledSeen).not.toContain(false);
+    expect(h.enabledSeen).toEqual([true]);
 
     h.chainId = 8453;
     h.enabledSeen = [];
-    h.status = 'ready';
-    expect(renderHook(() => usePendleClaimStatus()).result.current).toBe('ready');
-    expect(h.enabledSeen).not.toContain(false);
+    renderHook(() => usePendleClaimStatus());
+    expect(h.enabledSeen).toEqual([false]);
   });
 });
