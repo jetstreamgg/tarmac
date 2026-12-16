@@ -45,9 +45,16 @@ export default ({ mode }: { mode: modeEnum }) => {
     ? FORK_L2_NETWORKS.map(network => tenderlyForkRpcUrl(TENDERLY_RPC_NAME, network)).join(' ')
     : '';
   const PROXY_ORIGIN = process.env.VITE_PROXY_ORIGIN || '';
-  const CCTP_FORK_IRIS_ORIGIN = process.env.VITE_CCTP_FORK_IRIS_URL
-    ? new URL(process.env.VITE_CCTP_FORK_IRIS_URL).origin
-    : '';
+  // A path (`/__fork-iris`) is same-origin, already covered by 'self'. An absolute URL adds its origin.
+  const CCTP_FORK_IRIS_ORIGIN = (() => {
+    const value = process.env.VITE_CCTP_FORK_IRIS_URL;
+    if (!value) return '';
+    try {
+      return new URL(value).origin;
+    } catch {
+      return '';
+    }
+  })();
 
   // TODO: Update the githubusercontent.com url when the terms document is ready in the right location
   // connect-src includes `data:` so the MetaMask SDK can fetch its embedded fox-logo SVG, which is

@@ -1,0 +1,27 @@
+{
+  "name": "@jetstreamgg/device-tests",
+  "type": "module",
+  "version": "1.1.0",
+  "private": true,
+  "scripts": {
+    "test": "wdio run src/wdio.conf.ts",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/mocha": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@wdio/cli": "catalog:",
+    "@wdio/globals": "catalog:",
+    "@wdio/local-runner": "catalog:",
+    "@wdio/mocha-framework": "catalog:",
+    "@wdio/spec-reporter": "catalog:",
+    "appium": "catalog:",
+    "appium-uiautomator2-driver": "catalog:",
+    "tsx": "catalog:",
+    "viem": "catalog:",
+    "typescript": "catalog:",
+    "webdriverio": "catalog:"
+  }
+}

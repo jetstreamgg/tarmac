@@ -39,6 +39,8 @@ catalog:
   '@tanstack/router-plugin': 1.169.0
   '@testing-library/dom': ^10.4.2
   '@testing-library/react': ^16.3.3
+  '@types/mocha': ^10.0.10
+  '@types/node': ^24.3.0
   '@types/react': ^19.3.3
   '@types/react-dom': ^19.3.0
   '@typescript-eslint/eslint-plugin': ^8.74.0
@@ -47,6 +49,14 @@ catalog:
   '@vitest/coverage-v8': ^4.1.12
   '@wagmi/cli': ^2.10.1
   '@walletconnect/ethereum-provider': ~2.23.10
+  '@wdio/cli': ^10.2.0
+  '@wdio/globals': ^10.2.0
+  '@wdio/local-runner': ^10.2.0
+  '@wdio/mocha-framework': ^10.2.0
+  '@wdio/spec-reporter': ^10.2.0
+  appium: ^3.9.1
+  # Exact: the nightly installs this driver from the lockfile, not from npm at runtime.
+  appium-uiautomator2-driver: 8.7.3
   class-variance-authority: ^0.7.1
   date-fns: ^4.4.0
   embla-carousel-react: ^8.6.0
@@ -75,6 +85,7 @@ catalog:
   tailwind-merge: ^3.7.1
   tailwindcss: ^4.3.5
   tailwindcss-animate: ^1.0.7
+  tsx: ^4.23.15
   typescript: ^6.0.3
   viem: ^2.58.8
   vite: ^8.4.0
@@ -82,6 +93,7 @@ catalog:
   vite-plugin-simple-html: ^1.1.0
   vitest: ^4.1.12
   wagmi: ^3.7.11
+  webdriverio: ^10.2.0
 
 catalogMode: strict
 
@@ -119,8 +131,12 @@ overrides:
 allowBuilds:
   '@reown/appkit': false
   '@sentry/cli': false
+  appium: false
+  appium-uiautomator2-driver: false
   bufferutil: false
   core-js: false
+  edgedriver: false
   esbuild: false
+  geckodriver: false
   protobufjs: false
   utf-8-validate: false

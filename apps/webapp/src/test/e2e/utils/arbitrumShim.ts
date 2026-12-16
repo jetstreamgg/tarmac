@@ -99,9 +99,74 @@ function gatewayCall(tx: { to: string; input: Hex; value: string }) {
  * gateway's finalizeInboundTransfer from the aliased L1 gateway, so it succeeds
  * or runs out of gas like a retry would.
  */
+/**
+ * ArbOS's part once it reads an Ethereum deposit: creates the ticket and runs its auto-redeem.
+ * The returned receipt is what the page must see for the ticket id. The mint itself is a real
+ * transaction from the aliased gateway.
+ */
+export async function relayArbitrumDeposit(l1TxHash: Hex, { failAutoRedeem = false } = {}) {
+  const l1Rpc = rpcAt(await getRpcUrlFromFile(NetworkName.mainnet));
+  const l2Rpc = rpcAt(await getRpcUrlFromFile(NetworkName.arbitrum));
+  const intrinsicGas = async (data: Hex) =>
+    BigInt(await l2Rpc('eth_estimateGas', [{ from: ALIASED_GATEWAY, to: NO_CODE, data }]));
+  const sendFromAlias = async (to: Address, data: Hex, gas: bigint) => {
+    await l2Rpc('tenderly_setBalance', [[ALIASED_GATEWAY], toHex(10n ** 18n)]);
+    const hash: Hex = await l2Rpc('eth_sendTransaction', [
+      { from: ALIASED_GATEWAY, to, data, gas: toHex(gas) }
+    ]);
+    const [receipt, transaction] = await Promise.all([
+      l2Rpc('eth_getTransactionReceipt', [hash]) as Promise<RpcReceipt>,
+      l2Rpc('eth_getTransactionByHash', [hash]) as Promise<RpcTransaction>
+    ]);
+    return { hash, receipt, transaction };
+  };
+  const [l1Receipt, l1Tx] = await Promise.all([
+    l1Rpc('eth_getTransactionReceipt', [l1TxHash]),
+    l1Rpc('eth_getTransactionByHash', [l1TxHash])
+  ]);
+  const ticket = arbitrumRetryableTicket(l1Receipt.logs);
+  if (!ticket) throw new Error(`No Sky retryable ticket in ${l1TxHash}`);
+  const call = gatewayCall(l1Tx);
+  const deposit = decodeFunctionData({ abi: skyL1TokenGatewayImplementationAbi, data: call.data });
+  if (deposit.functionName !== 'outboundTransferCustomRefund')
+    throw new Error(`Unexpected deposit call ${deposit.functionName}`);
+  const maxGas = deposit.args[4] as bigint;
+  const gas = failAutoRedeem ? (await intrinsicGas(ticket.data)) + 10_000n : maxGas;
+  const retry = await sendFromAlias(ticket.to, ticket.data, gas);
+  const receipt: RpcReceipt = {
+    ...retry.receipt,
+    transactionHash: ticket.ticketId,
+    from: ALIASED_GATEWAY,
+    to: ARB_RETRYABLE_TX,
+    status: '0x1',
+    logs: []
+  };
+  receipt.logs = [
+    redeemScheduled(receipt, ticket.ticketId, retry.hash, 0n),
+    {
+      ...log(
+        receipt,
+        1,
+        encodeEventTopics({
+          abi: arbRetryableTxAbi,
+          eventName: 'TicketCreated',
+          args: { ticketId: ticket.ticketId }
+        }) as Hex[],
+        '0x'
+      )
+    }
+  ];
+  return {
+    ticket,
+    minted: retry.receipt.status === '0x1',
+    deposit: { to: call.to, args: deposit.args, value: call.value },
+    blockNumber: BigInt(l1Receipt.blockNumber),
+    receipt
+  };
+}
+
 export async function installArbitrumShim(page: Page) {
   const url = await getRpcUrlFromFile(NetworkName.arbitrum);
-  const l1Rpc = rpcAt(await getRpcUrlFromFile(NetworkName.mainnet));
   const l2Rpc = rpcAt(url);
   const tickets = new Map<string, Ticket>();
   const receipts = new Map<string, RpcReceipt>();
@@ -307,57 +372,20 @@ export async function installArbitrumShim(page: Page) {
    * intrinsic gas with `failAutoRedeem`. Returns the deposit call as sent, the
    * ticket, and whether the mint ran.
    */
-  async function relay(l1TxHash: Hex, { failAutoRedeem = false } = {}) {
-    const [l1Receipt, l1Tx] = await Promise.all([
-      l1Rpc('eth_getTransactionReceipt', [l1TxHash]),
-      l1Rpc('eth_getTransactionByHash', [l1TxHash])
-    ]);
-    const ticket = arbitrumRetryableTicket(l1Receipt.logs);
-    if (!ticket) throw new Error(`No Sky retryable ticket in ${l1TxHash}`);
-    const call = gatewayCall(l1Tx);
-    const deposit = decodeFunctionData({ abi: skyL1TokenGatewayImplementationAbi, data: call.data });
-    if (deposit.functionName !== 'outboundTransferCustomRefund')
-      throw new Error(`Unexpected deposit call ${deposit.functionName}`);
-    const maxGas = deposit.args[4] as bigint;
-    // Arbitrum's intrinsic gas carries the L1 data cost, so the failing gas is measured, not fixed.
-    const gas = failAutoRedeem ? (await intrinsicGas(ticket.data)) + 10_000n : maxGas;
-    const retry = await sendFromAlias(ticket.to, ticket.data, gas);
-    const created: RpcReceipt = {
-      ...retry.receipt,
-      transactionHash: ticket.ticketId,
-      from: ALIASED_GATEWAY,
-      to: ARB_RETRYABLE_TX,
-      status: '0x1',
-      logs: []
-    };
-    created.logs = [
-      redeemScheduled(created, ticket.ticketId, retry.hash, 0n),
-      {
-        ...log(
-          created,
-          1,
-          encodeEventTopics({
-            abi: arbRetryableTxAbi,
-            eventName: 'TicketCreated',
-            args: { ticketId: ticket.ticketId }
-          }) as Hex[],
-          '0x'
-        )
-      }
-    ];
-    const minted = retry.receipt.status === '0x1';
-    tickets.set(ticket.ticketId.toLowerCase(), {
-      ticketId: ticket.ticketId,
-      data: ticket.data,
-      created,
-      timeout: minted ? undefined : nowS() + LIFETIME_S
+  async function relay(l1TxHash: Hex, options?: { failAutoRedeem?: boolean }) {
+    const result = await relayArbitrumDeposit(l1TxHash, options);
+    tickets.set(result.ticket.ticketId.toLowerCase(), {
+      ticketId: result.ticket.ticketId,
+      data: result.ticket.data,
+      created: result.receipt,
+      timeout: result.minted ? undefined : nowS() + LIFETIME_S
     });
-    receipts.set(ticket.ticketId.toLowerCase(), created);
+    receipts.set(result.ticket.ticketId.toLowerCase(), result.receipt);
     return {
-      ticket,
-      minted,
-      deposit: { to: call.to, args: deposit.args, value: call.value },
-      blockNumber: BigInt(l1Receipt.blockNumber)
+      ticket: result.ticket,
+      minted: result.minted,
+      deposit: result.deposit,
+      blockNumber: result.blockNumber
     };
   }
 

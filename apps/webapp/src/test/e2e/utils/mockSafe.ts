@@ -325,6 +325,85 @@ const maskHex = (text: string) =>
   text.replace(/0x[0-9a-fA-F]{64}/g, '{hash}').replace(/0x[0-9a-fA-F]{40}/g, '{address}');
 
 /**
+ * Signs `tx` with the first `threshold` owners and executes it on the fork.
+ * The caller records the returned execution; this does not change `tx`.
+ */
+export async function executeMockSafeTx(
+  safe: Address,
+  tx: MockSafeTx,
+  owners: readonly Address[],
+  threshold: number
+): Promise<MockSafeExecution> {
+  const address = getAddress(safe);
+  const { publicClient } = await getFork(tx.network);
+  // A v=1 signature from msg.sender skips the hash check, so a wrong nonce would
+  // still execute, as a different safeTxHash. Only the next nonce may go.
+  const onChainNonce = await publicClient.readContract({ address, abi: safeAbi, functionName: 'nonce' });
+  if (tx.nonce !== onChainNonce) {
+    throw new Error(`Mock Safe: nonce ${tx.nonce} is not next (on-chain nonce ${onChainNonce})`);
+  }
+
+  const signers = owners.slice(0, threshold).map(owner => getAddress(owner));
+  const executor = signers[0];
+  for (const signer of signers.filter(signer => signer !== executor)) {
+    await sendFromOwner(tx.network, signer, {
+      address,
+      data: encodeFunctionData({ abi: safeAbi, functionName: 'approveHash', args: [tx.safeTxHash] })
+    });
+  }
+  // Approved-hash signatures (v=1), sorted by owner as checkNSignatures requires.
+  const signatures = concat(
+    [...signers]
+      .sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1))
+      .map(owner => concat([pad(owner), zeroHash, '0x01']))
+  );
+
+  const receipt = await sendFromOwner(tx.network, executor, {
+    address,
+    data: encodeFunctionData({
+      abi: safeAbi,
+      functionName: 'execTransaction',
+      args: [
+        tx.to,
+        tx.value,
+        tx.data,
+        tx.operation,
+        tx.safeTxGas,
+        0n,
+        0n,
+        zeroAddress,
+        zeroAddress,
+        signatures
+      ]
+    })
+  });
+  if (receipt.status !== 'success') {
+    // With safeTxGas 0 and no refund an inner revert reverts the whole call (GS013): nothing executed.
+    throw new Error('Mock Safe: execTransaction reverted; the transaction stays queued');
+  }
+  const outcome = parseEventLogs({
+    abi: safeAbi,
+    eventName: ['ExecutionSuccess', 'ExecutionFailure'],
+    logs: receipt.logs.filter(log => isAddressEqual(log.address, address))
+  }).find(log => log.args.txHash === tx.safeTxHash);
+  if (!outcome) throw new Error('Mock Safe: no ExecutionSuccess or ExecutionFailure for this safeTxHash');
+
+  const gasPrice = receipt.effectiveGasPrice ?? 0n;
+  return {
+    transactionHash: receipt.transactionHash,
+    blockNumber: Number(receipt.blockNumber),
+    executor,
+    executionDate: isoNow(),
+    isSuccessful: outcome.eventName === 'ExecutionSuccess',
+    gasUsed: Number(receipt.gasUsed),
+    fee: (receipt.gasUsed * gasPrice).toString(),
+    ethGasPrice: gasPrice.toString(),
+    signers,
+    signatures
+  };
+}
+
+/**
  * Turns Safe mode on for `page`: call it before the first navigation. The
  * `safe` connector then reconnects on every load, as inside the Safe{Wallet}
  * iframe, and the tx service answers from this Node-side state.
@@ -594,72 +673,8 @@ export async function enableSafeMode(
     const tx = safeTxHash ? findTx(safeTxHash, on) : queuedOn(on)[0];
     if (!tx) throw new Error('Mock Safe: nothing to execute');
     if (tx.execution) throw new Error('Mock Safe: transaction already executed');
-    // A v=1 signature from msg.sender skips the hash check, so a wrong nonce would
-    // still execute, as a different safeTxHash. Only the next nonce may go.
-    const onChainNonce = await readNonce(tx.network);
-    if (tx.nonce !== onChainNonce) {
-      throw new Error(`Mock Safe: nonce ${tx.nonce} is not next (on-chain nonce ${onChainNonce})`);
-    }
-
-    const signers = checksummedOwners.slice(0, threshold);
-    const executor = checksummedOwners[0];
-    for (const signer of signers.filter(signer => signer !== executor)) {
-      await sendFromOwner(tx.network, signer, {
-        address,
-        data: encodeFunctionData({ abi: safeAbi, functionName: 'approveHash', args: [tx.safeTxHash] })
-      });
-    }
-    // Approved-hash signatures (v=1), sorted by owner as checkNSignatures requires.
-    const signatures = concat(
-      [...signers]
-        .sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1))
-        .map(owner => concat([pad(owner), zeroHash, '0x01']))
-    );
-
-    const receipt = await sendFromOwner(tx.network, executor, {
-      address,
-      data: encodeFunctionData({
-        abi: safeAbi,
-        functionName: 'execTransaction',
-        args: [
-          tx.to,
-          tx.value,
-          tx.data,
-          tx.operation,
-          tx.safeTxGas,
-          0n,
-          0n,
-          zeroAddress,
-          zeroAddress,
-          signatures
-        ]
-      })
-    });
-    if (receipt.status !== 'success') {
-      // With safeTxGas 0 and no refund an inner revert reverts the whole call (GS013): nothing executed.
-      throw new Error('Mock Safe: execTransaction reverted; the transaction stays queued');
-    }
-    const outcome = parseEventLogs({
-      abi: safeAbi,
-      eventName: ['ExecutionSuccess', 'ExecutionFailure'],
-      logs: receipt.logs.filter(log => isAddressEqual(log.address, address))
-    }).find(log => log.args.txHash === tx.safeTxHash);
-    if (!outcome) throw new Error('Mock Safe: no ExecutionSuccess or ExecutionFailure for this safeTxHash');
-
-    // The tx ran on chain, so nothing past this point may throw and leave it queued.
-    const gasPrice = receipt.effectiveGasPrice ?? 0n;
-    tx.execution = {
-      transactionHash: receipt.transactionHash,
-      blockNumber: Number(receipt.blockNumber),
-      executor,
-      executionDate: isoNow(),
-      isSuccessful: outcome.eventName === 'ExecutionSuccess',
-      gasUsed: Number(receipt.gasUsed),
-      fee: (receipt.gasUsed * gasPrice).toString(),
-      ethGasPrice: gasPrice.toString(),
-      signers,
-      signatures
-    };
+    // The tx ran on chain once this returns, so nothing past it may throw and leave it queued.
+    tx.execution = await executeMockSafeTx(address, tx, checksummedOwners, threshold);
     return tx;
   }
 

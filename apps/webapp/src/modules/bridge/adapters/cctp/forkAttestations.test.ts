@@ -265,4 +265,16 @@ describe('CCTP adapter on the Tenderly multichain fork', () => {
     expect(iris).toHaveBeenCalled();
     expect(l1.getLogs).not.toHaveBeenCalled();
   });
+
+  it('reads an explicit fork Iris when the wallet is not on the multichain fork', async () => {
+    vi.stubEnv('VITE_CCTP_FORK_IRIS_URL', FORK_IRIS_PATH);
+    const iris = vi.fn(async () => new Response('{}', { status: 404 }));
+    vi.stubGlobal('fetch', iris);
+    const { context } = chains();
+    await getBridgeAdapter('cctp').checkProgress(seed(), 1_800_000_000_000, context);
+    expect(iris).toHaveBeenCalledWith(
+      `${FORK_IRIS_PATH}/v2/messages/6?transactionHash=${BASE_BURN_TX.hash}`,
+      expect.anything()
+    );
+  });
 });
