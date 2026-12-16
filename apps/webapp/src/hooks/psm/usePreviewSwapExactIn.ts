@@ -13,7 +13,11 @@ export const usePreviewSwapExactIn = (
 ) => {
   const currentChainId = useChainId();
   const chainId = chainIdParam || currentChainId;
-  const { data: amountOut, isLoading } = useReadPsm3L2PreviewSwapExactIn({
+  const {
+    data: amountOut,
+    isLoading,
+    error
+  } = useReadPsm3L2PreviewSwapExactIn({
     args: [
       inToken?.address[chainId] || ZERO_ADDRESS,
       outToken?.address[chainId] || ZERO_ADDRESS,
@@ -31,7 +35,9 @@ export const usePreviewSwapExactIn = (
     return {
       formatted: '0',
       value: 0n,
-      isLoading: previewLoading
+      isLoading: previewLoading,
+      // Set when the 0n above stands for a wanted read that failed.
+      error: amount && inToken && outToken && amountOut === undefined ? error : null
     };
   }
   // use the correct decimals for the out token
@@ -43,6 +49,7 @@ export const usePreviewSwapExactIn = (
   return {
     value: amountOut,
     formatted: formattedAmount,
-    isLoading: previewLoading
+    isLoading: previewLoading,
+    error: null
   };
 };

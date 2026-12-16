@@ -72,7 +72,7 @@ const stusdsEarnings = (totalEarned: ProtocolEarnings['totalEarned']): WalletEar
 const renderCard = () =>
   render(
     <I18nProvider i18n={i18n}>
-      <StUsdsPositionCard />
+      <StUsdsPositionCard access="full" />
     </I18nProvider>
   );
 

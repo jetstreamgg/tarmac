@@ -11,6 +11,9 @@ import { useGeoConfig } from './useGeoConfig';
  */
 export type ProductAccess = 'loading' | 'full' | 'withdraw-only' | 'view-only';
 
+export const isRestrictedAccess = (access: ProductAccess) =>
+  access === 'withdraw-only' || access === 'view-only';
+
 /**
  * The one place that turns the geo config into a product state. The config's
  * `modules.<id>.enabled === false` means "no new supply"; which restricted state

@@ -8,7 +8,14 @@ i18n.activate('en');
 
 // Mutable savings balance — drives the position-aware branch. isMobile drives
 // the M6.3 breakpoint branch (happy-dom's 1024px default always lands desktop).
-const h = vi.hoisted(() => ({ savingsBalance: 0n as bigint, isMobile: false }));
+const h = vi.hoisted(() => ({
+  savingsBalance: 0n as bigint,
+  holdsSavings: undefined as boolean | undefined,
+  isMobile: false,
+  access: 'full' as import('@/modules/geo-config/hooks/useProductAccess').ProductAccess,
+  // What the page reported to the access hook.
+  hasPosition: undefined as boolean | undefined
+}));
 
 vi.mock('@/hooks/ui/useBreakpoint', async importOriginal => {
   const actual = await importOriginal<typeof import('@/hooks/ui/useBreakpoint')>();
@@ -27,7 +34,12 @@ vi.mock('@/hooks', async importOriginal => {
   const actual = await importOriginal<typeof import('@/hooks')>();
   return {
     ...actual,
-    useSavingsData: () => ({ data: { userSavingsBalance: h.savingsBalance }, error: null, isLoading: false }),
+    useSavingsData: () => ({
+      data: { userSavingsBalance: h.savingsBalance },
+      hasPosition: h.holdsSavings,
+      error: null,
+      isLoading: false
+    }),
     useOverallSkyData: () => ({ data: undefined }),
     useSkySavingsTotals: () => ({ data: undefined }),
     useSkySavingsRateHistoricData: () => ({ data: undefined }),
@@ -37,6 +49,13 @@ vi.mock('@/hooks', async importOriginal => {
   };
 });
 
+vi.mock('@/modules/geo-config/hooks/usePositionAccess', () => ({
+  usePositionAccess: (_module: string, hasPosition: boolean | undefined) => {
+    h.hasPosition = hasPosition;
+    return h.access;
+  }
+}));
+
 // TanStack Router <Link> needs a router context — swap AppLink for a plain anchor.
 vi.mock('@/lib/navigation', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/navigation')>();
@@ -45,7 +64,11 @@ vi.mock('@/lib/navigation', async importOriginal => {
 
 // Leaf slots are stubbed — routing is the unit under test, not their internals.
 vi.mock('./SavingsDetailChart', () => ({ SavingsDetailChart: () => <div data-testid="mock-chart" /> }));
-vi.mock('./SavingsPositionCard', () => ({ SavingsPositionCard: () => <div data-testid="mock-position" /> }));
+vi.mock('./SavingsPositionCard', () => ({
+  SavingsPositionCard: ({ access }: { access: string }) => (
+    <div data-testid="mock-position" data-access={access} />
+  )
+}));
 vi.mock('./SavingsTransactionsTable', () => ({
   SavingsTransactionsTable: ({ filter }: { filter?: string }) => (
     <div data-testid="mock-tx-table" data-filter={filter ?? 'all'} />
@@ -123,5 +146,39 @@ describe('SavingsProductDetail — position-aware transactions filter', () => {
 
     expect(screen.getByTestId('savings-transactions-filter')).toBeTruthy();
     expect(screen.getByTestId('mock-tx-table').getAttribute('data-filter')).toBe('all');
+  });
+});
+
+describe('SavingsProductDetail region restriction', () => {
+  afterEach(() => {
+    cleanup();
+    h.access = 'full';
+    h.holdsSavings = undefined;
+  });
+
+  it.each([
+    ['withdraw-only', 'Withdraw only'],
+    ['view-only', 'View only']
+  ] as const)('badges the title and tells the card when %s', (access, label) => {
+    h.access = access;
+    renderDetail();
+
+    expect(screen.getByTestId(`${access}-badge`).textContent).toBe(label);
+    expect(screen.getByTestId('mock-position').dataset.access).toBe(access);
+  });
+
+  it.each(['full', 'loading'] as const)('shows no badge when %s', access => {
+    h.access = access;
+    renderDetail();
+
+    expect(screen.queryByTestId('withdraw-only-badge')).toBeNull();
+    expect(screen.queryByTestId('view-only-badge')).toBeNull();
+  });
+
+  // An unread balance must not pass for an empty one.
+  it.each([undefined, true, false])('reports the read position (%s)', holds => {
+    h.holdsSavings = holds;
+    renderDetail();
+    expect(h.hasPosition).toBe(holds);
   });
 });

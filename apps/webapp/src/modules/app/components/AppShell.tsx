@@ -4,7 +4,6 @@ import { Layout } from '@/modules/layout/components/Layout';
 import { BridgeTracker } from '@/modules/bridge/components/BridgeTracker';
 import { AppContainer } from './AppContainer';
 import { useAppOrchestration } from '../hooks/useAppOrchestration';
-import { useWidgetItems } from '../hooks/useWidgetItems';
 import { useDeeplinkAnalytics } from '../hooks/useDeeplinkAnalytics';
 import { useNetworkChangeToast } from '../hooks/useNetworkChangeToast';
 
@@ -24,9 +23,8 @@ import { useNetworkChangeToast } from '../hooks/useNetworkChangeToast';
 export function AppShell() {
   const { intent } = useAppOrchestration();
   const chainId = useChainId();
-  const { effectiveIntent } = useWidgetItems(intent);
-  useDeeplinkAnalytics(effectiveIntent, chainId);
-  useNetworkChangeToast(effectiveIntent);
+  useDeeplinkAnalytics(intent, chainId);
+  useNetworkChangeToast(intent);
 
   return (
     <Layout>

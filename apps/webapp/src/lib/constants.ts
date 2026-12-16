@@ -63,10 +63,6 @@ export const IntentMapping = {
   [Intent.FIXED_INTENT]: 'fixed'
 };
 
-// Moved to a Lingui-free module so the engine layer can import them; re-exported
-// here so existing import sites keep working.
-export { COMING_SOON_MAP } from './chainAvailability';
-
 export const ALLOWED_EXTERNAL_DOMAINS = [
   'sky.money',
   'app.sky.money',

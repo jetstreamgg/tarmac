@@ -27,6 +27,18 @@ export type SavingsHookData = {
 
 export type DsrHook = ReadHook & {
   data?: SavingsHookData;
+  /**
+   * Whether the user holds sUSDS on the connected chain; undefined until their
+   * own balance is read. `data.userSavingsBalance` can't tell the two apart: it
+   * reads 0n while that balance, or its L2 USDS preview, is loading or failed.
+   */
+  hasPosition?: boolean;
+  /**
+   * The user's position could not be read, and no earlier read stands in for it.
+   * On an L2 that includes its USDS value, without which there is no amount to
+   * show or withdraw.
+   */
+  positionReadFailed: boolean;
 };
 
 export function useSavingsData(address?: `0x${string}`): DsrHook {
@@ -231,9 +243,16 @@ export function useSavingsData(address?: `0x${string}`): DsrHook {
     };
   }, [pie, Pie, dsr, chi, userNstBalance, maxWithdraw, connectedChainId, convertedBalance.value]);
 
+  const isL2 = isL2ChainId(connectedChainId);
+  const userBalance = isL2 ? sUsdsBalance?.value : maxWithdraw;
+  const balanceError = isL2 ? sUsdsBalanceError : maxWithdrawError;
+  const positionReadFailed = userBalance === undefined ? !!balanceError : isL2 && !!convertedBalance.error;
+
   return {
     isLoading,
     data,
+    hasPosition: userBalance === undefined ? undefined : userBalance > 0n,
+    positionReadFailed,
     error,
     mutate,
     dataSources: [dataSourcesChi, dataSourcesDsr, dataSourcesPie, dataSourcesSmallPie, dataSourcesMaxWithdraw]

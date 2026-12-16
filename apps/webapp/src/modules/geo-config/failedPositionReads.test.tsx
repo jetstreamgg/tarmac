@@ -1,0 +1,240 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import {
+  custom,
+  decodeFunctionData,
+  encodeFunctionResult,
+  multicall3Abi,
+  numberToHex,
+  toFunctionSelector,
+  type Hex
+} from 'viem';
+import { base, mainnet } from 'viem/chains';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createConfig, WagmiProvider } from 'wagmi';
+import { connect } from 'wagmi/actions';
+import { mock } from 'wagmi/connectors';
+import {
+  useErc4626VaultData,
+  usePendleUserPtBalances,
+  useRewardsSuppliedBalance,
+  useSavingsData,
+  useStUsdsData
+} from '@/hooks';
+import { PENDLE_MARKETS } from '@/hooks/pendle/constants';
+
+// What each product's position read reports when the RPC fails. wagmi, viem and
+// the hooks are real; only the node behind them is fake, because how a failed
+// request surfaces is the thing under test: some of these queries reject, others
+// resolve with `failure` entries and no error.
+
+const USER = '0xc12f7C1F2DCE119e2d0b77D65eC479Bfc32b0327' as const;
+const VAULT = '0xE15fcC81118895b67b6647BBd393182dF44E11E0' as const;
+const FARM = '0x173e314C7635B45322cd8Cb14f44b312e079F3af' as const;
+const WAD = 10n ** 18n;
+
+const BALANCE_OF = toFunctionSelector('balanceOf(address)');
+const MAX_WITHDRAW = toFunctionSelector('maxWithdraw(address)');
+const DECIMALS = toFunctionSelector('decimals()');
+const TOTAL_ASSETS = toFunctionSelector('totalAssets()');
+const PREVIEW_SWAP = toFunctionSelector('previewSwapExactIn(address,address,uint256)');
+const AGGREGATE3 = toFunctionSelector('aggregate3((address target, bool allowFailure, bytes callData)[])');
+
+/** Selectors whose requests fail; a batch fails as a whole, as one HTTP request does. */
+let failing: Hex[] = [];
+let balance = WAD;
+
+const selectorOf = (data: Hex) => data.slice(0, 10) as Hex;
+
+const answer = (data: Hex): Hex => {
+  const selector = selectorOf(data);
+  if (selector === DECIMALS) return numberToHex(18, { size: 32 });
+  if (selector === BALANCE_OF || selector === MAX_WITHDRAW) return numberToHex(balance, { size: 32 });
+  return numberToHex(WAD, { size: 32 });
+};
+
+const request = async ({ method, params }: { method: string; params?: unknown }) => {
+  if (method !== 'eth_call') throw new Error(`unexpected ${method}`);
+  const { data } = (params as [{ data: Hex }])[0];
+  if (selectorOf(data) !== AGGREGATE3) {
+    if (failing.includes(selectorOf(data))) throw new Error('RPC down');
+    return answer(data);
+  }
+  const { args } = decodeFunctionData({ abi: multicall3Abi, data });
+  const calls = args![0] as readonly { callData: Hex }[];
+  if (calls.some(call => failing.includes(selectorOf(call.callData)))) throw new Error('RPC down');
+  return encodeFunctionResult({
+    abi: multicall3Abi,
+    functionName: 'aggregate3',
+    result: calls.map(call => ({ success: true, returnData: answer(call.callData) }))
+  });
+};
+
+async function renderConnected<T>(hook: () => T, chainId: 1 | 8453 = mainnet.id) {
+  const transport = custom({ request }, { retryCount: 0 });
+  const config = createConfig({
+    chains: [mainnet, base],
+    connectors: [mock({ accounts: [USER] })],
+    transports: { [mainnet.id]: transport, [base.id]: transport },
+    storage: null
+  });
+  await connect(config, { connector: config.connectors[0], chainId });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <WagmiProvider config={config} reconnectOnMount={false}>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    </WagmiProvider>
+  );
+  const { result } = renderHook(hook, { wrapper });
+  const refetch = () => act(() => client.refetchQueries());
+  return { result, refetch };
+}
+
+beforeEach(() => {
+  failing = [];
+  balance = WAD;
+});
+afterEach(cleanup);
+
+describe('Pendle position read', () => {
+  const market = PENDLE_MARKETS[0].marketAddress;
+
+  it('reports a failed balance as unread, not as an empty one', async () => {
+    failing = [BALANCE_OF];
+    const { result, refetch } = await renderConnected(usePendleUserPtBalances);
+
+    await waitFor(() => expect(result.current.unreadMarkets).toContain(market));
+    // The trap: nothing else says the read failed.
+    expect(result.current.error).toBeNull();
+    expect(result.current.data?.[market]).toBe(0n);
+
+    failing = [];
+    await refetch();
+    await waitFor(() => expect(result.current.unreadMarkets).toEqual([]));
+    expect(result.current.data?.[market]).toBe(WAD);
+  });
+
+  it('reports a balance of zero as read', async () => {
+    balance = 0n;
+    const { result } = await renderConnected(usePendleUserPtBalances);
+
+    await waitFor(() => expect(result.current.data?.[market]).toBe(0n));
+    expect(result.current.unreadMarkets).toEqual([]);
+  });
+
+  it('keeps the last balance when a refetch fails', async () => {
+    const { result, refetch } = await renderConnected(usePendleUserPtBalances);
+    await waitFor(() => expect(result.current.data?.[market]).toBe(WAD));
+
+    failing = [BALANCE_OF];
+    await refetch();
+    expect(result.current.data?.[market]).toBe(WAD);
+    expect(result.current.unreadMarkets).toEqual([]);
+
+    // Kept only until a read succeeds again.
+    failing = [];
+    balance = 0n;
+    await refetch();
+    await waitFor(() => expect(result.current.data?.[market]).toBe(0n));
+  });
+});
+
+describe('vault position read', () => {
+  const useVault = () => useErc4626VaultData({ vaultAddress: VAULT });
+
+  it.each([
+    ["the user's batch", BALANCE_OF],
+    ["the vault's batch", TOTAL_ASSETS]
+  ])('reports a failure of %s', async (_batch, selector) => {
+    failing = [selector];
+    const { result } = await renderConnected(useVault);
+
+    await waitFor(() => expect(result.current.positionReadFailed).toBe(true));
+    expect(result.current.hasPosition).toBeUndefined();
+    expect(result.current.error).toBeNull();
+  });
+
+  it.each([
+    [WAD, true],
+    [0n, false]
+  ])('reports a balance of %s', async (shares, hasPosition) => {
+    balance = shares;
+    const { result } = await renderConnected(useVault);
+
+    await waitFor(() => expect(result.current.hasPosition).toBe(hasPosition));
+    expect(result.current.positionReadFailed).toBe(false);
+  });
+
+  it('keeps the position when a refetch fails', async () => {
+    const { result, refetch } = await renderConnected(useVault);
+    await waitFor(() => expect(result.current.hasPosition).toBe(true));
+
+    failing = [BALANCE_OF, TOTAL_ASSETS];
+    await refetch();
+    expect(result.current.hasPosition).toBe(true);
+    expect(result.current.data?.userAssets).toBe(WAD);
+    expect(result.current.positionReadFailed).toBe(false);
+  });
+});
+
+describe('savings position read', () => {
+  const READS: [string, 1 | 8453, Hex, boolean | undefined][] = [
+    ['the mainnet balance', mainnet.id, MAX_WITHDRAW, undefined],
+    ['the L2 sUSDS balance', base.id, BALANCE_OF, undefined],
+    // The holder is known, but not what the sUSDS is worth.
+    ["the L2 balance's USDS value", base.id, PREVIEW_SWAP, true]
+  ];
+
+  it.each(READS)('reports a failure of %s', async (_read, chainId, selector, hasPosition) => {
+    failing = [selector];
+    const { result } = await renderConnected(() => useSavingsData(), chainId);
+
+    await waitFor(() => expect(result.current.positionReadFailed).toBe(true));
+    expect(result.current.hasPosition).toBe(hasPosition);
+  });
+
+  it.each(READS)('keeps the position when a refetch of %s fails', async (_read, chainId, selector) => {
+    const { result, refetch } = await renderConnected(() => useSavingsData(), chainId);
+    await waitFor(() => expect(result.current.data?.userSavingsBalance).toBe(WAD));
+
+    failing = [selector];
+    await refetch();
+    expect(result.current.hasPosition).toBe(true);
+    expect(result.current.data?.userSavingsBalance).toBe(WAD);
+    expect(result.current.positionReadFailed).toBe(false);
+  });
+
+  it('does not count an empty L2 balance as a failed preview', async () => {
+    balance = 0n;
+    failing = [PREVIEW_SWAP];
+    const { result } = await renderConnected(() => useSavingsData(), base.id);
+
+    await waitFor(() => expect(result.current.hasPosition).toBe(false));
+    expect(result.current.positionReadFailed).toBe(false);
+  });
+});
+
+// These two queries reject, so react-query itself separates the cases.
+describe('rewards and stUSDS position reads', () => {
+  const useFarm = () => useRewardsSuppliedBalance({ contractAddress: FARM, address: USER, chainId: 1 });
+
+  it.each([
+    ['rewards', useFarm],
+    ['stUSDS', () => useStUsdsData()]
+  ])('%s: errors without data on a first failure, keeps data on a later one', async (_name, hook) => {
+    failing = [BALANCE_OF];
+    const { result, refetch } = await renderConnected<{ data?: unknown; error: unknown }>(hook);
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+    expect(result.current.data).toBeUndefined();
+
+    failing = [];
+    await refetch();
+    await waitFor(() => expect(result.current.data).toBeDefined());
+
+    failing = [BALANCE_OF];
+    await refetch();
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+    expect(result.current.data).toBeDefined();
+  });
+});

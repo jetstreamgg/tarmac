@@ -5,6 +5,9 @@ import { Trans } from '@lingui/react/macro';
 import { RateInfo } from '@/components/product/RateInfo';
 import { AudioLines, Asterisk, Vault, Droplet, Gauge, UsersRound } from 'lucide-react';
 import { ROUTES } from '@/lib/routes';
+import { ProductAccessBadge } from '@/modules/geo-config/components/ProductRestriction';
+import { usePositionAccess } from '@/modules/geo-config/hooks/usePositionAccess';
+import { isRestrictedAccess } from '@/modules/geo-config/hooks/useProductAccess';
 import { Intent } from '@/lib/enums';
 import {
   trailingAverageRate,
@@ -42,6 +45,7 @@ export function StUsdsProductDetail() {
   const networks = useProductNetworks(Intent.EXPERT_INTENT);
 
   const { data: stUsdsData, isLoading: stUsdsLoading } = useStUsdsData();
+  const access = usePositionAccess('expert', stUsdsData && stUsdsData.userSuppliedUsds > 0n);
   const { data: capacityData, isLoading: capacityLoading } = useStUsdsCapacityData();
   const { data: overall, isLoading: overallLoading } = useOverallSkyData();
   const { data: chartInfo, isLoading: chartLoading } = useStUsdsChartInfo();
@@ -165,9 +169,10 @@ export function StUsdsProductDetail() {
         )
       }}
       title="stUSDS"
+      titleBadges={isRestrictedAccess(access) && <ProductAccessBadge access={access} />}
       networkChainIds={networks}
       chart={<StUsdsDetailChart />}
-      position={<StUsdsPositionCard />}
+      position={<StUsdsPositionCard access={access} />}
       details={details}
       about={{
         body: aboutBanner ? parseBannerContent(aboutBanner) : NO_VALUE,

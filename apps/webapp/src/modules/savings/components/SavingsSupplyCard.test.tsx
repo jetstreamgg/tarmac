@@ -58,14 +58,15 @@ import { AnalyticsFlowProvider } from '@/modules/analytics/context/AnalyticsFlow
 import { ConnectModalProvider } from '@/modules/ui/context/ConnectModalContext';
 import { ConnectThenActProvider, CONTINUATION_DELAY_MS } from '@/modules/ui/context/ConnectThenActContext';
 import { SavingsSupplyCard } from './SavingsSupplyCard';
+import { RESTRICTION_LEARN_MORE_URL } from '@/modules/geo-config/constants';
 import { MAINNET_SUPPLY_ORIGINS, L2_SUPPLY_ORIGINS } from './SavingsOriginSelect';
 
-const wrap = (onSupply: () => void) => (
+const wrap = (onSupply: () => void, viewOnly = false) => (
   <I18nProvider i18n={i18n}>
     <AnalyticsFlowProvider>
       <ConnectModalProvider>
         <ConnectThenActProvider>
-          <SavingsSupplyCard onSupply={onSupply} />
+          <SavingsSupplyCard viewOnly={viewOnly} onSupply={onSupply} />
         </ConnectThenActProvider>
       </ConnectModalProvider>
     </AnalyticsFlowProvider>
@@ -174,5 +175,16 @@ describe('SavingsSupplyCard — no-position entry card', () => {
     view.rerender(wrap(onSupply));
     act(() => vi.advanceTimersByTime(CONTINUATION_DELAY_MS));
     expect(onSupply).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])('is view only where the region cannot supply (connected: %s)', connected => {
+    h.connected = connected;
+    render(wrap(vi.fn(), true));
+
+    expect(screen.getByTestId('product-availability').textContent).toBe('Not available in your jurisdiction');
+    const learnMore = screen.getByTestId('restriction-learn-more') as HTMLAnchorElement;
+    expect(learnMore.getAttribute('href')).toBe(RESTRICTION_LEARN_MORE_URL);
+    expect(screen.queryByTestId('savings-supply-cta')).toBeNull();
+    expect(screen.queryByText('Idle balance')).toBeNull();
   });
 });

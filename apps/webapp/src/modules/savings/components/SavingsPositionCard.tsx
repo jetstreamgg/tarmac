@@ -26,6 +26,8 @@ import { useSavingsModal } from '../hooks/useSavingsModal';
 import { useSavingsAccrualRate } from '../hooks/useSavingsAccrualRate';
 import { SavingsSupplyCard } from './SavingsSupplyCard';
 import { NO_VALUE } from '@/lib/constants';
+import { WithdrawOnlyNote } from '@/modules/geo-config/components/ProductRestriction';
+import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
 const formatToken = (value?: bigint) =>
   value === undefined ? NO_VALUE : formatNumber(parseFloat(formatUnits(value, 18)), { maxDecimals: 2 });
@@ -42,11 +44,19 @@ const formatToken = (value?: bigint) =>
  * Both branches confirm through `useSavingsLaunch()` (sUSDS deposit/withdraw +
  * DAI upgrade on mainnet, PSM swap on L2) — calldata unchanged. All amount entry
  * happens in the modal; neither card renders an inline input.
+ *
+ * `access` is what the user's region allows: a restricted one drops Supply from
+ * both cards, and holds the slot until the state is known.
  */
-export function SavingsPositionCard() {
+export function SavingsPositionCard({ access }: { access: ProductAccess }) {
   const chainId = useChainId();
   const { address, isConnected } = useConnection();
-  const { data: savingsData, error: savingsError, mutate: mutateSavings } = useSavingsData();
+  const {
+    data: savingsData,
+    positionReadFailed,
+    error: savingsError,
+    mutate: mutateSavings
+  } = useSavingsData();
   const { data: susdsBalance, refetch: refetchSusds } = useTokenBalance({
     address,
     chainId,
@@ -72,21 +82,25 @@ export function SavingsPositionCard() {
   // that opens this flow, e.g. Portfolio quick-deposit).
   const { openSupply, openWithdraw } = useSavingsModal({ onSuccess: refreshPosition });
 
+  // A failed read is not an empty position, and must not pulse forever either.
+  if (isConnected && (positionReadFailed || (savingsData === undefined && savingsError))) {
+    return <PositionCardError testId="savings-position-card-error" />;
+  }
+
   // Hold the card slot until the position read resolves — deciding on the 0n
-  // fallback flashes the supply pitch at users who hold a position. A failed
-  // read settles on the error card rather than pulsing forever.
-  if (isConnected && savingsData === undefined) {
-    return savingsError ? (
-      <PositionCardError testId="savings-position-card-error" />
-    ) : (
-      <PositionCardSkeleton testId="savings-position-card-skeleton" />
-    );
+  // fallback flashes the supply pitch at users who hold a position.
+  if (access === 'loading' || (isConnected && savingsData === undefined)) {
+    return <PositionCardSkeleton testId="savings-position-card-skeleton" />;
   }
 
   const hasPosition = (savingsData?.userSavingsBalance ?? 0n) > 0n;
   if (!hasPosition) {
-    return <SavingsSupplyCard onSupply={() => openSupply()} />;
+    // The L2 balance is known before its USDS value is: hold the slot rather than
+    // offer the supply card to a holder who can only withdraw.
+    if (access === 'withdraw-only') return <PositionCardSkeleton testId="savings-position-card-skeleton" />;
+    return <SavingsSupplyCard viewOnly={access === 'view-only'} onSupply={() => openSupply()} />;
   }
+  const withdrawOnly = access === 'withdraw-only';
 
   // Position is USDS-denominated (18-dec, includes accrued earnings). Treated as
   // its USD value for projections — USDS is $1-pegged, the convention across the
@@ -160,17 +174,19 @@ export function SavingsPositionCard() {
       actions={
         /* Supply / Withdraw each open the editable modal for their flow. */
         <ProductActions>
+          {!withdrawOnly && (
+            <Button
+              variant="primary"
+              size="l"
+              onClick={() => openSupply()}
+              disabled={!isConnected}
+              data-testid="savings-position-supply"
+            >
+              <Trans>Supply</Trans>
+            </Button>
+          )}
           <Button
-            variant="primary"
-            size="l"
-            onClick={() => openSupply()}
-            disabled={!isConnected}
-            data-testid="savings-position-supply"
-          >
-            <Trans>Supply</Trans>
-          </Button>
-          <Button
-            variant="secondary"
+            variant={withdrawOnly ? 'primary' : 'secondary'}
             size="l"
             onClick={() => openWithdraw()}
             disabled={!isConnected}
@@ -180,6 +196,7 @@ export function SavingsPositionCard() {
           </Button>
         </ProductActions>
       }
+      note={withdrawOnly && <WithdrawOnlyNote />}
     />
   );
 }

@@ -28,6 +28,7 @@ const h = vi.hoisted(() => ({
   balanceChainIds: [] as (number | undefined)[],
   connected: true,
   ptBalance: 0n as bigint,
+  unread: false,
   walletBalance: 0n as bigint,
   // The API's expiry stat — display-only (dates, progress). The matured
   // branch keys on the registry's market.expiry, so these specs reach it by
@@ -66,6 +67,7 @@ vi.mock('@/hooks', async importOriginal => {
     ...actual,
     usePendleUserPtBalances: () => ({
       data: { [MARKET.marketAddress]: h.ptBalance },
+      unreadMarkets: h.unread ? [MARKET.marketAddress] : [],
       isLoading: false,
       error: undefined,
       mutate: () => undefined,
@@ -129,20 +131,21 @@ import { AnalyticsFlowProvider } from '@/modules/analytics/context/AnalyticsFlow
 import { ConnectModalProvider } from '@/modules/ui/context/ConnectModalContext';
 import { ConnectThenActProvider, CONTINUATION_DELAY_MS } from '@/modules/ui/context/ConnectThenActContext';
 import { PendlePositionCard } from '../PendlePositionCard';
+import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
-const wrap = (market: PendleMarketConfig = MARKET) => (
+const wrap = (market: PendleMarketConfig = MARKET, access: ProductAccess = 'full') => (
   <I18nProvider i18n={i18n}>
     <AnalyticsFlowProvider>
       <ConnectModalProvider>
         <ConnectThenActProvider>
-          <PendlePositionCard market={market} />
+          <PendlePositionCard market={market} access={access} />
         </ConnectThenActProvider>
       </ConnectModalProvider>
     </AnalyticsFlowProvider>
   </I18nProvider>
 );
 
-const renderCard = (market?: PendleMarketConfig) => render(wrap(market));
+const renderCard = (market?: PendleMarketConfig, access?: ProductAccess) => render(wrap(market, access));
 
 // Before MARKET's 26 Nov 2026 expiry, so the live-market specs keep passing after that date.
 const BEFORE_EXPIRY_MS = Date.UTC(2026, 9, 1);
@@ -162,6 +165,7 @@ describe('PendlePositionCard', () => {
     h.balanceChainIds = [];
     h.connected = true;
     h.ptBalance = 0n;
+    h.unread = false;
     h.walletBalance = 0n;
     h.expirySec = undefined;
     h.boost = undefined;
@@ -388,6 +392,73 @@ describe('PendlePositionCard', () => {
       expect(card.textContent).toContain('no longer accepts deposits');
       expect(card.textContent).toContain('Connect your wallet to check');
       expect(screen.queryByTestId('pendle-supply-cta')).toBeNull();
+    });
+  });
+
+  it.each([
+    ['live', MARKET],
+    ['matured', { ...MARKET, expiry: 1_700_000_000 }]
+  ])('shows the error card, not an empty position, when a %s balance is unread', (_state, market) => {
+    h.unread = true;
+    for (const access of ['loading', 'full'] as const) {
+      renderCard(market, access);
+
+      expect(screen.getByTestId('pendle-position-card-error')).toBeTruthy();
+      expect(screen.queryByTestId('pendle-supply-card')).toBeNull();
+      expect(screen.queryByTestId('pendle-matured-closed-card')).toBeNull();
+      cleanup();
+    }
+  });
+
+  describe('in a restricted region', () => {
+    it('offers Withdraw alone, with the Fixed Yield reason, on a position', () => {
+      h.ptBalance = 100_000n * 10n ** 18n;
+      renderCard(MARKET, 'withdraw-only');
+
+      expect(screen.queryByTestId('pendle-position-supply')).toBeNull();
+      expect(screen.getByTestId('withdraw-only-note').textContent).toContain(
+        "Supplying isn't available in your jurisdiction. You can withdraw now at the current position value or claim the full amount at maturity."
+      );
+      fireEvent.click(screen.getByTestId('pendle-position-withdraw'));
+      expect(openWithdraw).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the rewards claim beside Withdraw', () => {
+      h.ptBalance = 100_000n * 10n ** 18n;
+      h.rewards = [{ tokenSymbol: 'USDS', amount: 12.34, formattedAmount: '12.34' }];
+      renderCard(MARKET, 'withdraw-only');
+
+      expect(screen.getByTestId('pendle-position-claim')).toBeTruthy();
+      expect(screen.getByTestId('pendle-position-withdraw')).toBeTruthy();
+      expect(screen.queryByTestId('pendle-position-supply')).toBeNull();
+    });
+
+    it.each([true, false])('is view only without a position (connected: %s)', connected => {
+      h.connected = connected;
+      renderCard(MARKET, 'view-only');
+
+      expect(screen.getByTestId('product-availability').textContent).toBe(
+        'Not available in your jurisdiction'
+      );
+      expect(screen.getByTestId('restriction-learn-more')).toBeTruthy();
+      expect(screen.queryByTestId('pendle-supply-cta')).toBeNull();
+    });
+
+    it('keeps Claim on a matured position', () => {
+      h.ptBalance = 100_000n * 10n ** 18n;
+      renderCard({ ...MARKET, expiry: 1_700_000_000 }, 'withdraw-only');
+
+      fireEvent.click(screen.getByTestId('pendle-matured-redeem-button'));
+      expect(openRedeemModal).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId('withdraw-only-note')).toBeNull();
+    });
+
+    it('shows neither card until the state is known', () => {
+      h.ptBalance = 100_000n * 10n ** 18n;
+      renderCard(MARKET, 'loading');
+
+      expect(screen.queryByTestId('pendle-position-card')).toBeNull();
+      expect(screen.queryByTestId('pendle-supply-card')).toBeNull();
     });
   });
 });
