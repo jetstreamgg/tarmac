@@ -7,6 +7,22 @@ const intercepted = (error: unknown) =>
 const isIos = () =>
   String((browser.capabilities as { platformName?: string }).platformName ?? '').toLowerCase() === 'ios';
 
+/** The first-connect cover hides the page and lets touches fall through to the shell. */
+const loaderCoverUp = () =>
+  browser.execute(
+    () =>
+      document.documentElement.hasAttribute('data-app-loader-cover') ||
+      document.querySelector('[data-testid="app-loader"]') instanceof HTMLElement
+  );
+
+const waitForLoaderCover = async () => {
+  await browser.waitUntil(async () => !(await loaderCoverUp()), {
+    timeout: 20_000,
+    interval: 200,
+    timeoutMsg: 'App loader cover stayed up'
+  });
+};
+
 /**
  * Android's click is a real touch. Safari's click command scrolls the control
  * under the browser chrome, skips the click, and still reports success, so iOS
@@ -24,6 +40,10 @@ const activate = async (element: WebdriverIO.Element) => {
   } catch (error) {
     if (isDevtoolsDisconnect(error) || !intercepted(error)) throw error;
     // A toast can sit on the control. A finger hits the toast, so clear it and tap again.
+    // The connect cover is the other one: it turns page touches off, and the
+    // network toast it was holding appears the moment the cover ends.
+    await dismissNotification();
+    if (await loaderCoverUp()) await waitForLoaderCover();
     await dismissNotification();
     await element.click();
   }
@@ -56,23 +76,34 @@ const scrollAndClick = async (element: WebdriverIO.Element) => {
   await activate(element);
 };
 
+const isStale = (error: unknown) =>
+  error instanceof Error && error.message.includes('stale element reference');
+
 /**
  * A real tap on the first on-screen match. The control is scrolled to the middle
  * first, clear of the browser chrome. Android sends a touch there. Safari's
  * click command does not run the handler, so iOS activates the element.
+ *
+ * The connect cover replaces the control while a tap is waiting it out, so a
+ * stale reference is looked up once more.
  */
 export async function tap(selector: string) {
-  const elements = await browser.$$(selector);
   let lastError: unknown;
-  for (const element of elements) {
-    try {
-      if (!(await onScreen(element))) continue;
-      await scrollAndClick(element);
-      return;
-    } catch (error) {
-      if (isDevtoolsDisconnect(error)) throw error;
-      lastError = error;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const elements = await browser.$$(selector);
+    for (const element of elements) {
+      try {
+        if (!(await onScreen(element))) continue;
+        await scrollAndClick(element);
+        return;
+      } catch (error) {
+        if (isDevtoolsDisconnect(error)) throw error;
+        lastError = error;
+        if (isStale(error)) break;
+      }
     }
+    if (!isStale(lastError)) break;
+    if (await loaderCoverUp()) await waitForLoaderCover();
   }
   if (lastError instanceof Error) throw lastError;
   throw new Error(`No visible element for ${selector}`);
@@ -199,21 +230,28 @@ export async function tapLastButton(label: string) {
 
 /** Closes toasts that are on screen. A toast can cover the control a tap is aimed at. */
 export async function dismissNotification() {
-  const buttons = await browser.$$('button[aria-label="Close notification"]');
-  for (const button of buttons) {
-    try {
-      if (!(await onScreen(button))) continue;
-      if (isIos()) {
-        await browser.execute((el: HTMLElement) => {
-          el.click();
-        }, button);
-      } else {
-        await button.click();
-      }
-    } catch (error) {
-      if (isDevtoolsDisconnect(error)) throw error;
-    }
-  }
+  // The close control sits on the toast's corner. A touch there is easy to miss,
+  // and the toast keeps covering the page for its exit, so activate it directly
+  // and wait until it has left.
+  const clicked = await browser.execute(() => {
+    const buttons = [...document.querySelectorAll('button[aria-label="Close notification"]')].filter(
+      (el): el is HTMLElement => el instanceof HTMLElement
+    );
+    for (const button of buttons) button.click();
+    return buttons.length;
+  });
+  if (!clicked) return;
+  await browser
+    .waitUntil(
+      async () =>
+        browser.execute(() =>
+          [...document.querySelectorAll('[data-sonner-toast]')].every(
+            el => el.getAttribute('data-removed') === 'true' || el.getAttribute('data-mounted') !== 'true'
+          )
+        ),
+      { timeout: 3_000, interval: 100 }
+    )
+    .catch(() => undefined);
 }
 
 /** Taps the leaf inside a test id whose text contains `fragment`. A label's tap toggles its checkbox. */

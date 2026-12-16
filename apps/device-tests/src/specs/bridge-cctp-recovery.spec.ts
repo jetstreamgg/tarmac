@@ -354,7 +354,7 @@ describe('Bridge: CCTP recovery', () => {
     if ((await l1AccountState(account)).usds !== before)
       throw new Error('USDS changed before the conversion');
 
-    await bridge.clickTestId('pending-bridge-convert');
+    await bridge.clickConvert();
     await browser.waitUntil(async () => (await bridge.dialogText()).includes('Review conversion'), {
       timeout: 30_000,
       timeoutMsg: 'Convert did not open its review'
@@ -397,7 +397,7 @@ describe('Bridge: CCTP recovery', () => {
       throw new Error('The wallet moved before its owner converted');
     }
 
-    await bridge.clickTestId('pending-bridge-convert');
+    await bridge.clickConvert();
     await browser.waitUntil(async () => (await bridge.dialogText()).includes('Review conversion'), {
       timeout: 30_000,
       timeoutMsg: 'Convert did not open its review'

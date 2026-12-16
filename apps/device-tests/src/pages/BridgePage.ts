@@ -325,6 +325,25 @@ export class BridgePage {
     await tapTestId(testId);
   }
 
+  /**
+   * The convert button sits under the claim modal or a toast. A coordinate tap
+   * there reports success and never runs the handler, so the review never opens.
+   */
+  async clickConvert() {
+    await browser.waitUntil(async () => !(await this.controlDisabled('pending-bridge-convert')), {
+      timeout: 30_000,
+      interval: 500,
+      timeoutMsg: 'Convert stayed disabled'
+    });
+    const clicked = await browser.execute(() => {
+      const button = document.querySelector('[data-testid="pending-bridge-convert"]');
+      if (!(button instanceof HTMLButtonElement) || button.disabled) return false;
+      button.click();
+      return true;
+    });
+    if (!clicked) throw new Error('Convert could not be clicked');
+  }
+
   /** The page's text, including a toast that sits outside the dialog. */
   async visibleText() {
     return browser.execute(() => (document.body?.textContent ?? '').replace(/\s+/g, ' ').trim());

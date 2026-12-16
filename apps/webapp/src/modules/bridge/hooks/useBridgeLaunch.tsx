@@ -562,26 +562,33 @@ export function useBridgeLaunch(form: BridgeLaunchForm, onSuccess?: () => void, 
           return bundleId;
         },
         // Its card gets the deposit's hash from the receipt; recovery reads it from the chain when that fails.
-        onBundleMined: (bundleId, hash) =>
+        // The hash the wallet reports can be an earlier call. A burn sent apart from its approve is a later receipt.
+        onBundleMined: (bundleId, hash, bundleTxHashes) =>
           void (async () => {
             const bridge = pendingBridgeStore.getSnapshot(scope).find(entry => entry.id === bundleId);
-            try {
-              // The source chain's client: Ethereum for a deposit, the L2 for a burn.
-              const receipt =
-                bridge && hash && (await sourceClient?.getTransactionReceipt({ hash: hash as Hex }));
-              const deposit = bridge && receipt ? bundleDepositIn(bridge, [receipt]) : undefined;
-              if (deposit) {
+            const hashes = [
+              ...new Set(
+                [hash, ...(bundleTxHashes ?? [])].filter((item): item is string => !!item && item.length > 0)
+              )
+            ];
+            for (const candidate of hashes) {
+              try {
+                // The source chain's client: Ethereum for a deposit, the L2 for a burn.
+                const receipt =
+                  bridge && (await sourceClient?.getTransactionReceipt({ hash: candidate as Hex }));
+                const deposit = bridge && receipt ? bundleDepositIn(bridge, [receipt]) : undefined;
+                if (!deposit) continue;
                 pendingBridgeStore.resolveBundle(scope, bundleId, deposit.txHash);
                 tracker.recordExecuted(deposit.txHash);
-                const hash = deposit.txHash.toLowerCase();
+                const found = deposit.txHash.toLowerCase();
                 // Untracked when a scan gave its card another deposit like it: recovery gives this one its own card.
                 const tracked = pendingBridgeStore
                   .getSnapshot(scope)
-                  .some(entry => entry.id.toLowerCase() === hash || entry.txHash?.toLowerCase() === hash);
+                  .some(entry => entry.id.toLowerCase() === found || entry.txHash?.toLowerCase() === found);
                 if (tracked) return;
+              } catch {
+                // This receipt isn't readable yet. A later one may be the send; otherwise recovery reads it.
               }
-            } catch {
-              // Read by recovery.
             }
             void queryClient.invalidateQueries({ queryKey: ['bridge-deposit-recovery', scope] });
           })(),
@@ -628,7 +635,7 @@ export function useBridgeLaunch(form: BridgeLaunchForm, onSuccess?: () => void, 
       });
       const callbacks: TxCallbacks = tracker.wrap({
         ...recording,
-        onSuccess: (hash, blockNumber) => {
+        onSuccess: (hash, blockNumber, bundleTxHashes) => {
           unresolvedRef.current = undefined;
           setRunningTo(undefined);
           setRunningBurn(undefined);
@@ -637,7 +644,7 @@ export function useBridgeLaunch(form: BridgeLaunchForm, onSuccess?: () => void, 
           legs.refetchAllowance();
           if (pinnedChainId !== undefined)
             void queryClient.invalidateQueries({ predicate: readsBalanceOn(pinnedChainId) });
-          recording.onSuccess(hash, blockNumber);
+          recording.onSuccess(hash, blockNumber, bundleTxHashes);
         },
         onError: (error, hash) => {
           // Declined: nothing was sent. Any other failure may still have sent it.
