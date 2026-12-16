@@ -1,40 +1,13 @@
 import { UseQueryOptions } from '@tanstack/react-query';
-import {
-  type WriteContractReturnType,
-  type SimulateContractErrorType,
-  type SendCallsParameters
-} from 'wagmi/actions';
-import {
-  type Call,
-  type Abi,
-  type ContractFunctionArgs,
-  type ContractFunctionName,
-  type TransactionReceipt
-} from 'viem';
-import type { Config, UseSimulateContractParameters } from 'wagmi';
+import { type WriteContractReturnType, type SendCallsParameters } from 'wagmi/actions';
+import { type Call, type TransactionReceipt } from 'viem';
+import type { Config } from 'wagmi';
 
 export type ReadHook = {
   error: Error | null;
   isLoading: boolean;
   mutate: () => void;
   dataSources: DataSource[];
-};
-
-/*
- * Write contract flow hook
- */
-export type WriteHook = {
-  data: WriteContractReturnType | undefined;
-  error: Error | null;
-  isLoading: boolean;
-  execute: () => void;
-  retryPrepare: () => void;
-  prepareError: Error | SimulateContractErrorType | null;
-  prepared: boolean;
-  /** The calls this hook will send — read-only, for estimating the flow's network fee. */
-  calls?: Call[];
-  /** Always false: a single contract write is never bundled. Present so flow results are uniform. */
-  isBatch?: boolean;
 };
 
 /**
@@ -44,36 +17,6 @@ export type WriteHook = {
  */
 export type TxMutateVariables = { functionName?: string };
 
-export type WriteHookParams = {
-  onMutate?: (variables?: TxMutateVariables) => void;
-  onStart?: (hash: string) => void;
-  onSuccess?: (hash: string, blockNumber?: bigint) => void;
-  onError?: (error: Error, hash: string) => void;
-  enabled?: boolean;
-  gas?: bigint;
-};
-
-export type UseWriteContractFlowParameters<
-  abi extends Abi | readonly unknown[] = Abi,
-  functionName extends ContractFunctionName<abi, 'nonpayable' | 'payable'> = ContractFunctionName<
-    abi,
-    'nonpayable' | 'payable'
-  >,
-  args extends ContractFunctionArgs<abi, 'nonpayable' | 'payable', functionName> = ContractFunctionArgs<
-    abi,
-    'nonpayable' | 'payable',
-    functionName
-  >,
-  config extends Config = Config,
-  chainId extends config['chains'][number]['id'] | undefined = undefined
-> = UseSimulateContractParameters<abi, functionName, args, config, chainId> & {
-  enabled: boolean;
-  onMutate?: (variables?: TxMutateVariables) => void;
-  onStart?: (hash: string) => void;
-  onSuccess?: (hash: string, blockNumber?: bigint) => void;
-  onError?: (error: Error, hash: string) => void;
-};
-
 /*
  * Send batch transaction flow hook
  */
@@ -81,6 +24,8 @@ export type BatchWriteHook = {
   /** The hash of the mined batch's first receipt; set once the batch has landed. */
   data?: WriteContractReturnType | undefined;
   error: Error | null;
+  /** The prepare-time failure alone (simulation, allowance read), without a past write's error. */
+  prepareError: Error | null;
   isLoading: boolean;
   prepared: boolean;
   execute: () => void;
@@ -159,7 +104,8 @@ export type TrustLevel = {
 };
 
 export type UseTransactionFlowParameters = {
-  calls: Call[];
+  /** A call's `gas` is honoured on the sequential route — see `UseSequentialTransactionFlowParameters`. */
+  calls: (Call & { gas?: bigint })[];
   shouldUseBatch?: boolean;
   enabled?: boolean;
   onMutate?: (variables?: TxMutateVariables) => void;
@@ -167,6 +113,20 @@ export type UseTransactionFlowParameters = {
   onSuccess?: (hash: string | undefined, blockNumber?: bigint) => void;
   onError?: (error: Error, hash: string | undefined) => void;
   chainId?: number;
+};
+
+/** A step of a sequential run that mined successfully. */
+export type MinedLeg = {
+  /** The step's position in the calls frozen at execute(). */
+  index: number;
+  /** The run's last step: `onReceipt` and `onSuccess` follow. */
+  isLast: boolean;
+  /** The hash that mined (a speed-up's, or the on-chain hash behind a Safe App's safeTxHash). */
+  hash: string;
+  /** The hash the wallet returned for the prompt. */
+  sentHash: string;
+  functionName?: string;
+  receipt: TransactionReceipt;
 };
 
 export type UseSequentialTransactionFlowParameters = {
@@ -179,6 +139,11 @@ export type UseSequentialTransactionFlowParameters = {
   onSuccess?: (hash: string, blockNumber?: bigint) => void;
   /** The last call's receipt, right before `onSuccess`, for a caller that reads its logs. */
   onReceipt?: (receipt: TransactionReceipt) => void;
+  /**
+   * Each step with a successful receipt, once, before the next step is prompted (and, for
+   * the last step, before `onReceipt`). `variables` is the object `onMutate` got for its prompt.
+   */
+  onLegMined?: (leg: MinedLeg, variables?: TxMutateVariables) => void;
   /** `variables` is set for a wallet error, as in `onStart`. */
   onError?: (error: Error, hash: string, variables?: TxMutateVariables) => void;
   chainId?: number;
@@ -188,6 +153,8 @@ export type UseSequentialTransactionFlowParameters = {
 
 export type SequentialTransactionHook = {
   error: Error | null;
+  /** The current call's simulation error, without a past write's error. */
+  prepareError: Error | null;
   isLoading: boolean;
   execute: () => void;
   prepared: boolean;

@@ -351,8 +351,8 @@ export type LiveModalUpdate = Partial<
 };
 
 /**
- * Lifecycle callbacks spread into write hooks. Compatible with both
- * WriteHookParams and BatchWriteHookParams. `hash` is the on-chain tx hash where
+ * Lifecycle callbacks spread into write hooks. Compatible with
+ * BatchWriteHookParams. `hash` is the on-chain tx hash where
  * one exists; for EIP-5792 batches it is undefined until a receipt resolves (see
  * the EIP-5792 rule above). `blockNumber` on success is the block of the last
  * receipt, which the history refresh waits for the indexer to reach, and

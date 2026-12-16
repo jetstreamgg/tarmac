@@ -18,6 +18,7 @@ export function useBatchWriteFlow({
 
   return {
     ...transactionFlowResults,
-    error: transactionFlowResults.error || allowanceError
+    error: transactionFlowResults.error || allowanceError,
+    prepareError: transactionFlowResults.prepareError || allowanceError
   };
 }
