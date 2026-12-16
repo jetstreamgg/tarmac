@@ -29,7 +29,7 @@ const ROWS: EarnProductRow[] = [
   row('stusds', Intent.EXPERT_INTENT)
 ];
 
-/** The FALLBACK_CONFIG shape: savings / rewards / expert off, the rest on. */
+/** A partial restriction: savings / rewards / expert off, the rest on. */
 const restricted = (moduleId: ModuleId) => !['savings', 'rewards', 'expert'].includes(moduleId);
 
 describe('partitionByGeoAvailability', () => {

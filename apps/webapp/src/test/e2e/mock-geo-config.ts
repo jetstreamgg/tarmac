@@ -1,8 +1,8 @@
 /**
  * Intercept the geo-config fetch and return an unrestricted config. Without
  * this, tests depend on staging-api reachability from the test browser: when
- * the fetch fails the app falls back to a restrictive config (savings /
- * rewards / expert disabled), which silently changes effectiveIntent and with
+ * the fetch fails the app falls back to a restrictive config (every
+ * Earn product disabled), which silently changes effectiveIntent and with
  * it network-toast copy and quick-switch rendering.
  */
 import { Route } from '@playwright/test';
