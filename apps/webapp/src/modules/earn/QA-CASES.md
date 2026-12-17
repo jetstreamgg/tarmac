@@ -1,7 +1,7 @@
 # Earn marketplace — QA cases, Figma coverage & e2e curation
 
 Covers `/earn` (the marketplace index): hero, featured cards, opportunities
-table, filters, geo-restricted / requires-action sections, and deep-link
+table, filters, the requires-action section, restricted regions, and deep-link
 contracts (`?token=`, `#earn-opportunities`). Product detail pages (`/earn/savings`,
 `/earn/vaults/...`, etc.) belong to the Earn product-pages pass (goal item 4).
 
@@ -10,16 +10,17 @@ contracts (`?token=`, `#earn-opportunities`). Product detail pages (`/earn/savin
 Swept 2026-08-26 via Figma MCP against Sky App UI (`1aCQfCwuGx90hVwGcD2ZLS`),
 section `🟢 Earn page` (`772:56592`).
 
-| Frame (node)                                            | Surface                                     | Status      | Notes                                            |
-| ------------------------------------------------------- | ------------------------------------------- | ----------- | ------------------------------------------------ |
-| Earn / Default view (`1036:201228`)                     | Hero + featured cards + opportunities table | implemented | `EarnPage.tsx`                                   |
-| Earn / Default view / "Low" risk hover (`1036:201512`)  | Risk filter hover + tooltip                 | implemented | `EarnTableFilters` + `RiskTierDetails`           |
-| Risk profile tooltip (`1036:201215`)                    | Risk tier explainer                         | implemented | Shared product component                         |
-| Earn / Filtering (Network + stablecoin) (`1036:201582`) | URL + dropdown filters                      | implemented | `useEarnTableState`, `EarnTableFilters`          |
-| Earn (Only one highlighted) (`1036:201301`)             | Featured card emphasis                      | implemented | `EarnFeaturedCards.tsx`                          |
-| Earn (US regulations) (`1036:201400`)                   | Geo-restricted + unavailable sections       | implemented | `earn-unavailable`, `partitionByGeoAvailability` |
+| Frame (node)                                            | Surface                                     | Status      | Notes                                                   |
+| ------------------------------------------------------- | ------------------------------------------- | ----------- | ------------------------------------------------------- |
+| Earn / Default view (`1036:201228`)                     | Hero + featured cards + opportunities table | implemented | `EarnPage.tsx`                                          |
+| Earn / Default view / "Low" risk hover (`1036:201512`)  | Risk filter hover + tooltip                 | implemented | `EarnTableFilters` + `RiskTierDetails`                  |
+| Risk profile tooltip (`1036:201215`)                    | Risk tier explainer                         | implemented | Shared product component                                |
+| Earn / Filtering (Network + stablecoin) (`1036:201582`) | URL + dropdown filters                      | implemented | `useEarnTableState`, `EarnTableFilters`                 |
+| Earn (Only one highlighted) (`1036:201301`)             | Featured card emphasis                      | implemented | `EarnFeaturedCards.tsx`                                 |
+| Earn (US regulations) (`1036:201400`)                   | Geo-restricted + unavailable sections       | superseded  | Replaced by `5068:95457` (APP-736): no separate section |
+| Earn, restricted region (`5068:95457`)                  | One list, featured cards say "View"         | implemented | `EarnPage.tsx`, `EarnFeaturedCards.tsx`                 |
 
-**Status legend:** `implemented` · `partial` · `missing` · `deferred`
+**Status legend:** `implemented` · `partial` · `missing` · `deferred` · `superseded`
 
 No `missing` or `deferred` marketplace frames in the swept section.
 
@@ -27,19 +28,22 @@ No `missing` or `deferred` marketplace frames in the swept section.
 
 ## 2. Behavioral QA matrix
 
-| #    | Case                                                   | Verdict  | Evidence                                                             |
-| ---- | ------------------------------------------------------ | -------- | -------------------------------------------------------------------- |
-| A-1  | Default marketplace mounts hero, featured cards, table | **pass** | `earn-marketplace.spec.ts` smoke                                     |
-| A-2  | `?token=` URL filter narrows visible rows              | **pass** | `EarnPage.test.tsx`, `earn-marketplace.spec.ts`                      |
-| A-3  | Risk filter persisted in localStorage                  | **pass** | `EarnPage.test.tsx`, `useEarnTableState.test.tsx`                    |
-| A-4  | Clear-filters control counts hidden rows               | **pass** | `EarnPage.test.tsx`                                                  |
-| A-5  | `#earn-opportunities` deep link scrolls to heading     | **pass** | `EarnPage.test.tsx`                                                  |
-| A-6  | Filter edit drops hash (no re-scroll)                  | **pass** | `EarnPage.test.tsx`                                                  |
-| A-7  | Row click navigates to product detail                  | **pass** | `network-switching.spec.ts`, `earn-marketplace.spec.ts`              |
-| A-8  | Geo-restricted rows in unavailable section             | **pass** | `geoAvailability.test.ts`, `EarnPage.test.tsx`                       |
-| A-9  | Matured Pendle "Requires action" section               | **pass** | `EarnPage.test.tsx` (mocked matured positions)                       |
-| A-10 | Earn marketplace never auto-switches network on nav    | **pass** | `network-switching.spec.ts` A2 control                               |
-| A-11 | Mobile marketplace layout                              | **n/e**  | No shippable mobile-specific earn comp beyond responsive breakpoints |
+| #    | Case                                                       | Verdict  | Evidence                                                             |
+| ---- | ---------------------------------------------------------- | -------- | -------------------------------------------------------------------- |
+| A-1  | Default marketplace mounts hero, featured cards, table     | **pass** | `earn-marketplace.spec.ts` smoke                                     |
+| A-2  | `?token=` URL filter narrows visible rows                  | **pass** | `EarnPage.test.tsx`, `earn-marketplace.spec.ts`                      |
+| A-3  | Risk filter persisted in localStorage                      | **pass** | `EarnPage.test.tsx`, `useEarnTableState.test.tsx`                    |
+| A-4  | Clear-filters control counts hidden rows                   | **pass** | `EarnPage.test.tsx`                                                  |
+| A-5  | `#earn-opportunities` deep link scrolls to heading         | **pass** | `EarnPage.test.tsx`                                                  |
+| A-6  | Filter edit drops hash (no re-scroll)                      | **pass** | `EarnPage.test.tsx`                                                  |
+| A-7  | Row click navigates to product detail                      | **pass** | `network-switching.spec.ts`, `earn-marketplace.spec.ts`              |
+| A-8  | Restricted region: one list, every product opens           | **pass** | `EarnPage.test.tsx`                                                  |
+| A-9  | Matured Pendle "Requires action" section                   | **pass** | `EarnPage.test.tsx` (mocked matured positions)                       |
+| A-10 | Earn marketplace never auto-switches network on nav        | **pass** | `network-switching.spec.ts` A2 control                               |
+| A-11 | Mobile marketplace layout                                  | **n/e**  | No shippable mobile-specific earn comp beyond responsive breakpoints |
+| A-12 | Restricted region: featured cards say "View"               | **pass** | `EarnFeaturedCards.test.tsx`, `EarnPage.test.tsx`                    |
+| A-13 | Restricted region: matured and ended positions stay listed | **pass** | `EarnPage.test.tsx`                                                  |
+| A-14 | Failed Fixed Yield read shows "–", not $0.00               | **pass** | `failedPositionReads.test.tsx`                                       |
 
 ---
 
@@ -58,14 +62,14 @@ page object `pages/EarnMarketplacePage.ts`.
 
 ### Rejections
 
-| Candidate                             | Why not e2e                                     |
-| ------------------------------------- | ----------------------------------------------- |
-| Risk hover tooltip copy               | Design-review + `EarnTable.test.tsx`            |
-| Featured card wide layout             | Visual; `EarnFeaturedCards.test.tsx`            |
-| Geo unavailable reason strings        | Geo mock heavy; unit tests on `geoAvailability` |
-| Requires-action matured Pendle writes | Pendle module e2e (skipped scaffold)            |
-| Sort column toggles                   | `EarnTable.test.tsx`                            |
-| Hash scroll pixel position            | `EarnPage.test.tsx` scrollIntoView spy          |
+| Candidate                             | Why not e2e                            |
+| ------------------------------------- | -------------------------------------- |
+| Risk hover tooltip copy               | Design-review + `EarnTable.test.tsx`   |
+| Featured card wide layout             | Visual; `EarnFeaturedCards.test.tsx`   |
+| Restricted region states              | Geo mock heavy; `EarnPage.test.tsx`    |
+| Requires-action matured Pendle writes | Pendle module e2e (skipped scaffold)   |
+| Sort column toggles                   | `EarnTable.test.tsx`                   |
+| Hash scroll pixel position            | `EarnPage.test.tsx` scrollIntoView spy |
 
 ### Cross-module coverage
 

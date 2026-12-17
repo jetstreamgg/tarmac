@@ -11,7 +11,8 @@ import type { ProductAccess } from '../hooks/useProductAccess';
 /**
  * How a product page shows that the user's region can't supply to it (Figma "US
  * Market Restrictions" 5068:95457): the title badge, the position card's note,
- * and the supply card's Availability stat and Learn more button.
+ * the supply card's Availability stat and Learn more button, and the wallet
+ * drawer's note.
  */
 
 /** Title badge; renders nothing unless the product is restricted. */
@@ -35,9 +36,15 @@ export function ProductAccessBadge({ access }: { access: ProductAccess }) {
   return null;
 }
 
-function RestrictionNote({ children }: { children: ReactNode }) {
+function RestrictionNote({
+  children,
+  testId = 'withdraw-only-note'
+}: {
+  children: ReactNode;
+  testId?: string;
+}) {
   return (
-    <p className="text-fgSecondary text-xs leading-[18px]" data-testid="withdraw-only-note">
+    <p className="text-fgSecondary text-xs leading-[18px]" data-testid={testId}>
       {children}{' '}
       <a
         href={RESTRICTION_LEARN_MORE_URL}
@@ -70,6 +77,36 @@ export function FixedYieldWithdrawOnlyNote() {
         Supplying isn&apos;t available in {jurisdiction}. You can withdraw now at the current position value
         or claim the full amount at maturity.
       </Trans>
+    </RestrictionNote>
+  );
+}
+
+/**
+ * The wallet drawer's note, about Earn as a whole. Waits for the positions, and
+ * when they can't be read (`access` undefined) holds for a holder and a
+ * non-holder alike.
+ */
+export function EarnAccessNote({ access }: { access: ProductAccess | undefined }) {
+  const jurisdiction = useJurisdictionLabel();
+  if (access === 'loading' || access === 'full') return null;
+  return (
+    <RestrictionNote testId="earn-access-note">
+      {access === 'withdraw-only' ? (
+        <Trans>
+          Sky.money Earn products aren&apos;t available in {jurisdiction}, so you can&apos;t supply new funds.
+          You can still withdraw from your existing positions in Portfolio and stake SKY.
+        </Trans>
+      ) : access === 'view-only' ? (
+        <Trans>
+          Sky.money Earn products aren&apos;t available in {jurisdiction}, so you can&apos;t supply
+          stablecoins. You can still view your balances, stake SKY and convert or bridge your tokens.
+        </Trans>
+      ) : (
+        <Trans>
+          Sky.money Earn products aren&apos;t available in {jurisdiction}, so you can&apos;t supply new funds.
+          You can still withdraw from any position you hold and stake SKY.
+        </Trans>
+      )}
     </RestrictionNote>
   );
 }

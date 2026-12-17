@@ -7,10 +7,14 @@ import { getEtherscanLink } from '@/utils';
 import { useReadSavingsUsds, sUsdsAddress } from './useReadSavingsUsds';
 import { TOKENS } from '../tokens/tokens.constants';
 import { usePreviewSwapExactIn } from '../psm/usePreviewSwapExactIn';
+import { anyPosition } from '../shared/anyPosition';
 import { isMainnetId, isBaseChainId, isArbitrumChainId, isOptimismChainId, isUnichainChainId } from '@/utils';
 
 export type MultiChainSavingsBalancesHook = ReadHook & {
+  /** USDS value per chain. `0n` also stands for a balance that is loading or failed. */
   data?: Record<number, bigint>;
+  /** Whether the user holds savings on any of the chains; undefined until that is known. */
+  hasPosition: boolean | undefined;
 };
 
 export function useMultiChainSavingsBalances({
@@ -220,6 +224,20 @@ export function useMultiChainSavingsBalances({
     refetchUnichainSusdsBalance();
   };
 
+  // From the raw balances: an L2's USDS value needs a second read, and is zero until it lands.
+  const rawBalances = [
+    { chainId: ethereumChainId, balance: maxWithdraw },
+    { chainId: baseChainId, balance: baseSusdsBalance?.value },
+    { chainId: arbitrumChainId, balance: arbitrumSusdsBalance?.value },
+    { chainId: optimismChainId, balance: optimismSusdsBalance?.value },
+    { chainId: unichainChainId, balance: unichainSusdsBalance?.value }
+  ];
+  const hasPosition = anyPosition(
+    rawBalances
+      .filter(({ chainId }) => !!chainId)
+      .map(({ balance }) => (balance === undefined ? undefined : balance > 0n))
+  );
+
   const data = useMemo<Record<number, bigint> | undefined>(() => {
     const balances: Record<number, bigint> = {};
 
@@ -265,6 +283,7 @@ export function useMultiChainSavingsBalances({
   return {
     isLoading,
     data,
+    hasPosition,
     error,
     mutate,
     dataSources: [

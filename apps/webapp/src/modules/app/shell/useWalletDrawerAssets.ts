@@ -11,8 +11,9 @@ import {
 } from '@/hooks';
 import { getSupportedChainIds } from '@/data/wagmi/config/config.default';
 import { useGeoConfig } from '@/modules/geo-config';
+import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
+import { geoModuleForIntent } from '@/modules/geo-config/moduleForIntent';
 import { buildIdleSupplyInfo } from '@/modules/portfolio/helpers/idleView';
-import { useGeoVisibleRows } from '@/modules/portfolio/hooks/useGeoVisibleRows';
 
 /**
  * The fixed set of tokens surfaced in the drawer's Assets tab, in display
@@ -44,6 +45,8 @@ export type WalletDrawerAsset = {
   multipleVenues: boolean;
   /** Whether the region leaves the token anywhere to earn — gates the Start-earning CTA. */
   canEarn: boolean;
+  /** Earn products take the token, but none of them in this region: it lists under "Not available". */
+  isRestricted: boolean;
 };
 
 export type UseWalletDrawerAssetsResult = {
@@ -51,6 +54,12 @@ export type UseWalletDrawerAssetsResult = {
   assets: WalletDrawerAsset[];
   /** Σ of the assets' USD values — the headline figure in the drawer header. */
   totalUsd: number;
+  /**
+   * What the region leaves the wallet to do with Earn. `loading` while the
+   * region or the positions are being read, and undefined when a balance
+   * couldn't be read: a holder must not be told they can only view.
+   */
+  earnAccess: ProductAccess | undefined;
   isLoading: boolean;
 };
 
@@ -79,16 +88,18 @@ export function useWalletDrawerAssets(): UseWalletDrawerAssetsResult {
   }
   const { data: rawBalances, isLoading: balancesLoading } = useTokenBalances({ address, chainTokenMap });
 
-  // Rates and venue counts come from the venues available in this region —
-  // the same geo-filtered rows the portfolio idle table quotes — so a
-  // restricted region sees the best rate it can actually access rather than
-  // no rates at all.
-  const { rows } = useEarnMarketplace();
-  const visibleRows = useGeoVisibleRows(rows);
-  const supplyInfo = buildIdleSupplyInfo(visibleRows);
+  // Rates and venue counts come from the venues that take supplies in this
+  // region, so a rate is never quoted for a product the user can't supply to.
+  // Everything counts as available until the config loads, so the CTAs don't
+  // blank for everyone meanwhile.
+  const { rows, hasPosition, isPositionsLoading } = useEarnMarketplace();
   const { isModuleEnabled, isLoading: isGeoLoading } = useGeoConfig();
-  // Same loading default as useGeoVisibleRows: available until the config says
-  // otherwise, so the CTA doesn't blank for everyone while it loads.
+  const supplyInfo = buildIdleSupplyInfo(
+    rows.filter(row => {
+      const moduleId = geoModuleForIntent(row.intent);
+      return isGeoLoading || !moduleId || isModuleEnabled(moduleId);
+    })
+  );
   const stakeAvailable = isGeoLoading || isModuleEnabled('stake');
 
   const { data: stakeRewardContracts } = useStakeRewardContracts();
@@ -123,6 +134,7 @@ export function useWalletDrawerAssets(): UseWalletDrawerAssetsResult {
 
   const assets: WalletDrawerAsset[] = DRAWER_ASSETS.map(({ symbol, name }) => {
     const entry = bySymbol.get(symbol) ?? { amount: 0, amountUsd: 0 };
+    const isRestricted = !supplyInfo.has(symbol) && rows.some(row => row.supplyTokens.includes(symbol));
     const rateInfo =
       symbol === 'SKY'
         ? {
@@ -144,12 +156,21 @@ export function useWalletDrawerAssets(): UseWalletDrawerAssetsResult {
       amountUsd: entry.amountUsd,
       bestRate: rateInfo.bestRate,
       multipleVenues: rateInfo.venueCount > 1,
-      canEarn: rateInfo.canEarn
+      canEarn: rateInfo.canEarn,
+      isRestricted
     };
   }).sort((a, b) => b.amountUsd - a.amountUsd);
 
+  const earnAccess = (): ProductAccess | undefined => {
+    if (isGeoLoading) return 'loading';
+    if (!assets.some(asset => asset.isRestricted)) return 'full';
+    if (hasPosition === undefined) return isPositionsLoading ? 'loading' : undefined;
+    return hasPosition ? 'withdraw-only' : 'view-only';
+  };
+
   return {
     assets,
+    earnAccess: earnAccess(),
     totalUsd: assets.reduce((acc, asset) => acc + asset.amountUsd, 0),
     isLoading: balancesLoading || pricesLoading
   };
