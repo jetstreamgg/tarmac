@@ -8,6 +8,7 @@ i18n.activate('en');
 
 const h = vi.hoisted(() => ({
   connected: true,
+  connect: vi.fn(),
   suppliedUsds: 0n as bigint,
   unread: false,
   error: null as Error | null
@@ -20,6 +21,8 @@ vi.mock('posthog-js/react', async () => {
   const posthog = (await import('posthog-js')).default;
   return { usePostHog: () => posthog };
 });
+
+vi.mock('@/modules/ui/hooks/useCustomConnectModal', () => ({ useCustomConnectModal: () => h.connect }));
 
 vi.mock('wagmi', async importOriginal => {
   const actual = await importOriginal<typeof import('wagmi')>();
@@ -155,8 +158,18 @@ describe('StUsdsPositionCard in a restricted region', () => {
     expect(openWithdraw).toHaveBeenCalledTimes(1);
   });
 
-  it.each([true, false])('is view only without a position (connected: %s)', connected => {
-    h.connected = connected;
+  it('asks for a wallet instead of calling a disconnected user view only', () => {
+    h.connected = false;
+    render(wrap('connect-wallet'));
+
+    expect(screen.getByTestId('product-availability')).toBeTruthy();
+    expect(screen.queryByTestId('restriction-learn-more')).toBeNull();
+    expect(screen.queryByTestId('stusds-supply-cta')).toBeNull();
+    fireEvent.click(screen.getByTestId('restriction-connect-wallet'));
+    expect(h.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it('is view only without a position', () => {
     render(wrap('view-only'));
 
     expect(screen.getByTestId('product-availability').textContent).toBe('Not available in your jurisdiction');

@@ -11,10 +11,7 @@ import { TokenIcon } from '@/modules/ui/components/TokenIcon';
 import { RateInfo } from '@/components/product/RateInfo';
 import { useConnectThenAct } from '@/modules/ui/context/ConnectThenActContext';
 import { NO_VALUE } from '@/lib/constants';
-import {
-  AvailabilityStat,
-  RestrictionLearnMoreButton
-} from '@/modules/geo-config/components/ProductRestriction';
+import { AvailabilityStat, ViewOnlyAction } from '@/modules/geo-config/components/ProductRestriction';
 
 const noop = () => {};
 
@@ -192,7 +189,7 @@ export function RewardsSupplyCard({
       cta={
         (viewOnly || onSupply || unclaimed) && (
           <div className="flex flex-col gap-3">
-            {viewOnly && <RestrictionLearnMoreButton />}
+            {viewOnly && <ViewOnlyAction />}
             {onSupply && !viewOnly && (
               <Button
                 variant="primary"

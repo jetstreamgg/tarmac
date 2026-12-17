@@ -16,10 +16,7 @@ import { hasRateBreakdown, VaultRateMark, VaultRateTooltip } from './VaultRateBr
 import { Morpho } from '@/modules/icons';
 import { useConnectThenAct } from '@/modules/ui/context/ConnectThenActContext';
 import { NO_VALUE, USER_RISKS_VAULTS_URL } from '@/lib/constants';
-import {
-  AvailabilityStat,
-  RestrictionLearnMoreButton
-} from '@/modules/geo-config/components/ProductRestriction';
+import { AvailabilityStat, ViewOnlyAction } from '@/modules/geo-config/components/ProductRestriction';
 
 /**
  * Per-vault blurb (APP-526 item 7): the same one-liner the risk card shows,
@@ -153,7 +150,7 @@ export function VaultSupplyCard({
       }
       cta={
         viewOnly ? (
-          <RestrictionLearnMoreButton />
+          <ViewOnlyAction />
         ) : (
           <Button
             variant="primary"

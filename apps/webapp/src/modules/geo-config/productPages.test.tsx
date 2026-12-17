@@ -105,7 +105,7 @@ describe.each(PAGES)('%s product page', (module, page, setPosition) => {
     expect(screen.getByTestId('card').dataset.access).toBe(access);
   });
 
-  it.each(['full', 'loading'] as const)('shows no badge when %s', access => {
+  it.each(['full', 'loading', 'connect-wallet'] as const)('shows no badge when %s', access => {
     h.access = access;
     renderPage();
 

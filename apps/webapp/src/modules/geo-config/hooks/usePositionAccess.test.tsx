@@ -39,10 +39,12 @@ describe('usePositionAccess', () => {
     expect(access(undefined)).toBe('loading');
   });
 
-  it('is view only without a wallet, where no balance is ever read', () => {
+  it.each(['disconnected', 'connecting'])('asks for a wallet while %s', status => {
     h.isConnected = false;
-    h.status = 'disconnected';
-    expect(access(undefined)).toBe('view-only');
+    h.status = status;
+    expect(access(undefined)).toBe('connect-wallet');
+    h.restricted = false;
+    expect(access(undefined)).toBe('full');
   });
 
   it('waits for a saved wallet to reconnect', () => {

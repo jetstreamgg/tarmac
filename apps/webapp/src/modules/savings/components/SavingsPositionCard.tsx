@@ -27,7 +27,7 @@ import { useSavingsAccrualRate } from '../hooks/useSavingsAccrualRate';
 import { SavingsSupplyCard } from './SavingsSupplyCard';
 import { NO_VALUE } from '@/lib/constants';
 import { WithdrawOnlyNote } from '@/modules/geo-config/components/ProductRestriction';
-import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
+import { isSupplyCardViewOnly, type ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
 const formatToken = (value?: bigint) =>
   value === undefined ? NO_VALUE : formatNumber(parseFloat(formatUnits(value, 18)), { maxDecimals: 2 });
@@ -98,7 +98,7 @@ export function SavingsPositionCard({ access }: { access: ProductAccess }) {
     // The L2 balance is known before its USDS value is: hold the slot rather than
     // offer the supply card to a holder who can only withdraw.
     if (access === 'withdraw-only') return <PositionCardSkeleton testId="savings-position-card-skeleton" />;
-    return <SavingsSupplyCard viewOnly={access === 'view-only'} onSupply={() => openSupply()} />;
+    return <SavingsSupplyCard viewOnly={isSupplyCardViewOnly(access)} onSupply={() => openSupply()} />;
   }
   const withdrawOnly = access === 'withdraw-only';
 

@@ -32,7 +32,7 @@ import { useVaultModal } from '../hooks/useVaultModal';
 import { VaultSupplyCard } from './VaultSupplyCard';
 import { NO_VALUE, USER_RISKS_VAULTS_URL } from '@/lib/constants';
 import { WithdrawOnlyNote } from '@/modules/geo-config/components/ProductRestriction';
-import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
+import { isSupplyCardViewOnly, type ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
 /**
  * Position-aware action card for the vault product page (ProductDetailTemplate
@@ -121,7 +121,7 @@ export function VaultPositionCard({
         netRate={netRate}
         rateData={marketData?.rate}
         withdrawalsUnavailable={withdrawalsUnavailable}
-        viewOnly={access === 'view-only'}
+        viewOnly={isSupplyCardViewOnly(access)}
         onSupply={() => openSupply(modalArgs)}
       />
     );

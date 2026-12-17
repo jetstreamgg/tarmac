@@ -33,7 +33,7 @@ import { rewardContractDisplayName } from '../helpers/rewardContractDisplayName'
 import { RewardsSupplyCard } from './RewardsSupplyCard';
 import { NO_VALUE } from '@/lib/constants';
 import { WithdrawOnlyNote } from '@/modules/geo-config/components/ProductRestriction';
-import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
+import { isSupplyCardViewOnly, type ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
 /**
  * Position-aware action card for the rewards product page (ProductDetailTemplate
@@ -148,7 +148,7 @@ export function RewardsPositionCard({
 
   const staked = suppliedBalance ?? 0n;
   const hasPosition = staked > 0n;
-  const viewOnly = access === 'view-only';
+  const viewOnly = isSupplyCardViewOnly(access);
   const withdrawOnly = access === 'withdraw-only';
   if (!hasPosition) {
     return (

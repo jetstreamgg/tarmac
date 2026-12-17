@@ -14,6 +14,8 @@ const SKY_FARM = '0x0650CAF159C5A49f711e8169D4336ECB9b950275' as const;
 const WAD = 10n ** 18n;
 
 const h = vi.hoisted(() => ({
+  connected: true,
+  connect: vi.fn(),
   staked: 0n as bigint | undefined,
   stakedError: null as Error | null,
   earned: 0n as bigint | undefined,
@@ -23,7 +25,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('wagmi', async importOriginal => {
   const actual = await importOriginal<typeof import('wagmi')>();
-  return { ...actual, useConnection: () => ({ address: USER, isConnected: true }) };
+  return { ...actual, useConnection: () => ({ address: USER, isConnected: h.connected }) };
 });
 
 vi.mock('@/hooks', async importOriginal => {
@@ -40,6 +42,8 @@ vi.mock('@/hooks', async importOriginal => {
 
 vi.mock('@/modules/ui/components/TokenIcon', () => ({ TokenIcon: () => null }));
 vi.mock('@/components/product/RateInfo', () => ({ RateInfo: () => null }));
+vi.mock('@/modules/ui/hooks/useCustomConnectModal', () => ({ useCustomConnectModal: () => h.connect }));
+
 vi.mock('@/modules/ui/context/ConnectThenActContext', () => ({
   useConnectThenAct: (action: () => void) => action
 }));
@@ -178,6 +182,18 @@ describe('RewardsPositionCard in a restricted region', () => {
     );
     fireEvent.click(screen.getByTestId('rewards-position-claim'));
     expect(h.openClaim).toHaveBeenCalledWith({ kind: 'reward-contract', address: SPK_FARM });
+  });
+
+  it('asks for a wallet instead of calling a disconnected user view only', () => {
+    h.connected = false;
+    renderCard(farm(SPK_FARM, 'SPK'), false, 'connect-wallet');
+    h.connected = true;
+
+    expect(screen.getByTestId('product-availability')).toBeTruthy();
+    expect(screen.queryByTestId('restriction-learn-more')).toBeNull();
+    expect(screen.queryByTestId('rewards-supply-cta')).toBeNull();
+    fireEvent.click(screen.getByTestId('restriction-connect-wallet'));
+    expect(h.connect).toHaveBeenCalledTimes(1);
   });
 
   it('is view only without a position', () => {
