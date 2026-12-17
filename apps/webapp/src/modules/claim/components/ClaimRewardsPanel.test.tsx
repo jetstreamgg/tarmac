@@ -11,6 +11,8 @@ const h = vi.hoisted(() => ({
   merkl: [] as ClaimableReward[],
   sky: [] as ClaimableReward[],
   stake: [] as ClaimableReward[],
+  pendle: [] as ClaimableReward[],
+  pendleUnavailable: false,
   flowCalls: [] as unknown[],
   flowPrepared: true,
   entry: undefined as { confirmDisabled: boolean } | undefined,
@@ -54,6 +56,17 @@ vi.mock('../adapters/stakeAdapter', () => ({
     useClaimable: () => ({ rewards: h.stake, isLoading: false }),
     useClaimCalls: (selected: ClaimableReward[]) => ({
       calls: selected.filter(r => r.source === 'stake').map(r => ({ to: r.id })),
+      prepared: true
+    })
+  }
+}));
+vi.mock('../adapters/pendleAdapter', () => ({
+  pendleAdapter: {
+    source: 'pendle',
+    useClaimable: () => ({ rewards: h.pendle, isLoading: false, unavailable: h.pendleUnavailable }),
+    // Like Merkl, one distributor call covers every token.
+    useClaimCalls: (selected: ClaimableReward[]) => ({
+      calls: selected.some(r => r.source === 'pendle') ? [{ to: 'pendle' }] : [],
       prepared: true
     })
   }
@@ -132,6 +145,7 @@ vi.mock('@/modules/ui/components/TokenIcon', () => ({ TokenIcon: () => null }));
 import { ClaimRewardsPanel } from './ClaimRewardsPanel';
 import type { ClaimScope } from '../types';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { PENDLE_DASHBOARD_URL } from '@/hooks';
 
 const reward = (source: ClaimSource, id: string, symbol: string, amountUsd = 10): ClaimableReward => ({
   id,
@@ -161,6 +175,8 @@ describe('ClaimRewardsPanel', () => {
     h.merkl = [];
     h.sky = [];
     h.stake = [];
+    h.pendle = [];
+    h.pendleUnavailable = false;
     h.flowCalls = [];
     h.flowPrepared = true;
     h.entry = undefined;
@@ -174,6 +190,18 @@ describe('ClaimRewardsPanel', () => {
     renderPanel();
     expect(screen.getByText('There are currently no claimable rewards.')).toBeTruthy();
     expect(h.entry?.confirmDisabled).toBe(true);
+  });
+
+  it('says the rewards cannot be claimed here, not that there are none, when Pendle’s claim is unavailable', () => {
+    h.pendleUnavailable = true;
+    renderPanel({ kind: 'pendle' });
+    expect(screen.getByTestId('claim-rewards-empty').textContent).toContain(
+      "These rewards can't be claimed here right now. Try again later, or claim them on Pendle."
+    );
+    expect(screen.getByRole('link', { name: 'claim them on Pendle' }).getAttribute('href')).toBe(
+      PENDLE_DASHBOARD_URL
+    );
+    expect(screen.queryByText('There are currently no claimable rewards.')).toBeNull();
   });
 
   it('merges every source’s calls and forwards them to one flow', () => {
@@ -321,6 +349,8 @@ describe('ClaimRewardsPanel — analytics attribution by scope (APP-444 B4/B8)',
     h.merkl = [];
     h.sky = [];
     h.stake = [];
+    h.pendle = [];
+    h.pendleUnavailable = false;
     h.flowCalls = [];
     h.flowPrepared = true;
     h.entry = undefined;
@@ -379,6 +409,28 @@ describe('ClaimRewardsPanel — analytics attribution by scope (APP-444 B4/B8)',
       data: {
         module: 'morpho',
         claimedRewards: [{ tokenSymbol: 'MORPHO', amount: 10, tokenAddress: '0xmorpho' }]
+      }
+    });
+  });
+
+  it('claims the Pendle rewards in one call and reports them under the fixed widget (module pendle)', () => {
+    h.pendle = [reward('pendle', 'pendle:0xa', 'USDS'), reward('pendle', 'pendle:0xb', 'SKY')];
+    renderPanel({ kind: 'pendle' });
+
+    expect(screen.getAllByTestId('claim-reward-row')).toHaveLength(2);
+    expect(h.flowCalls).toEqual([{ to: 'pendle' }]);
+    expect(h.steps).toHaveLength(1);
+    expect(h.entry?.confirmDisabled).toBe(false);
+    expect(h.analytics).toEqual({
+      widgetName: 'fixed',
+      flow: 'claim',
+      action: 'claim',
+      data: {
+        module: 'pendle',
+        claimedRewards: [
+          { tokenSymbol: 'USDS', amount: 10, tokenAddress: '0xusds' },
+          { tokenSymbol: 'SKY', amount: 10, tokenAddress: '0xsky' }
+        ]
       }
     });
   });

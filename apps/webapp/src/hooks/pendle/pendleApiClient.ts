@@ -11,6 +11,8 @@ import type {
   PendlePnlGainedPositionRaw,
   PendlePnlGainedPositionsResponseRaw,
   PendlePnlTransactionRaw,
+  PendleMerkleProofResponseRaw,
+  PendleMerkleProofResultRaw,
   PendleMerkleRewardEntryRaw,
   PendleMerkleRewardsResponseRaw,
   PendlePnlTransactionsResponseRaw,
@@ -141,6 +143,35 @@ export async function fetchPendleMerkleRewards(
   }
   const json = (await response.json()) as PendleMerkleRewardsResponseRaw;
   return Array.isArray(json.rewards) ? json.rewards : [];
+}
+
+/**
+ * How long to wait for the merkle proof before giving up. A request that never
+ * answers would leave the claim on `loading`, with neither the reward nor the
+ * link to Pendle shown; past this the callers fall back to the link.
+ */
+const MERKLE_PROOF_TIMEOUT_MS = 5_000;
+
+/**
+ * GET /v2/merkle/{user}/proof?generateVerifyData=false
+ *
+ * The proofs a wallet needs to claim its merkle-distributed rewards, one entry
+ * per distributor (one per chain): each reward token's lifetime accrued amount
+ * and the proof for it, built against the entry's `merkleRoot`. The amounts
+ * are cumulative, so what a claim pays is the accrued amount less what the
+ * distributor has already paid the wallet.
+ */
+export async function fetchPendleMerkleProof(
+  userAddress: `0x${string}`
+): Promise<PendleMerkleProofResultRaw[]> {
+  const url = `${PENDLE_API_BASE_URL}/v2/merkle/${userAddress.toLowerCase()}/proof?generateVerifyData=false`;
+
+  const response = await fetch(url, { signal: AbortSignal.timeout(MERKLE_PROOF_TIMEOUT_MS) });
+  if (!response.ok) {
+    throw new Error(`Pendle /merkle/proof ${response.status}`);
+  }
+  const json = (await response.json()) as PendleMerkleProofResponseRaw;
+  return Array.isArray(json.results) ? json.results : [];
 }
 
 /**
