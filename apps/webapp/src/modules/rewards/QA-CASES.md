@@ -41,24 +41,25 @@ designed features beyond the absent hi-fi section itself.
 
 ## 2. Behavioral QA matrix
 
-| #    | Case                                                                                                                                       | Verdict   | Evidence                                                                                      |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------- | --------------------------------------------------------------------------------------------- |
-| A-1  | SPK detail page renders chart + transactions (connected)                                                                                   | **pass**  | `rewards.spec.ts` read smoke                                                                  |
-| A-2  | Disconnected: supply CTA opens connect modal                                                                                               | **pass**  | `RewardsSupplyCard` (via shared product card pattern)                                         |
-| A-3  | Position card replaces supply CTA after first supply                                                                                       | **pass**  | `rewards.spec.ts` supply/withdraw                                                             |
-| A-4  | Bare `/earn/rewards` redirects to `/earn`                                                                                                  | **pass**  | `destinations.test.ts`                                                                        |
-| A-5  | Unknown contract redirects to `/earn/rewards` (orchestration)                                                                              | **pass**  | `useAppOrchestration.ts`, route tests                                                         |
-| A-6  | Deprecated SKY farm: no supply CTA, withdraw/claim only                                                                                    | **pass**  | `RewardsPositionCard.tsx`, `RewardsPositionCard.test.tsx`                                     |
-| A-7  | Chronicle points farm: no claim button                                                                                                     | **pass**  | `RewardsPositionCard.tsx`                                                                     |
-| A-8  | Zero stake with rewards left by a full withdrawal: Claim on the supply card (deprecated SKY farm: no Supply, notice stays after the claim) | **pass**  | `RewardsPositionCard.test.tsx` (APP-689)                                                      |
-| A-9  | Restricted region, no wallet: Availability line and Connect wallet (connects only, no supply queued); no title badge                       | **pass**  | `RewardsPositionCard.test.tsx`, `usePositionAccess.test.tsx`                                  |
-| A-10 | Restricted region, connected: "Withdraw only" with a position, "View only" without; a skeleton until the wallet and balance are known      | **pass**  | `productPages.test.tsx`, `usePositionAccess.test.tsx`                                         |
-| B-1  | Supply modal: invalid amount disables Review                                                                                               | **pass**  | `rewards.spec.ts`, `RewardsModalForm.test.tsx`                                                |
-| B-2  | Max chip fills wallet balance                                                                                                              | **pass**  | `rewards.spec.ts`                                                                             |
-| B-3  | SPK farm USDS supply + withdraw round-trip                                                                                                 | **pass**  | `rewards.spec.ts`                                                                             |
-| B-4  | Claim rewards (when earned > 0)                                                                                                            | **pass**  | `useRewardsLaunch.test.tsx`; claim UI via `useClaimRewardsModal` — not duplicated in farm e2e |
-| C-1  | Sequential non-batch supply (approve then supply)                                                                                          | **pass*** | `sequential-tx.spec.ts` — fixme pending stale-state product fix                               |
-| C-2  | Sequential stale-state after step-2 rejection                                                                                              | **fail**  | Known regression — fixme in `sequential-tx.spec.ts`; tracked as product fix                   |
+| #    | Case                                                                                                                                       | Verdict   | Evidence                                                                                                                 |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------ |
+| A-1  | SPK detail page renders chart + transactions (connected)                                                                                   | **pass**  | `rewards.spec.ts` read smoke                                                                                             |
+| A-2  | Disconnected: supply CTA opens connect modal                                                                                               | **pass**  | `RewardsSupplyCard` (via shared product card pattern)                                                                    |
+| A-3  | Position card replaces supply CTA after first supply                                                                                       | **pass**  | `rewards.spec.ts` supply/withdraw                                                                                        |
+| A-4  | Bare `/earn/rewards` redirects to `/earn`                                                                                                  | **pass**  | `destinations.test.ts`                                                                                                   |
+| A-5  | Unknown contract redirects to `/earn/rewards` (orchestration)                                                                              | **pass**  | `useAppOrchestration.ts`, route tests                                                                                    |
+| A-6  | Deprecated SKY farm: no supply CTA, withdraw/claim only                                                                                    | **pass**  | `RewardsPositionCard.tsx`, `RewardsPositionCard.test.tsx`                                                                |
+| A-7  | Chronicle points farm: no claim button                                                                                                     | **pass**  | `RewardsPositionCard.tsx`                                                                                                |
+| A-8  | Zero stake with rewards left by a full withdrawal: Claim on the supply card (deprecated SKY farm: no Supply, notice stays after the claim) | **pass**  | `RewardsPositionCard.test.tsx` (APP-689)                                                                                 |
+| A-9  | Restricted region, no wallet: Availability line and Connect wallet (connects only, no supply queued); no title badge                       | **pass**  | `RewardsPositionCard.test.tsx`, `usePositionAccess.test.tsx`, `restricted-region.spec.ts`                                |
+| A-10 | Restricted region, connected: "Withdraw only" with a position, "View only" without; a skeleton until the wallet and balance are known      | **pass**  | `productPages.test.tsx`, `usePositionAccess.test.tsx`, `restricted-region.spec.ts`, `restricted-region-withdraw.spec.ts` |
+| B-1  | Supply modal: invalid amount disables Review                                                                                               | **pass**  | `rewards.spec.ts`, `RewardsModalForm.test.tsx`                                                                           |
+| B-2  | Max chip fills wallet balance                                                                                                              | **pass**  | `rewards.spec.ts`                                                                                                        |
+| B-3  | SPK farm USDS supply + withdraw round-trip                                                                                                 | **pass**  | `rewards.spec.ts`                                                                                                        |
+| B-4  | Claim rewards (when earned > 0)                                                                                                            | **pass**  | `useRewardsLaunch.test.tsx`; claim UI via `useClaimRewardsModal` — not duplicated in farm e2e                            |
+| C-1  | Sequential non-batch supply (approve then supply)                                                                                          | **pass*** | `sequential-tx.spec.ts` — fixme pending stale-state product fix                                                          |
+| C-2  | Sequential stale-state after step-2 rejection                                                                                              | **fail**  | Known regression — fixme in `sequential-tx.spec.ts`; tracked as product fix                                              |
+| D-1  | Restricted region, with a position: no supply, and a withdrawal completes                                                                  | **pass**  | `restricted-region-withdraw.spec.ts`                                                                                     |
 
 ---
 
@@ -69,12 +70,14 @@ contracts `rewards-*.contract.ts` · page object `pages/RewardsProductPage.ts`.
 
 ### Promotions
 
-| #   | Spec                             | Contract                                       | Covers (§2) | Why promoted                                        |
-| --- | -------------------------------- | ---------------------------------------------- | ----------- | --------------------------------------------------- |
-| 1   | read smoke: chart + transactions | `rewards-product-default`                      | A-1         | Core per-farm destination                           |
-| 2   | supply validation + max          | `rewards-supply-flow`                          | B-1, B-2    | Client validation                                   |
-| 3   | SPK USDS supply/withdraw write   | `rewards-supply-flow`, `rewards-withdraw-flow` | B-3         | On-chain write oracle                               |
-| 4   | sequential supply (fixme)        | `rewards-supply-flow`                          | C-1, C-2    | Retry contract canary — re-enable after product fix |
+| #   | Spec                                                                | Contract                                       | Covers (§2) | Why promoted                                               |
+| --- | ------------------------------------------------------------------- | ---------------------------------------------- | ----------- | ---------------------------------------------------------- |
+| 1   | read smoke: chart + transactions                                    | `rewards-product-default`                      | A-1         | Core per-farm destination                                  |
+| 2   | supply validation + max                                             | `rewards-supply-flow`                          | B-1, B-2    | Client validation                                          |
+| 3   | SPK USDS supply/withdraw write                                      | `rewards-supply-flow`, `rewards-withdraw-flow` | B-3         | On-chain write oracle                                      |
+| 4   | sequential supply (fixme)                                           | `rewards-supply-flow`                          | C-1, C-2    | Retry contract canary — re-enable after product fix        |
+| 5   | restricted: no wallet, then view only (`restricted-region.spec.ts`) | `restricted-product`                           | A-9, A-10   | Supply must be closed, and a returning holder can connect  |
+| 6   | restricted: withdraw (`restricted-region-withdraw.spec.ts`)         | `restricted-product`, `rewards-withdraw-flow`  | A-10, D-1   | A restricted holder must be able to exit; checked on-chain |
 
 ### Rejections
 

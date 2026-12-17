@@ -36,23 +36,24 @@ No `missing` or `deferred` savings frames in the swept section. The US restricte
 
 ## 2. Behavioral QA matrix
 
-| #   | Case                                                                                                                                  | Verdict  | Evidence                                                              |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------- |
-| A-1 | Product page renders chart + transactions (connected)                                                                                 | **pass** | `mainnet-savings.spec.ts` read smoke                                  |
-| A-2 | Disconnected: supply CTA opens connect modal                                                                                          | **pass** | `SavingsSupplyCard.test.tsx`                                          |
-| A-3 | Position card replaces supply CTA after first supply                                                                                  | **pass** | `mainnet-savings.spec.ts` supply/withdraw                             |
-| A-4 | Transactions filter (All / Supply / Withdraw)                                                                                         | **pass** | `SavingsTransactionsFilter.test.tsx`, `SavingsProductDetail.test.tsx` |
-| A-5 | Restricted region, no wallet: Availability line and Connect wallet (connects only, no supply queued); no title badge                  | **pass** | `SavingsSupplyCard.test.tsx`, `usePositionAccess.test.tsx`            |
-| A-6 | Restricted region, connected: "Withdraw only" with a position, "View only" without; a skeleton until the wallet and balance are known | **pass** | `SavingsProductDetail.test.tsx`, `usePositionAccess.test.tsx`         |
-| B-1 | Supply modal: invalid amount disables Review                                                                                          | **pass** | `mainnet-savings.spec.ts`, `SavingsModalForm.test.tsx`                |
-| B-2 | Max chip fills wallet balance                                                                                                         | **pass** | `mainnet-savings.spec.ts`, `SavingsModalForm.test.tsx`                |
-| B-3 | Mainnet USDS supply + withdraw round-trip                                                                                             | **pass** | `mainnet-savings.spec.ts`                                             |
-| B-4 | Mainnet DAI supply via upgrade-and-supply bundle                                                                                      | **pass** | `mainnet-savings.spec.ts`, `useSavingsLaunch.dai.test.tsx`            |
-| B-5 | USDC supply gate (geo / availability)                                                                                                 | **pass** | `useUsdcSupplyGate.test.tsx`, `SavingsModalForm.test.tsx`             |
-| C-1 | L2 USDS + USDC supply and withdraw                                                                                                    | **pass** | `l2-savings.ts` runner (four L2 specs)                                |
-| C-2 | L2 batch wallet: approve+supply bundled                                                                                               | **pass** | `l2-savings.ts` batch test                                            |
-| D-1 | Parallel worker account isolation                                                                                                     | **pass** | `mainnet-savings-parallel.spec.ts` (V2 rewrite)                       |
-| D-2 | Network switch preserves savings route                                                                                                | **pass** | `network-switching.spec.ts` (Shell boundary)                          |
+| #   | Case                                                                                                                                  | Verdict  | Evidence                                                                                                                         |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| A-1 | Product page renders chart + transactions (connected)                                                                                 | **pass** | `mainnet-savings.spec.ts` read smoke                                                                                             |
+| A-2 | Disconnected: supply CTA opens connect modal                                                                                          | **pass** | `SavingsSupplyCard.test.tsx`                                                                                                     |
+| A-3 | Position card replaces supply CTA after first supply                                                                                  | **pass** | `mainnet-savings.spec.ts` supply/withdraw                                                                                        |
+| A-4 | Transactions filter (All / Supply / Withdraw)                                                                                         | **pass** | `SavingsTransactionsFilter.test.tsx`, `SavingsProductDetail.test.tsx`                                                            |
+| A-5 | Restricted region, no wallet: Availability line and Connect wallet (connects only, no supply queued); no title badge                  | **pass** | `SavingsSupplyCard.test.tsx`, `usePositionAccess.test.tsx`, `restricted-region.spec.ts`                                          |
+| A-6 | Restricted region, connected: "Withdraw only" with a position, "View only" without; a skeleton until the wallet and balance are known | **pass** | `SavingsProductDetail.test.tsx`, `usePositionAccess.test.tsx`, `restricted-region.spec.ts`, `restricted-region-withdraw.spec.ts` |
+| B-1 | Supply modal: invalid amount disables Review                                                                                          | **pass** | `mainnet-savings.spec.ts`, `SavingsModalForm.test.tsx`                                                                           |
+| B-2 | Max chip fills wallet balance                                                                                                         | **pass** | `mainnet-savings.spec.ts`, `SavingsModalForm.test.tsx`                                                                           |
+| B-3 | Mainnet USDS supply + withdraw round-trip                                                                                             | **pass** | `mainnet-savings.spec.ts`                                                                                                        |
+| B-4 | Mainnet DAI supply via upgrade-and-supply bundle                                                                                      | **pass** | `mainnet-savings.spec.ts`, `useSavingsLaunch.dai.test.tsx`                                                                       |
+| B-5 | USDC supply gate (geo / availability)                                                                                                 | **pass** | `useUsdcSupplyGate.test.tsx`, `SavingsModalForm.test.tsx`                                                                        |
+| C-1 | L2 USDS + USDC supply and withdraw                                                                                                    | **pass** | `l2-savings.ts` runner (four L2 specs)                                                                                           |
+| C-2 | L2 batch wallet: approve+supply bundled                                                                                               | **pass** | `l2-savings.ts` batch test                                                                                                       |
+| D-1 | Parallel worker account isolation                                                                                                     | **pass** | `mainnet-savings-parallel.spec.ts` (V2 rewrite)                                                                                  |
+| D-2 | Network switch preserves savings route                                                                                                | **pass** | `network-switching.spec.ts` (Shell boundary)                                                                                     |
+| E-1 | Restricted region, with a position: no supply, and a withdrawal completes                                                             | **pass** | `restricted-region-withdraw.spec.ts`                                                                                             |
 
 ---
 
@@ -63,15 +64,17 @@ contracts `savings-*.contract.ts` · page object `pages/SavingsProductPage.ts`.
 
 ### Promotions
 
-| #   | Spec                             | Contract                                       | Covers (§2) | Why promoted                 |
-| --- | -------------------------------- | ---------------------------------------------- | ----------- | ---------------------------- |
-| 1   | read smoke: chart + transactions | `savings-product-default`                      | A-1         | Core product shell           |
-| 2   | supply validation + max          | `savings-supply-flow`                          | B-1, B-2    | Client validation + modal UX |
-| 3   | USDS supply/withdraw write       | `savings-supply-flow`, `savings-withdraw-flow` | B-3         | On-chain write oracle        |
-| 4   | DAI upgrade-and-supply bundle    | `savings-supply-flow`                          | B-4         | Multi-step confirm path      |
-| 5   | L2 USDS/USDC round-trip          | `savings-l2-origin`                            | C-1         | Origin select + L2 PSM path  |
-| 6   | L2 batch deposit/withdraw        | `savings-supply-flow`                          | C-2         | EIP-5792 batch wallet        |
-| 7   | parallel account isolation       | `savings-supply-flow`                          | D-1         | Pool harness regression      |
+| #   | Spec                                                                | Contract                                       | Covers (§2) | Why promoted                                               |
+| --- | ------------------------------------------------------------------- | ---------------------------------------------- | ----------- | ---------------------------------------------------------- |
+| 1   | read smoke: chart + transactions                                    | `savings-product-default`                      | A-1         | Core product shell                                         |
+| 2   | supply validation + max                                             | `savings-supply-flow`                          | B-1, B-2    | Client validation + modal UX                               |
+| 3   | USDS supply/withdraw write                                          | `savings-supply-flow`, `savings-withdraw-flow` | B-3         | On-chain write oracle                                      |
+| 4   | DAI upgrade-and-supply bundle                                       | `savings-supply-flow`                          | B-4         | Multi-step confirm path                                    |
+| 5   | L2 USDS/USDC round-trip                                             | `savings-l2-origin`                            | C-1         | Origin select + L2 PSM path                                |
+| 6   | L2 batch deposit/withdraw                                           | `savings-supply-flow`                          | C-2         | EIP-5792 batch wallet                                      |
+| 7   | parallel account isolation                                          | `savings-supply-flow`                          | D-1         | Pool harness regression                                    |
+| 8   | restricted: no wallet, then view only (`restricted-region.spec.ts`) | `restricted-product`                           | A-5, A-6    | Supply must be closed, and a returning holder can connect  |
+| 9   | restricted: withdraw (`restricted-region-withdraw.spec.ts`)         | `restricted-product`, `savings-withdraw-flow`  | A-6, E-1    | A restricted holder must be able to exit; checked on-chain |
 
 ### Rejections
 
