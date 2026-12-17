@@ -136,7 +136,7 @@ describe('IdleStablecoinsTable — restricted region', () => {
     const tooltip = await screen.findByRole('tooltip');
     expect(tooltip.textContent).toContain('Limited access in your jurisdiction');
     expect(tooltip.textContent).toContain(
-      "Supplying isn't available in your jurisdiction (identified as US). You can still withdraw your funds."
+      "Supplying isn't available in your jurisdiction (identified as US). You can still withdraw your assets."
     );
   });
 

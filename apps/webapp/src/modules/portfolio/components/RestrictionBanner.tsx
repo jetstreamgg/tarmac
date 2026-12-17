@@ -58,8 +58,8 @@ export function RestrictionBanner({
           {state === 'withdraw-only' ? (
             <>
               <Trans>
-                Sky.money products are no longer available in {jurisdiction}, so you can&apos;t add new funds.
-                Your existing positions are listed below, and you can withdraw from each of them.
+                Sky.money products are unavailable in {jurisdiction}, so you can&apos;t add new assets. Your
+                existing positions are listed below, and you can withdraw from each of them.
               </Trans>
               {hasEndedFarm && (
                 <>
@@ -72,8 +72,8 @@ export function RestrictionBanner({
             </>
           ) : withdrawOnly ? (
             <Trans>
-              Sky.money products are no longer available in {jurisdiction}, so you can&apos;t add new funds.
-              You can still withdraw your existing positions from the <EarnPageLink>Earn page</EarnPageLink>.
+              Sky.money products are unavailable in {jurisdiction}, so you can&apos;t add new assets. You can
+              still withdraw your existing positions from the <EarnPageLink>Earn page</EarnPageLink>.
             </Trans>
           ) : (
             <Trans>

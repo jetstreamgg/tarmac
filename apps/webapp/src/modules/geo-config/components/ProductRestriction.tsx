@@ -65,7 +65,7 @@ export function WithdrawOnlyNote() {
   const jurisdiction = useJurisdictionLabel();
   return (
     <RestrictionNote>
-      <Trans>Supplying isn&apos;t available in {jurisdiction}. You can still withdraw your funds.</Trans>
+      <Trans>Supplying isn&apos;t available in {jurisdiction}. You can still withdraw your assets.</Trans>
     </RestrictionNote>
   );
 }
@@ -95,8 +95,8 @@ export function EarnAccessNote({ access }: { access: ProductAccess | undefined }
     <RestrictionNote testId="earn-access-note">
       {access === 'withdraw-only' ? (
         <Trans>
-          Sky.money Earn products aren&apos;t available in {jurisdiction}, so you can&apos;t supply new funds.
-          You can still withdraw from your existing positions in Portfolio and stake SKY.
+          Sky.money Earn products aren&apos;t available in {jurisdiction}, so you can&apos;t supply new
+          assets. You can still withdraw from your existing positions in Portfolio and stake SKY.
         </Trans>
       ) : access === 'view-only' ? (
         <Trans>
@@ -105,8 +105,8 @@ export function EarnAccessNote({ access }: { access: ProductAccess | undefined }
         </Trans>
       ) : (
         <Trans>
-          Sky.money Earn products aren&apos;t available in {jurisdiction}, so you can&apos;t supply new funds.
-          You can still withdraw from any position you hold and stake SKY.
+          Sky.money Earn products aren&apos;t available in {jurisdiction}, so you can&apos;t supply new
+          assets. You can still withdraw from any position you hold and stake SKY.
         </Trans>
       )}
     </RestrictionNote>
