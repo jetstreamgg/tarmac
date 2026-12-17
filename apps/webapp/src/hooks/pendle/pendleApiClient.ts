@@ -146,6 +146,13 @@ export async function fetchPendleMerkleRewards(
 }
 
 /**
+ * How long to wait for the merkle proof before giving up. A request that never
+ * answers would leave the claim on `loading`, with neither the reward nor the
+ * link to Pendle shown; past this the callers fall back to the link.
+ */
+const MERKLE_PROOF_TIMEOUT_MS = 5_000;
+
+/**
  * GET /v2/merkle/{user}/proof?generateVerifyData=false
  *
  * The proofs a wallet needs to claim its merkle-distributed rewards, one entry
@@ -159,7 +166,7 @@ export async function fetchPendleMerkleProof(
 ): Promise<PendleMerkleProofResultRaw[]> {
   const url = `${PENDLE_API_BASE_URL}/v2/merkle/${userAddress.toLowerCase()}/proof?generateVerifyData=false`;
 
-  const response = await fetch(url);
+  const response = await fetch(url, { signal: AbortSignal.timeout(MERKLE_PROOF_TIMEOUT_MS) });
   if (!response.ok) {
     throw new Error(`Pendle /merkle/proof ${response.status}`);
   }

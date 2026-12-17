@@ -365,5 +365,25 @@ describe('pendle helpers', () => {
       expect(status({ proof: { result: { ...proofResult, proof: [] }, failed: false } })).toBe('unavailable');
       expect(status({ claimedByToken: {} })).toBe('unavailable');
     });
+
+    it('is unavailable, not empty or throwing, when a listed token’s proof entry is malformed', () => {
+      const [entry] = proofResult.proof;
+      const withEntry = (malformed: object) =>
+        status({
+          proof: {
+            result: { ...proofResult, proof: [malformed as typeof entry] },
+            failed: false
+          }
+        });
+      expect(withEntry({ ...entry, accruedAmount: '1e18' })).toBe('unavailable');
+      expect(withEntry({ proof: entry.proof, accruedAmount: entry.accruedAmount })).toBe('unavailable');
+    });
+
+    it('ignores a malformed proof entry for a token the app’s markets did not earn', () => {
+      const stray = { proof: ['0xbb'], accruedAmount: '1' } as (typeof proofResult.proof)[number];
+      expect(
+        status({ proof: { result: { ...proofResult, proof: [...proofResult.proof, stray] }, failed: false } })
+      ).toBe('ready');
+    });
   });
 });

@@ -96,6 +96,7 @@ function usePendleClaimable(scope: ClaimScope): ClaimableResult {
       }),
       // Prices too: the claim's dollar value feeds the screening threshold.
       isLoading: relevant && (status === 'loading' || pricesLoading),
+      unavailable: relevant && status === 'unavailable',
       refresh
     }),
     [relevant, data, scope, prices, pricesLoading, status, refresh]

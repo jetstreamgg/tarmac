@@ -286,8 +286,15 @@ export function ClaimRewardsPanel({ sessionId, scope }: { sessionId: string; sco
       {isLoading && allRewards.length === 0 ? (
         <Skeleton className="h-20 w-full" />
       ) : allRewards.length === 0 ? (
-        <Text className="text-fgSecondary text-sm leading-5.5">
-          <Trans>There are currently no claimable rewards.</Trans>
+        <Text className="text-fgSecondary text-sm leading-5.5" data-testid="claim-rewards-empty">
+          {pendle.unavailable ? (
+            <Trans>
+              These rewards cannot be claimed here right now. Try again in a few minutes, or claim them on
+              Pendle.
+            </Trans>
+          ) : (
+            <Trans>There are currently no claimable rewards.</Trans>
+          )}
         </Text>
       ) : (
         <div className="flex flex-col gap-8">

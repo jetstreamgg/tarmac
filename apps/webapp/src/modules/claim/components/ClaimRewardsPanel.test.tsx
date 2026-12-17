@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   sky: [] as ClaimableReward[],
   stake: [] as ClaimableReward[],
   pendle: [] as ClaimableReward[],
+  pendleUnavailable: false,
   flowCalls: [] as unknown[],
   flowPrepared: true,
   entry: undefined as { confirmDisabled: boolean } | undefined,
@@ -62,7 +63,7 @@ vi.mock('../adapters/stakeAdapter', () => ({
 vi.mock('../adapters/pendleAdapter', () => ({
   pendleAdapter: {
     source: 'pendle',
-    useClaimable: () => ({ rewards: h.pendle, isLoading: false }),
+    useClaimable: () => ({ rewards: h.pendle, isLoading: false, unavailable: h.pendleUnavailable }),
     // Like Merkl, one distributor call covers every token.
     useClaimCalls: (selected: ClaimableReward[]) => ({
       calls: selected.some(r => r.source === 'pendle') ? [{ to: 'pendle' }] : [],
@@ -174,6 +175,7 @@ describe('ClaimRewardsPanel', () => {
     h.sky = [];
     h.stake = [];
     h.pendle = [];
+    h.pendleUnavailable = false;
     h.flowCalls = [];
     h.flowPrepared = true;
     h.entry = undefined;
@@ -187,6 +189,15 @@ describe('ClaimRewardsPanel', () => {
     renderPanel();
     expect(screen.getByText('There are currently no claimable rewards.')).toBeTruthy();
     expect(h.entry?.confirmDisabled).toBe(true);
+  });
+
+  it('says the rewards cannot be claimed here, not that there are none, when Pendle’s claim is unavailable', () => {
+    h.pendleUnavailable = true;
+    renderPanel({ kind: 'pendle' });
+    expect(screen.getByTestId('claim-rewards-empty').textContent).toContain(
+      'cannot be claimed here right now'
+    );
+    expect(screen.queryByText('There are currently no claimable rewards.')).toBeNull();
   });
 
   it('merges every source’s calls and forwards them to one flow', () => {
@@ -335,6 +346,7 @@ describe('ClaimRewardsPanel — analytics attribution by scope (APP-444 B4/B8)',
     h.sky = [];
     h.stake = [];
     h.pendle = [];
+    h.pendleUnavailable = false;
     h.flowCalls = [];
     h.flowPrepared = true;
     h.entry = undefined;

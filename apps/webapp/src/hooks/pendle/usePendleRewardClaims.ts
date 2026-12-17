@@ -86,6 +86,7 @@ export function usePendleRewardClaims({
     queryKey: ['pendle-merkle-proof', address?.toLowerCase()],
     queryFn: () => fetchPendleMerkleProof(address!),
     enabled: canRead && hasTokens,
+    retry: 1,
     staleTime: 2 * 60 * 1000,
     gcTime: 5 * 60 * 1000
   });

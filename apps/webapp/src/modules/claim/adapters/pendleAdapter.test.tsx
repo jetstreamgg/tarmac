@@ -148,6 +148,14 @@ describe('pendleAdapter (APP-717)', () => {
       expect(claimable({ kind: 'pendle' }).isLoading).toBe(true);
     });
 
+    it('reports unavailable when the claim cannot be prepared, in its own scopes only', () => {
+      h.status = 'unavailable';
+      expect(claimable({ kind: 'pendle' }).unavailable).toBe(true);
+      expect(claimable({ kind: 'merkl' }).unavailable).toBe(false);
+      h.status = 'ready';
+      expect(claimable({ kind: 'pendle' }).unavailable).toBe(false);
+    });
+
     it('reports loading until prices land, so the dollar value is never a premature zero', () => {
       h.claims = [usds];
       h.pricesLoading = true;

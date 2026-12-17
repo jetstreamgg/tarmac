@@ -106,6 +106,13 @@ export function parsePendleClaimableRewards(
   );
 }
 
+/** The proof entries that can be read: a token address and a whole-number accrued amount. */
+function readableProofEntries(proofResult: PendleMerkleProofResultRaw) {
+  return (proofResult.proof ?? []).filter(
+    entry => typeof entry.token === 'string' && /^\d+$/.test(entry.accruedAmount)
+  );
+}
+
 /**
  * What a wallet can claim from Pendle's distributor right now, one entry per
  * reward token (APP-717): the tokens its PT earned in the app's markets
@@ -121,7 +128,9 @@ export function buildPendleRewardClaims(
   proofResult: PendleMerkleProofResultRaw,
   claimedByToken: Record<string, bigint>
 ): PendleRewardClaim[] {
-  const proofByToken = new Map((proofResult.proof ?? []).map(entry => [entry.token.toLowerCase(), entry]));
+  const proofByToken = new Map(
+    readableProofEntries(proofResult).map(entry => [entry.token.toLowerCase(), entry])
+  );
   const claims = new Map<string, PendleRewardClaim>();
   for (const [marketAddress, rewards] of Object.entries(rewardsByMarket)) {
     for (const reward of rewards) {
@@ -133,7 +142,7 @@ export function buildPendleRewardClaims(
       }
       const proof = proofByToken.get(key);
       const claimed = claimedByToken[key];
-      if (!proof || claimed === undefined || !/^\d+$/.test(proof.accruedAmount)) continue;
+      if (!proof || claimed === undefined) continue;
       const totalAccrued = BigInt(proof.accruedAmount);
       if (totalAccrued <= claimed) continue;
       const claimable = totalAccrued - claimed;
@@ -202,9 +211,9 @@ export function resolvePendleRewardClaims({
   if (!proof.result || !merkleRoot || merkleRoot.toLowerCase() !== proof.result.merkleRoot?.toLowerCase()) {
     return unavailable;
   }
-  // Every listed token needs its proof and its paid-out figure. Without either
-  // the amount is unknown, and dropping the token would read as "nothing to claim".
-  const proven = new Set((proof.result.proof ?? []).map(entry => entry.token.toLowerCase()));
+  // Every listed token needs a readable proof and its paid-out figure. Without
+  // either the amount is unknown, and dropping the token would read as "nothing to claim".
+  const proven = new Set(readableProofEntries(proof.result).map(entry => entry.token.toLowerCase()));
   for (const token of tokens) {
     if (!proven.has(token) || claimedByToken[token] === undefined) return unavailable;
   }

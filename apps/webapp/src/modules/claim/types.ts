@@ -31,7 +31,7 @@ export type ClaimableReward = {
   /** Reward token address (analytics `claimedRewards`); the stake engine reward has none resolved. */
   tokenAddress?: `0x${string}`;
   amountUsd: number;
-  /** Chain the claim executes on — all three engines are mainnet today. */
+  /** Chain the claim executes on — all four engines are mainnet today. */
   chainId: number;
 };
 
@@ -68,6 +68,8 @@ export type ClaimScope =
 export type ClaimableResult = {
   rewards: ClaimableReward[];
   isLoading: boolean;
+  /** The source has rewards in scope but cannot prepare their claim right now (Pendle only). */
+  unavailable?: boolean;
   /** Refetches the underlying read — surfaces call it after a successful claim. */
   refresh: () => void;
 };
