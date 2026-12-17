@@ -145,6 +145,7 @@ vi.mock('@/modules/ui/components/TokenIcon', () => ({ TokenIcon: () => null }));
 import { ClaimRewardsPanel } from './ClaimRewardsPanel';
 import type { ClaimScope } from '../types';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { PENDLE_DASHBOARD_URL } from '@/hooks';
 
 const reward = (source: ClaimSource, id: string, symbol: string, amountUsd = 10): ClaimableReward => ({
   id,
@@ -195,7 +196,10 @@ describe('ClaimRewardsPanel', () => {
     h.pendleUnavailable = true;
     renderPanel({ kind: 'pendle' });
     expect(screen.getByTestId('claim-rewards-empty').textContent).toContain(
-      'cannot be claimed here right now'
+      "These rewards can't be claimed here right now. Try again later, or claim them on Pendle."
+    );
+    expect(screen.getByRole('link', { name: 'claim them on Pendle' }).getAttribute('href')).toBe(
+      PENDLE_DASHBOARD_URL
     );
     expect(screen.queryByText('There are currently no claimable rewards.')).toBeNull();
   });

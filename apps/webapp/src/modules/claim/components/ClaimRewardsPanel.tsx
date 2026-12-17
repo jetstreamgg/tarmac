@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useChainId } from 'wagmi';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { useAvailableTokenRewardContracts, useTransactionFlow } from '@/hooks';
+import { PENDLE_DASHBOARD_URL, useAvailableTokenRewardContracts, useTransactionFlow } from '@/hooks';
 import { useModalFeeCell } from '@/modules/ui/hooks/useModalFeeCell';
 import { useShouldUseBatch } from '@/modules/ui/hooks/engineLaunch';
 import { formatUsd } from '@/utils';
@@ -16,6 +16,7 @@ import type { TransactionAnalytics } from '@/modules/ui/context/transactionContr
 import type { TransactionStep } from '@/modules/ui/components/TransactionModal';
 import { stepFailureDetail } from '@/modules/ui/components/transactionStepsModel';
 import { TokenBadge } from '@/modules/ui/components/TransactionAmountHero';
+import { ExternalLink } from '@/modules/ui/components/ExternalLink';
 import { merklAdapter } from '../adapters/merklAdapter';
 import { pendleAdapter } from '../adapters/pendleAdapter';
 import { skyRewardsAdapter } from '../adapters/skyRewardsAdapter';
@@ -289,8 +290,15 @@ export function ClaimRewardsPanel({ sessionId, scope }: { sessionId: string; sco
         <Text className="text-fgSecondary text-sm leading-5.5" data-testid="claim-rewards-empty">
           {pendle.unavailable ? (
             <Trans>
-              These rewards cannot be claimed here right now. Try again in a few minutes, or claim them on
-              Pendle.
+              These rewards can&apos;t be claimed here right now. Try again later, or{' '}
+              <ExternalLink
+                href={PENDLE_DASHBOARD_URL}
+                showIcon={false}
+                className="text-fgPrimary hover:underline"
+              >
+                claim them on Pendle
+              </ExternalLink>
+              .
             </Trans>
           ) : (
             <Trans>There are currently no claimable rewards.</Trans>
