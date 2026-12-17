@@ -19,11 +19,11 @@ const h = vi.hoisted(() => ({
   launch: vi.fn()
 }));
 
-// Geo access has its own suite (supplyLaunch.test.tsx); supply is open here.
 vi.mock('@/modules/geo-config/hooks/useJurisdictionLabel', () => ({
   useJurisdictionLabel: () => 'your jurisdiction'
 }));
 
+// Geo access has its own suite (supplyLaunch.test.tsx); supply is open here.
 vi.mock('@/modules/geo-config/hooks/useSupplyGuard', () => ({ useSupplyGuard: () => () => true }));
 
 vi.mock('wagmi', async importOriginal => {
