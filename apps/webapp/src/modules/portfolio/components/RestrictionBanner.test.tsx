@@ -71,9 +71,20 @@ describe('RestrictionBanner', () => {
     );
   });
 
-  it('names no country when the region is unverified', () => {
+  it.each([
+    [
+      'withdraw-only',
+      'Your existing positions are listed below, and you can withdraw from each of them. Withdraw from ended rewards on the Earn page.'
+    ],
+    ['withdraw-only-unlisted', 'You can still withdraw your existing positions from the Earn page.'],
+    ['view-only', 'You can still view your stablecoin balances and explore products.']
+  ] as const)('says the region could not be verified (%s)', (state, whatIsLeft) => {
     h.geo = { config: { countryCode: 'XX' }, isRegionVerified: false };
-    renderBanner('view-only');
-    expect(screen.getByTestId('portfolio-view-only-banner').textContent).not.toMatch(/identified|XX/);
+    renderBanner(state, { hasEndedFarm: true });
+    const banner = screen.getByTestId(/portfolio-(withdraw|view)-only-banner/);
+    expect(banner.querySelector('p')?.textContent).toBe(
+      `We couldn't verify your region, so Earn products are unavailable. ${whatIsLeft}`
+    );
+    expect(banner.textContent).not.toMatch(/jurisdiction|XX/);
   });
 });

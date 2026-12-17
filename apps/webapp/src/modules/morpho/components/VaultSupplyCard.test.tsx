@@ -11,6 +11,10 @@ const TEST_ADDRESS = '0xc12f7C1F2DCE119e2d0b77D65eC479Bfc32b0327' as const;
 
 const h = vi.hoisted(() => ({ chainId: 1, connected: true, connect: vi.fn() }));
 
+vi.mock('@/modules/geo-config/hooks/useJurisdictionLabel', () => ({
+  useJurisdictionLabel: () => 'your jurisdiction'
+}));
+
 vi.mock('posthog-js/react', async () => {
   const posthog = (await import('posthog-js')).default;
   return { usePostHog: () => posthog };

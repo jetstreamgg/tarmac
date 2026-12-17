@@ -52,16 +52,16 @@ test.describe('Limited access modal', () => {
 
     await shell.navLink(ROUTES.CONVERT).click();
     await expect(isolatedPage).toHaveURL(/\/convert(\?|$)/);
+    await region.expectModalStaysClosed();
+
     await connectAndVerify(isolatedPage, { batch: true });
     await expect(isolatedPage.getByTestId('app-loader')).toHaveCount(0, { timeout: 30_000 });
-    await expect(region.modal()).toHaveCount(0);
+    await region.expectModalStaysClosed();
 
     await isolatedPage.goto('/earn/savings');
-    // This proves the region is known, which is what the modal waits for; the
-    // pause outlasts the hold it opens after.
+    // This proves the region is known, which is what the modal waits for.
     await expect(region.availability()).toBeVisible({ timeout: 30_000 });
-    await isolatedPage.waitForTimeout(1500);
-    await expect(region.modal()).toHaveCount(0);
+    await region.expectModalStaysClosed();
   });
 });
 
@@ -69,6 +69,8 @@ test.describe('Earn', () => {
   test('lists every product together and opens them', async ({ isolatedPage }) => {
     const region = new RestrictedRegionPage(isolatedPage);
     const earn = new EarnMarketplacePage(isolatedPage);
+    // Earn leaves out matured markets, and the only live one matures on 27 May 2027.
+    await installPendleUiBeforeMaturity(isolatedPage);
 
     await region.goto('/earn');
     await earn.expectDefaultShell();

@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   openSupply: vi.fn(),
   openWithdraw: vi.fn(),
   chainId: 1,
+  canSwitchChain: true,
   switchChainAsync: vi.fn(),
   setIsAutoSwitching: vi.fn(),
   setAutoSwitchIntent: vi.fn(),
@@ -71,7 +72,7 @@ vi.mock('@/modules/ui/context/NetworkSwitchContext', () => ({
   useNetworkSwitch: () => ({
     setIsAutoSwitching: h.setIsAutoSwitching,
     setAutoSwitchIntent: h.setAutoSwitchIntent,
-    canSwitchChain: true
+    canSwitchChain: h.canSwitchChain
   })
 }));
 
@@ -431,7 +432,43 @@ describe('PortfolioPositionsSection — restricted region', () => {
   });
   afterEach(() => {
     h.geo = { isLoading: false, restricted: false };
+    h.canSwitchChain = true;
     cleanup();
+  });
+
+  const SAVINGS_ON_BASE = { ...SAVINGS, chainId: 8453 };
+
+  it('disables Withdraw for a Safe on another network, and says why', () => {
+    h.canSwitchChain = false;
+    renderSection([SAVINGS_ON_BASE]);
+    const button = screen.getByTestId<HTMLButtonElement>('position-card-withdraw');
+
+    expect(button.disabled).toBe(true);
+    expect(screen.getByTestId('position-card-network-hint').textContent).toBe(
+      'This position is on Base. Network switching is managed by your Safe app.'
+    );
+    fireEvent.click(button);
+    expect(h.openWithdraw).not.toHaveBeenCalled();
+    expect(h.navigate).not.toHaveBeenCalled();
+  });
+
+  it('withdraws in place for a Safe on the position network', () => {
+    h.canSwitchChain = false;
+    renderSection([SAVINGS]);
+    fireEvent.click(screen.getByTestId('position-card-withdraw'));
+
+    expect(h.openWithdraw).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('position-card-network-hint')).toBeNull();
+  });
+
+  it('switches network first for a normal wallet on another network', async () => {
+    h.switchChainAsync.mockResolvedValue(undefined);
+    renderSection([SAVINGS_ON_BASE]);
+    expect(screen.queryByTestId('position-card-network-hint')).toBeNull();
+    fireEvent.click(screen.getByTestId('position-card-withdraw'));
+
+    await waitFor(() => expect(h.openWithdraw).toHaveBeenCalledTimes(1));
+    expect(h.switchChainAsync).toHaveBeenCalledWith({ chainId: 8453 });
   });
 
   it('offers Withdraw alone, opening the modal in place', () => {

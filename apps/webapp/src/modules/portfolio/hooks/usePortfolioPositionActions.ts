@@ -27,6 +27,9 @@ import type { SuppliedPosition } from '../helpers/suppliedView';
 
 type PositionFlow = 'supply' | 'withdraw';
 type ResolvePositionAction = (position: SuppliedPosition) => (() => void) | undefined;
+/** The position is on another network, and the dapp may not switch this wallet (a Safe). */
+export const SWITCH_BLOCKED = 'switch-blocked';
+type PositionAction = (() => void) | typeof SWITCH_BLOCKED | undefined;
 
 /**
  * Resolves a supplied position to its in-place "Supply" or "Withdraw" handler —
@@ -48,14 +51,15 @@ type ResolvePositionAction = (position: SuppliedPosition) => (() => void) | unde
  * the shell's network toast via the auto-switch flags), then opens the modal.
  * A rejected or failed switch opens nothing — the user stays on Portfolio and
  * the button remains clickable. Safe wallets are the exception: the dapp must
- * not switch them (`canSwitchChain` on NetworkSwitchContext), so a cross-chain
- * position resolves to `undefined` and the caller navigates to the product
- * page instead, where the network selector renders as a static pill for a
- * Safe — the user changes Safe in the Safe app and this app follows (APP-486).
+ * not switch them (`canSwitchChain` on NetworkSwitchContext); the user changes
+ * Safe in the Safe app and this app follows (APP-486). A cross-chain Supply
+ * resolves to `undefined` there, so the caller navigates to the product page. A
+ * cross-chain Withdraw resolves to `SWITCH_BLOCKED`: that page reads the
+ * connected network alone, so it would show no position to withdraw.
  */
 export function usePortfolioPositionActions(): {
   resolveSupply: ResolvePositionAction;
-  resolveWithdraw: ResolvePositionAction;
+  resolveWithdraw: (position: SuppliedPosition) => PositionAction;
 } {
   const connectedChainId = useChainId();
   const { isModuleEnabled } = useGeoConfig();
@@ -79,12 +83,11 @@ export function usePortfolioPositionActions(): {
   const rewardContractsFor = useAvailableTokenRewardContractsForChains();
 
   const resolve = useCallback(
-    (position: SuppliedPosition, flow: PositionFlow) => {
+    (position: SuppliedPosition, flow: PositionFlow): PositionAction => {
       const isSupply = flow === 'supply';
       const geoModuleId = geoModuleForIntent(position.intent);
       // While the geo config loads, isModuleEnabled answers false for every
-      // module — deliberately fail-closed here (the fallback just navigates),
-      // unlike the display hooks, which fail open to avoid blanking the page.
+      // module — deliberately fail-closed here (the fallback just navigates).
       if (isSupply && geoModuleId && !isModuleEnabled(geoModuleId)) return undefined;
 
       const requiredChainId = position.chainId;
@@ -158,7 +161,7 @@ export function usePortfolioPositionActions(): {
 
       // The dapp must not switch a Safe (`canSwitchChain`), so the auto-switch
       // below would be a permanently dead button (APP-486).
-      if (!canSwitchChain) return undefined;
+      if (!canSwitchChain) return SWITCH_BLOCKED;
 
       // Wrong chain: move the wallet to the position's chain first. The auto
       // flags make the shell toast explain the change with the owning module's
@@ -218,7 +221,13 @@ export function usePortfolioPositionActions(): {
     ]
   );
 
-  const resolveSupply = useCallback((position: SuppliedPosition) => resolve(position, 'supply'), [resolve]);
+  const resolveSupply = useCallback(
+    (position: SuppliedPosition) => {
+      const action = resolve(position, 'supply');
+      return action === SWITCH_BLOCKED ? undefined : action;
+    },
+    [resolve]
+  );
   const resolveWithdraw = useCallback(
     (position: SuppliedPosition) => resolve(position, 'withdraw'),
     [resolve]

@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SuppliedEmpty } from '@/modules/icons';
-import { usePortfolioPositionActions } from '../hooks/usePortfolioPositionActions';
+import { SWITCH_BLOCKED, usePortfolioPositionActions } from '../hooks/usePortfolioPositionActions';
 import { useSupplyAccess } from '../hooks/useSupplyAccess';
 import { getPendleMarketByAddress, usePendleUserPtBalances } from '@/hooks';
 import { PendleMaturedPositionCard } from '@/modules/pendle/components/PendleMaturedPositionCard';
@@ -133,18 +133,21 @@ export function PortfolioPositionsSection({
               onViewDetails={() => goToProduct(position.detailPath)}
             />
           ))}
-          {livePositions.map(position => (
-            <CarouselItem key={position.id} className={ITEM_BASIS}>
-              <PositionCard
-                position={position}
-                alreadyEarned={earningsForSuppliedPosition(earnings, position)}
-                supplyAccess={supplyAccessFor(position.intent)}
-                onSupply={resolveSupply(position) ?? (() => goToProduct(position.detailPath))}
-                onWithdraw={resolveWithdraw(position) ?? (() => goToProduct(position.detailPath))}
-                onManage={() => goToProduct(position.detailPath)}
-              />
-            </CarouselItem>
-          ))}
+          {livePositions.map(position => {
+            const withdraw = resolveWithdraw(position) ?? (() => goToProduct(position.detailPath));
+            return (
+              <CarouselItem key={position.id} className={ITEM_BASIS}>
+                <PositionCard
+                  position={position}
+                  alreadyEarned={earningsForSuppliedPosition(earnings, position)}
+                  supplyAccess={supplyAccessFor(position.intent)}
+                  onSupply={resolveSupply(position) ?? (() => goToProduct(position.detailPath))}
+                  onWithdraw={withdraw === SWITCH_BLOCKED ? undefined : withdraw}
+                  onManage={() => goToProduct(position.detailPath)}
+                />
+              </CarouselItem>
+            );
+          })}
         </CarouselContent>
       </Carousel>
     </section>

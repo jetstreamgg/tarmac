@@ -44,6 +44,10 @@ const openSupply = vi.fn();
 const openWithdraw = vi.fn();
 const openRedeemModal = vi.fn();
 
+vi.mock('@/modules/geo-config/hooks/useJurisdictionLabel', () => ({
+  useJurisdictionLabel: () => 'your jurisdiction'
+}));
+
 vi.mock('posthog-js/react', async () => {
   const posthog = (await import('posthog-js')).default;
   return { usePostHog: () => posthog };

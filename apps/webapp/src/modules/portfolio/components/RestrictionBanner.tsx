@@ -57,10 +57,17 @@ export function RestrictionBanner({
         <p className="text-fgSecondary -mt-1 max-w-[560px] text-xs leading-[18px]">
           {state === 'withdraw-only' ? (
             <>
-              <Trans>
-                Sky.money Earn products are unavailable in {jurisdiction}, so you can&apos;t add new assets.
-                Your existing positions are listed below, and you can withdraw from each of them.
-              </Trans>
+              {jurisdiction ? (
+                <Trans>
+                  Sky.money Earn products are unavailable in {jurisdiction}, so you can&apos;t add new assets.
+                  Your existing positions are listed below, and you can withdraw from each of them.
+                </Trans>
+              ) : (
+                <Trans>
+                  We couldn&apos;t verify your region, so Earn products are unavailable. Your existing
+                  positions are listed below, and you can withdraw from each of them.
+                </Trans>
+              )}
               {hasEndedFarm && (
                 <>
                   {' '}
@@ -70,10 +77,20 @@ export function RestrictionBanner({
                 </>
               )}
             </>
-          ) : withdrawOnly ? (
+          ) : withdrawOnly && jurisdiction ? (
             <Trans>
               Sky.money Earn products are unavailable in {jurisdiction}, so you can&apos;t add new assets. You
               can still withdraw your existing positions from the <EarnPageLink>Earn page</EarnPageLink>.
+            </Trans>
+          ) : withdrawOnly ? (
+            <Trans>
+              We couldn&apos;t verify your region, so Earn products are unavailable. You can still withdraw
+              your existing positions from the <EarnPageLink>Earn page</EarnPageLink>.
+            </Trans>
+          ) : !jurisdiction ? (
+            <Trans>
+              We couldn&apos;t verify your region, so Earn products are unavailable. You can still view your
+              stablecoin balances and explore products.
             </Trans>
           ) : (
             <Trans>
