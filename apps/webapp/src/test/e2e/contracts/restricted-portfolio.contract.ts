@@ -1,6 +1,9 @@
 import { SKY_APP_UI_FILE, type TestContract } from './types';
 
-/** Portfolio in a restricted region (Portfolio QA §2 A-13, A-14). */
+/**
+ * Portfolio in a restricted region (Portfolio QA §2 A-13, A-14). The banner's copy
+ * differs from these Figma frames on purpose (APP-741).
+ */
 export const restrictedPortfolioContract: TestContract = {
   id: 'restricted-portfolio',
   qaCase: 'Portfolio A-13 / A-14',

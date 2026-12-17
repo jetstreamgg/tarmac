@@ -47,9 +47,9 @@ export function RestrictionBanner({
       heading={
         <h2 className="font-circle text-fgPrimary text-lg leading-[22px] font-medium tracking-[-0.36px]">
           {withdrawOnly ? (
-            <Trans>Your positions are now withdraw only</Trans>
+            <Trans>Your Earn positions are withdraw only</Trans>
           ) : (
-            <Trans>Your wallet is view only</Trans>
+            <Trans>Earn products are view only</Trans>
           )}
         </h2>
       }
@@ -58,8 +58,8 @@ export function RestrictionBanner({
           {state === 'withdraw-only' ? (
             <>
               <Trans>
-                Sky.money products are unavailable in {jurisdiction}, so you can&apos;t add new assets. Your
-                existing positions are listed below, and you can withdraw from each of them.
+                Sky.money Earn products are unavailable in {jurisdiction}, so you can&apos;t add new assets.
+                Your existing positions are listed below, and you can withdraw from each of them.
               </Trans>
               {hasEndedFarm && (
                 <>
@@ -72,8 +72,8 @@ export function RestrictionBanner({
             </>
           ) : withdrawOnly ? (
             <Trans>
-              Sky.money products are unavailable in {jurisdiction}, so you can&apos;t add new assets. You can
-              still withdraw your existing positions from the <EarnPageLink>Earn page</EarnPageLink>.
+              Sky.money Earn products are unavailable in {jurisdiction}, so you can&apos;t add new assets. You
+              can still withdraw your existing positions from the <EarnPageLink>Earn page</EarnPageLink>.
             </Trans>
           ) : (
             <Trans>
