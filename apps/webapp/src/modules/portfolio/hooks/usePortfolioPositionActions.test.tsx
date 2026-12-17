@@ -1,18 +1,28 @@
 import { renderHook, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { Intent } from '@/lib/enums';
 import { AnalyticsFlowProvider } from '@/modules/analytics/context/AnalyticsFlowContext';
-import { usePortfolioSupplyActions } from './usePortfolioSupplyActions';
+import { usePortfolioPositionActions } from './usePortfolioPositionActions';
 import type { SuppliedPosition } from '../helpers/suppliedView';
 
+type ModalOptions = { onSuccess?: () => void };
+
 const h = vi.hoisted(() => ({
+  modalOptions: {} as Record<string, ModalOptions>,
   openSavingsSupply: vi.fn(),
+  openSavingsWithdraw: vi.fn(),
   openStUsdsSupply: vi.fn(),
+  openStUsdsWithdraw: vi.fn(),
   openVaultSupply: vi.fn(),
+  openVaultWithdraw: vi.fn(),
   openPendleSupply: vi.fn(),
+  openPendleWithdraw: vi.fn(),
   // Far-future expiry so the market reads as active; the maturity test flips it.
   pendleMarket: { name: 'PT-sUSDS', slug: 'pt-susds', marketAddress: '0x9C5', expiry: 4102444800 },
   openRewardsSupply: vi.fn(),
+  openRewardsWithdraw: vi.fn(),
   chainId: 1,
   // Production-shaped chain list by default; the dev-build test adds the fork.
   chains: [{ id: 1 }, { id: 8453 }, { id: 10 }] as { id: number }[],
@@ -84,23 +94,38 @@ vi.mock('@/hooks', () => ({
 }));
 
 vi.mock('@/modules/savings/hooks/useSavingsModal', () => ({
-  useSavingsModal: () => ({ openSupply: h.openSavingsSupply, openWithdraw: vi.fn() })
+  useSavingsModal: (options: ModalOptions) => {
+    h.modalOptions.useSavingsModal = options;
+    return { openSupply: h.openSavingsSupply, openWithdraw: h.openSavingsWithdraw };
+  }
 }));
 
 vi.mock('@/modules/stusds/hooks/useStUsdsModal', () => ({
-  useStUsdsModal: () => ({ openSupply: h.openStUsdsSupply, openWithdraw: vi.fn() })
+  useStUsdsModal: (options: ModalOptions) => {
+    h.modalOptions.useStUsdsModal = options;
+    return { openSupply: h.openStUsdsSupply, openWithdraw: h.openStUsdsWithdraw };
+  }
 }));
 
 vi.mock('@/modules/morpho/hooks/useVaultModal', () => ({
-  useVaultModal: () => ({ openSupply: h.openVaultSupply, openWithdraw: vi.fn() })
+  useVaultModal: (options: ModalOptions) => {
+    h.modalOptions.useVaultModal = options;
+    return { openSupply: h.openVaultSupply, openWithdraw: h.openVaultWithdraw };
+  }
 }));
 
 vi.mock('@/modules/pendle/hooks/usePendleModal', () => ({
-  usePendleModal: () => ({ openSupply: h.openPendleSupply, openWithdraw: vi.fn() })
+  usePendleModal: (options: ModalOptions) => {
+    h.modalOptions.usePendleModal = options;
+    return { openSupply: h.openPendleSupply, openWithdraw: h.openPendleWithdraw };
+  }
 }));
 
 vi.mock('@/modules/rewards/hooks/useRewardsModal', () => ({
-  useRewardsModal: () => ({ openSupply: h.openRewardsSupply, openWithdraw: vi.fn() })
+  useRewardsModal: (options: ModalOptions) => {
+    h.modalOptions.useRewardsModal = options;
+    return { openSupply: h.openRewardsSupply, openWithdraw: h.openRewardsWithdraw };
+  }
 }));
 
 const KIND_INTENT: Record<SuppliedPosition['kind'], Intent> = {
@@ -133,13 +158,25 @@ const position = (
   ...over
 });
 
-describe('usePortfolioSupplyActions', () => {
+const queryClient = new QueryClient();
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={queryClient}>
+    <AnalyticsFlowProvider>{children}</AnalyticsFlowProvider>
+  </QueryClientProvider>
+);
+
+describe('usePortfolioPositionActions', () => {
   beforeEach(() => {
     h.openSavingsSupply.mockClear();
+    h.openSavingsWithdraw.mockClear();
     h.openStUsdsSupply.mockClear();
+    h.openStUsdsWithdraw.mockClear();
     h.openVaultSupply.mockClear();
+    h.openVaultWithdraw.mockClear();
     h.openPendleSupply.mockClear();
+    h.openPendleWithdraw.mockClear();
     h.openRewardsSupply.mockClear();
+    h.openRewardsWithdraw.mockClear();
     h.switchChainAsync.mockReset();
     h.switchChainAsync.mockResolvedValue(undefined);
     h.setIsAutoSwitching.mockClear();
@@ -153,20 +190,40 @@ describe('usePortfolioSupplyActions', () => {
   afterEach(() => cleanup());
 
   it('resolves a savings position on the connected chain to an opener that launches the supply modal', () => {
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    const handler = result.current(position('savings'));
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    const handler = result.current.resolveSupply(position('savings'));
 
     expect(handler).toBeTypeOf('function');
     handler!();
     expect(h.openSavingsSupply).toHaveBeenCalledTimes(1);
   });
 
+  it('re-reads the positions and balances once a transaction from any product succeeds', () => {
+    vi.useFakeTimers();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue();
+    renderHook(() => usePortfolioPositionActions(), { wrapper });
+
+    const options = Object.values(h.modalOptions);
+    expect(options).toHaveLength(5);
+    for (const { onSuccess } of options) {
+      invalidate.mockClear();
+      onSuccess!();
+      const keys = [['readContract'], ['readContracts'], ['balance'], ['token-balances']];
+      expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(keys);
+      // Once more, for an RPC node that was a block behind.
+      vi.advanceTimersByTime(5_000);
+      expect(invalidate).toHaveBeenCalledTimes(keys.length * 2);
+    }
+    invalidate.mockRestore();
+    vi.useRealTimers();
+  });
+
   it('switches to the position chain first, then opens, for a savings position off the connected chain', async () => {
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
 
     // Card scoped to Base while the wallet sits on mainnet: supply belongs to
     // the position's chain, so the handler moves the wallet there first.
-    const handler = result.current(position('savings', { chainId: 8453 }));
+    const handler = result.current.resolveSupply(position('savings', { chainId: 8453 }));
 
     expect(handler).toBeTypeOf('function');
     await handler!();
@@ -181,11 +238,11 @@ describe('usePortfolioSupplyActions', () => {
   it("switches to the card's own chain, never the Tenderly fork, for a mainnet card in a dev build (APP-563 #1)", async () => {
     h.chainId = 8453; // wallet on Base
     h.chains = [{ id: 1 }, { id: 314310 }, { id: 8453 }]; // dev config: Ethereum + fork + L2s
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
 
     // The card's balance was read from real mainnet; opening on the fork
     // would show fork state that does not match the card.
-    await result.current(position('savings', { chainId: 1 }))!();
+    await result.current.resolveSupply(position('savings', { chainId: 1 }))!();
 
     expect(h.switchChainAsync).toHaveBeenCalledWith({ chainId: 1 });
     expect(h.switchChainAsync).not.toHaveBeenCalledWith({ chainId: 314310 });
@@ -195,17 +252,17 @@ describe('usePortfolioSupplyActions', () => {
   it('switches to the fork for a fork card (a fork session collapses the family to the fork)', async () => {
     h.chainId = 8453;
     h.chains = [{ id: 1 }, { id: 314310 }, { id: 8453 }];
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
 
-    await result.current(position('stusds', { chainId: 314310 }))!();
+    await result.current.resolveSupply(position('stusds', { chainId: 314310 }))!();
 
     expect(h.switchChainAsync).toHaveBeenCalledWith({ chainId: 314310 });
     expect(h.openStUsdsSupply).toHaveBeenCalledTimes(1);
   });
 
   it('resolves a Morpho vault position to an opener that launches the vault modal with its config', () => {
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    const handler = result.current(
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    const handler = result.current.resolveSupply(
       position('vault', { id: 'vault-morpho-0xabc', address: '0xABC', rate: 0.0445 })
     );
 
@@ -221,8 +278,8 @@ describe('usePortfolioSupplyActions', () => {
 
   it('resolves a Morpho vault from its own chain while the wallet is on an L2, switching first', async () => {
     h.chainId = 8453; // wallet on Base; the vault lives on mainnet
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    const handler = result.current(
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    const handler = result.current.resolveSupply(
       position('vault', { id: 'vault-morpho-0xabc', address: '0xABC', rate: 0.0445 })
     );
 
@@ -239,13 +296,13 @@ describe('usePortfolioSupplyActions', () => {
   });
 
   it('returns undefined for a vault position outside the Morpho registry (no in-place modal)', () => {
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    expect(result.current(position('vault', { id: 'vault-other-0xdef' }))).toBeUndefined();
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    expect(result.current.resolveSupply(position('vault', { id: 'vault-other-0xdef' }))).toBeUndefined();
   });
 
   it('resolves a rewards position to an opener that launches the rewards modal with its config', () => {
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    const handler = result.current(
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    const handler = result.current.resolveSupply(
       position('rewards', { id: 'rewards-spk', address: '0xFA12', rate: 0.045 })
     );
 
@@ -262,8 +319,8 @@ describe('usePortfolioSupplyActions', () => {
   });
 
   it('omits the rewards-in token for a points farm (Chronicle) and titles it as Chronicle Points Rewards', () => {
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    const handler = result.current(
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    const handler = result.current.resolveSupply(
       position('rewards', { id: 'rewards-cle', address: '0xC1E0', rate: undefined })
     );
 
@@ -280,8 +337,8 @@ describe('usePortfolioSupplyActions', () => {
 
   it('resolves a rewards position from its own chain registry while the wallet is on an L2', async () => {
     h.chainId = 8453; // wallet on Base; the farm lives on mainnet
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    const handler = result.current(
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    const handler = result.current.resolveSupply(
       position('rewards', { id: 'rewards-spk', address: '0xFA12', rate: 0.045 })
     );
 
@@ -300,16 +357,18 @@ describe('usePortfolioSupplyActions', () => {
   });
 
   it('returns undefined for a rewards position with no known contract (caller navigates)', () => {
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
 
-    expect(result.current(position('rewards', { id: 'rewards-spk', address: '0xBEEF' }))).toBeUndefined();
-    expect(result.current(position('rewards', { id: 'rewards-spk' }))).toBeUndefined();
+    expect(
+      result.current.resolveSupply(position('rewards', { id: 'rewards-spk', address: '0xBEEF' }))
+    ).toBeUndefined();
+    expect(result.current.resolveSupply(position('rewards', { id: 'rewards-spk' }))).toBeUndefined();
     expect(h.openRewardsSupply).not.toHaveBeenCalled();
   });
 
   it('resolves a stUSDS position on the connected chain to an opener that launches the stUSDS modal', () => {
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    const handler = result.current(position('stusds'));
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    const handler = result.current.resolveSupply(position('stusds'));
 
     expect(handler).toBeTypeOf('function');
     handler!();
@@ -318,8 +377,8 @@ describe('usePortfolioSupplyActions', () => {
 
   it('switches to mainnet first, then opens, for a stUSDS position while the wallet is on an L2', async () => {
     h.chainId = 8453; // wallet on Base; stUSDS position lives on mainnet
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    const handler = result.current(position('stusds'));
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    const handler = result.current.resolveSupply(position('stusds'));
 
     expect(handler).toBeTypeOf('function');
     await handler!();
@@ -330,8 +389,8 @@ describe('usePortfolioSupplyActions', () => {
 
   it('records the causing module for the network toast before switching', async () => {
     h.chainId = 8453;
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    const handler = result.current(position('fixed', { id: 'fixed-0x9c5', address: '0x9C5' }));
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    const handler = result.current.resolveSupply(position('fixed', { id: 'fixed-0x9c5', address: '0x9C5' }));
 
     await handler!();
 
@@ -350,17 +409,17 @@ describe('usePortfolioSupplyActions', () => {
     // handler would leave a button that silently no-ops forever (APP-486).
     h.chainId = 8453;
     h.canSwitchChain = false;
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
 
-    expect(result.current(position('savings', { chainId: 1 }))).toBeUndefined();
+    expect(result.current.resolveSupply(position('savings', { chainId: 1 }))).toBeUndefined();
     expect(h.switchChainAsync).not.toHaveBeenCalled();
     expect(h.openSavingsSupply).not.toHaveBeenCalled();
   });
 
   it('still resolves an in-place opener for a Safe when the position is on the connected chain', () => {
     h.canSwitchChain = false;
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    const handler = result.current(position('savings'));
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    const handler = result.current.resolveSupply(position('savings'));
 
     expect(handler).toBeTypeOf('function');
     handler!();
@@ -371,8 +430,8 @@ describe('usePortfolioSupplyActions', () => {
   it('opens nothing and clears the auto flags when the wallet declines the switch', async () => {
     h.chainId = 8453;
     h.switchChainAsync.mockRejectedValue(new Error('user rejected'));
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    const handler = result.current(position('fixed', { id: 'fixed-0x9c5', address: '0x9C5' }));
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    const handler = result.current.resolveSupply(position('fixed', { id: 'fixed-0x9c5', address: '0x9C5' }));
 
     await handler!();
 
@@ -382,8 +441,8 @@ describe('usePortfolioSupplyActions', () => {
   });
 
   it('engages no switch machinery when the position is on the connected chain', () => {
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    result.current(position('savings'))!();
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    result.current.resolveSupply(position('savings'))!();
 
     expect(h.openSavingsSupply).toHaveBeenCalledTimes(1);
     expect(h.switchChainAsync).not.toHaveBeenCalled();
@@ -392,8 +451,8 @@ describe('usePortfolioSupplyActions', () => {
   });
 
   it('resolves a fixed (Pendle) position to an opener that launches the supply modal with its market', () => {
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    const handler = result.current(position('fixed', { id: 'fixed-0x9c5', address: '0x9C5' }));
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    const handler = result.current.resolveSupply(position('fixed', { id: 'fixed-0x9c5', address: '0x9C5' }));
 
     expect(handler).toBeTypeOf('function');
     handler!();
@@ -402,8 +461,8 @@ describe('usePortfolioSupplyActions', () => {
 
   it('switches to mainnet first, then opens the market modal, for a fixed position while on an L2', async () => {
     h.chainId = 8453; // wallet on Base; the PT position lives on mainnet
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    const handler = result.current(position('fixed', { id: 'fixed-0x9c5', address: '0x9C5' }));
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    const handler = result.current.resolveSupply(position('fixed', { id: 'fixed-0x9c5', address: '0x9C5' }));
 
     expect(handler).toBeTypeOf('function');
     await handler!();
@@ -417,22 +476,26 @@ describe('usePortfolioSupplyActions', () => {
 
   it('returns undefined for a matured fixed market (redemption lives on the overview)', () => {
     h.pendleMarket.expiry = 1; // long past
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    expect(result.current(position('fixed', { id: 'fixed-0x9c5', address: '0x9C5' }))).toBeUndefined();
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    expect(
+      result.current.resolveSupply(position('fixed', { id: 'fixed-0x9c5', address: '0x9C5' }))
+    ).toBeUndefined();
     expect(h.openPendleSupply).not.toHaveBeenCalled();
   });
 
   it('returns undefined for a fixed position whose address is not in the market registry', () => {
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
-    expect(result.current(position('fixed', { id: 'fixed-0x404', address: '0x404' }))).toBeUndefined();
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
+    expect(
+      result.current.resolveSupply(position('fixed', { id: 'fixed-0x404', address: '0x404' }))
+    ).toBeUndefined();
     expect(h.openPendleSupply).not.toHaveBeenCalled();
   });
 
   it('returns undefined for a savings position when the savings module is geo-restricted (caller navigates to the product page)', () => {
     h.geoDisabledModules.add('savings');
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
 
-    expect(result.current(position('savings'))).toBeUndefined();
+    expect(result.current.resolveSupply(position('savings'))).toBeUndefined();
     expect(h.openSavingsSupply).not.toHaveBeenCalled();
   });
 
@@ -445,19 +508,82 @@ describe('usePortfolioSupplyActions', () => {
       ['fixed', 'fixed', { id: 'fixed-0x9c5', address: '0x9C5' }]
     ] as const;
 
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
     for (const [kind, moduleId, over] of families) {
-      expect(result.current(position(kind, over))).toBeTypeOf('function');
+      expect(result.current.resolveSupply(position(kind, over))).toBeTypeOf('function');
       h.geoDisabledModules.add(moduleId);
-      expect(result.current(position(kind, over))).toBeUndefined();
+      expect(result.current.resolveSupply(position(kind, over))).toBeUndefined();
     }
   });
 
   it('leaves other modules resolvable while one is geo-restricted', () => {
     h.geoDisabledModules.add('savings');
-    const { result } = renderHook(() => usePortfolioSupplyActions(), { wrapper: AnalyticsFlowProvider });
+    const { result } = renderHook(() => usePortfolioPositionActions(), { wrapper });
 
-    result.current(position('stusds'))!();
+    result.current.resolveSupply(position('stusds'))!();
     expect(h.openStUsdsSupply).toHaveBeenCalledTimes(1);
+  });
+
+  describe('withdraw', () => {
+    const FAMILIES = [
+      ['savings', {}, () => h.openSavingsWithdraw],
+      ['rewards', { id: 'rewards-spk', address: '0xFA12' }, () => h.openRewardsWithdraw],
+      ['vault', { id: 'vault-morpho-0xabc', address: '0xABC' }, () => h.openVaultWithdraw],
+      ['stusds', {}, () => h.openStUsdsWithdraw],
+      ['fixed', { id: 'fixed-0x9c5', address: '0x9C5' }, () => h.openPendleWithdraw]
+    ] as const;
+
+    beforeEach(() => {
+      for (const id of ['savings', 'rewards', 'vaults', 'expert', 'fixed']) h.geoDisabledModules.add(id);
+    });
+
+    const withdrawAction = (
+      kind: (typeof FAMILIES)[number][0],
+      over: Partial<SuppliedPosition>
+    ): (() => void) | undefined =>
+      renderHook(() => usePortfolioPositionActions(), {
+        wrapper
+      }).result.current.resolveWithdraw(position(kind, over));
+
+    it.each(FAMILIES)('opens the %s withdraw modal in place in a restricted region', (kind, over, opener) => {
+      withdrawAction(kind, over)!();
+
+      expect(opener()).toHaveBeenCalledTimes(1);
+      expect(h.switchChainAsync).not.toHaveBeenCalled();
+    });
+
+    it.each(FAMILIES)(
+      'switches network first for a %s position on another chain',
+      async (kind, over, opener) => {
+        h.chainId = 8453;
+        await withdrawAction(kind, over)!();
+
+        expect(h.switchChainAsync).toHaveBeenCalledExactlyOnceWith({ chainId: 1 });
+        expect(opener()).toHaveBeenCalledTimes(1);
+        expect(h.switchChainAsync.mock.invocationCallOrder[0]).toBeLessThan(
+          opener().mock.invocationCallOrder[0]
+        );
+      }
+    );
+
+    it('switches to the L2 a Savings position lives on', async () => {
+      await withdrawAction('savings', { chainId: 10 })!();
+
+      expect(h.switchChainAsync).toHaveBeenCalledExactlyOnceWith({ chainId: 10 });
+      expect(h.openSavingsWithdraw).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens nothing when the wallet declines the switch', async () => {
+      h.switchChainAsync.mockRejectedValue(new Error('user rejected'));
+      await withdrawAction('savings', { chainId: 10 })!();
+
+      expect(h.openSavingsWithdraw).not.toHaveBeenCalled();
+      expect(h.setIsAutoSwitching).toHaveBeenLastCalledWith(false);
+    });
+
+    it('leaves a Safe on another chain to the product page', () => {
+      h.canSwitchChain = false;
+      expect(withdrawAction('savings', { chainId: 10 })).toBeUndefined();
+    });
   });
 });

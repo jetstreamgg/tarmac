@@ -80,7 +80,7 @@ export function chainIdsForIntent(intent: Intent): number[] {
  * both supported and configured (so a dev wallet never gets switched onto real
  * Ethereum and real fees), then real mainnet, then any supported chain the
  * wallet config actually knows — mirroring the fork-aware picks in
- * `usePortfolioSupplyActions` / `usePendleRedeemModal`. Returns `undefined` only
+ * `usePortfolioPositionActions` / `usePendleRedeemModal`. Returns `undefined` only
  * when none of the supported chains are in the wallet config (nothing to offer).
  */
 export function chainSwitchTarget(

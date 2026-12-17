@@ -8,9 +8,10 @@ import { trackPromoImpression, trackPromoClicked } from '@/modules/analytics/lib
 /**
  * Top-of-page banner shown to disconnected visitors: a short pitch and the same
  * connect flow the header uses (terms gate included, via useCustomConnectModal).
- * The DS Banners "Wallet" type (Figma 5273:45497).
+ * The DS Banners "Wallet" type (Figma 5273:45497). `viewOnly` is for a region
+ * that takes no new supply: the pitch promises nothing to start (5068:95609).
  */
-export function ConnectWalletCard() {
+export function ConnectWalletCard({ viewOnly }: { viewOnly: boolean }) {
   const connect = useCustomConnectModal();
 
   useEffect(() => {
@@ -30,9 +31,15 @@ export function ConnectWalletCard() {
       illustrationClassName="size-24 md:size-40"
       heading={
         <p className="font-circle text-fgPrimary max-w-[480px] text-2xl leading-[26px] font-medium tracking-[-0.48px] md:text-[32px] md:leading-[35px] md:tracking-[-0.64px]">
-          <Trans>
-            <BannerAccent>Connect your wallet</BannerAccent> to see your balances and get started
-          </Trans>
+          {viewOnly ? (
+            <Trans>
+              <BannerAccent>Connect your wallet</BannerAccent> to see your balances and positions
+            </Trans>
+          ) : (
+            <Trans>
+              <BannerAccent>Connect your wallet</BannerAccent> to see your balances and get started
+            </Trans>
+          )}
         </p>
       }
       subtitle={

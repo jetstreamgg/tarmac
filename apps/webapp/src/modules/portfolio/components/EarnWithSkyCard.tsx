@@ -3,6 +3,7 @@ import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/modules/layout/components/Typography';
 import { TokenIconStack } from '@/modules/ui/components/TokenIconStack';
 import { TokenIcon } from '@/modules/ui/components/TokenIcon';
@@ -20,13 +21,21 @@ import type { EarnWithSkyProduct, EarnWithSkyProductId } from '../helpers/earnWi
  */
 const CARD_CONTENT: Record<
   EarnWithSkyProductId,
-  { icon: ReactNode; title: ReactNode; description: ReactNode; cta: ReactNode }
+  {
+    icon: ReactNode;
+    title: ReactNode;
+    description: ReactNode;
+    cta: ReactNode;
+    /** CTA where the region can't supply to the group; Stake is never restricted. */
+    viewCta?: ReactNode;
+  }
 > = {
   savings: {
     icon: <TokenIcon token={{ symbol: 'sUSDS' }} width={52} showChainIcon={false} />,
     title: 'sUSDS',
     description: <Trans>Powered by the Sky Savings Rate: Sky’s benchmark rate for stablecoin capital</Trans>,
-    cta: <Trans>Access sUSDS</Trans>
+    cta: <Trans>Access sUSDS</Trans>,
+    viewCta: <Trans>View</Trans>
   },
   vaults: {
     // The vault family has no token of its own; its mark is the module glyph,
@@ -34,7 +43,8 @@ const CARD_CONTENT: Record<
     icon: <Vaults className="size-[52px] rounded-full" />,
     title: <Trans>Vaults</Trans>,
     description: <Trans>Deploy USDS, USDC or USDT across a range of vaults running on Morpho</Trans>,
-    cta: <Trans>Launch Vaults</Trans>
+    cta: <Trans>Launch Vaults</Trans>,
+    viewCta: <Trans>Explore</Trans>
   },
   stake: {
     icon: <TokenIcon token={{ symbol: 'SKY' }} width={52} showChainIcon={false} />,
@@ -115,15 +125,19 @@ export function EarnWithSkyCard({ product, onStart }: { product: EarnWithSkyProd
         </Stat>
       </div>
 
-      <Button
-        variant="primary"
-        size="l"
-        className="w-full"
-        onClick={onStart}
-        data-testid="earn-with-sky-card-start"
-      >
-        {content.cta}
-      </Button>
+      {product.supplyAccess === 'loading' ? (
+        <Skeleton className="h-12 w-full rounded-full" />
+      ) : (
+        <Button
+          variant={product.supplyAccess === 'restricted' ? 'secondary' : 'primary'}
+          size="l"
+          className="w-full"
+          onClick={onStart}
+          data-testid="earn-with-sky-card-start"
+        >
+          {product.supplyAccess === 'restricted' ? content.viewCta : content.cta}
+        </Button>
+      )}
     </Card>
   );
 }

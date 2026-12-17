@@ -87,7 +87,8 @@ export function useMultiChainSavingsBalances({
     baseSusdsBalance?.value || 0n,
     TOKENS.susds,
     TOKENS.usds,
-    baseChainId
+    baseChainId,
+    acct
   );
 
   //ARBITRUM - get balance of sUSDS
@@ -118,7 +119,8 @@ export function useMultiChainSavingsBalances({
     arbitrumSusdsBalance?.value || 0n,
     TOKENS.susds,
     TOKENS.usds,
-    arbitrumChainId
+    arbitrumChainId,
+    acct
   );
 
   //OPTIMISM - get balance of sUSDS
@@ -149,7 +151,8 @@ export function useMultiChainSavingsBalances({
     optimismSusdsBalance?.value || 0n,
     TOKENS.susds,
     TOKENS.usds,
-    optimismChainId
+    optimismChainId,
+    acct
   );
 
   //UNICHAIN - get balance of sUSDS
@@ -180,7 +183,8 @@ export function useMultiChainSavingsBalances({
     unichainSusdsBalance?.value || 0n,
     TOKENS.susds,
     TOKENS.usds,
-    unichainChainId
+    unichainChainId,
+    acct
   );
 
   // Hook common interface

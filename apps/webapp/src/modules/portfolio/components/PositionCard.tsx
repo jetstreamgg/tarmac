@@ -18,6 +18,7 @@ import { productStatusType } from '@/components/product/productVisuals';
 import { rateInfoFor, RateInfo } from '@/components/product/RateInfo';
 import type { SuppliedPosition } from '../helpers/suppliedView';
 import type { PositionEarnings } from '../earnings/earningsForPosition';
+import type { SupplyAccess } from '../hooks/useSupplyAccess';
 import { ProductGlyph } from './ProductGlyph';
 import { EarningsFigureValue, StatInfoGlyph } from './EarningsStat';
 
@@ -42,20 +43,25 @@ const badgePill = 'bg-glassBadge flex items-center gap-1 rounded-[20px] py-1 pr-
  * One supplied position in the Portfolio carousel: a 64px ringed status iconbox,
  * the network badge (one chain — a product held on several chains is several
  * cards, APP-547), a 2×2 stats block split by per-row dividers, and
- * Supply/Manage actions. Presentational — the caller owns each action
- * (`onSupply` opens the product's supply modal in place, switching networks
- * first when needed; products without a modal route to the product page).
+ * Supply/Manage actions, or Withdraw alone where the region takes no new supply.
+ * Presentational — the caller owns each action (`onSupply` and `onWithdraw` open
+ * the product's modal in place, switching networks first when needed; products
+ * without a modal route to the product page).
  */
 export function PositionCard({
   position,
   alreadyEarned,
+  supplyAccess,
   onSupply,
+  onWithdraw,
   onManage
 }: {
   position: SuppliedPosition;
   /** APP-450 earnings slice for this row; null → outside scope, renders a dash. */
   alreadyEarned: PositionEarnings | null;
+  supplyAccess: SupplyAccess;
   onSupply: () => void;
+  onWithdraw: () => void;
   onManage: () => void;
 }) {
   const projected = projectAnnualEarnings(position.amountUsd, position.rate);
@@ -148,27 +154,64 @@ export function PositionCard({
         </div>
       </div>
 
-      <div className="flex gap-2">
-        <Button
-          variant="primary"
-          size="l"
-          className="flex-1"
-          onClick={onSupply}
-          data-testid="position-card-supply"
-        >
-          <Trans>Supply</Trans>
-        </Button>
-        <Button
-          variant="secondary"
-          size="l"
-          className="flex-1"
-          onClick={onManage}
-          data-testid="position-card-manage"
-        >
-          <Trans>Manage</Trans>
-        </Button>
-      </div>
+      <PositionCardActions
+        supplyAccess={supplyAccess}
+        onSupply={onSupply}
+        onWithdraw={onWithdraw}
+        onManage={onManage}
+      />
     </Card>
+  );
+}
+
+function PositionCardActions({
+  supplyAccess,
+  onSupply,
+  onWithdraw,
+  onManage
+}: {
+  supplyAccess: SupplyAccess;
+  onSupply: () => void;
+  onWithdraw: () => void;
+  onManage: () => void;
+}) {
+  if (supplyAccess === 'loading') {
+    return <Skeleton className="h-12 w-full rounded-full" data-testid="position-card-actions-skeleton" />;
+  }
+  if (supplyAccess === 'restricted') {
+    return (
+      <Button
+        variant="primary"
+        size="l"
+        className="w-full"
+        onClick={onWithdraw}
+        data-testid="position-card-withdraw"
+      >
+        <Trans>Withdraw</Trans>
+      </Button>
+    );
+  }
+  return (
+    <div className="flex gap-2">
+      <Button
+        variant="primary"
+        size="l"
+        className="flex-1"
+        onClick={onSupply}
+        data-testid="position-card-supply"
+      >
+        <Trans>Supply</Trans>
+      </Button>
+      <Button
+        variant="secondary"
+        size="l"
+        className="flex-1"
+        onClick={onManage}
+        data-testid="position-card-manage"
+      >
+        <Trans>Manage</Trans>
+      </Button>
+    </div>
   );
 }
 

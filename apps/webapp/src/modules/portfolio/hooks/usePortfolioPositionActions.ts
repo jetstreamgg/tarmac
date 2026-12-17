@@ -1,4 +1,5 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useChainId, useSwitchChain } from 'wagmi';
 import {
   TOKENS,
@@ -21,33 +22,26 @@ import { rewardContractDisplayName } from '@/modules/rewards/helpers/rewardContr
 import { isMorphoVault } from '@/components/product/productVisuals';
 import { useAppAnalytics } from '@/modules/analytics/hooks/useAppAnalytics';
 import { isUserRejectedRequestError } from '@/modules/utils/isUserRejectedRequestError';
+import { refreshPortfolioReads } from '../helpers/refreshPortfolioReads';
 import type { SuppliedPosition } from '../helpers/suppliedView';
 
-/**
- * The chain a position's supply modal must run on: the position's own chain,
- * always. Portfolio shows one card per chain a product holds a balance on
- * (APP-547), so the card the user clicked already names the chain — the
- * modal has to open where that balance lives. It used to substitute the
- * Tenderly fork for a mainnet card in dev/staging builds, and opened the
- * modal on fork state that did not match the card (APP-563 #1). A dev wallet
- * is not pushed onto real Ethereum by this: on a fork session the chain
- * family collapses to the fork, so the cards themselves are fork cards.
- */
-function supplyChainFor(position: SuppliedPosition): number {
-  return position.chainId;
-}
+type PositionFlow = 'supply' | 'withdraw';
+type ResolvePositionAction = (position: SuppliedPosition) => (() => void) | undefined;
 
 /**
- * Resolves a supplied position to its in-place "Supply" handler — the modal a
- * product opens without leaving the Portfolio page — or `undefined` when the
- * product has none, or when its module is geo-restricted (the caller then
- * navigates to its product page; for a restricted module the route guard
- * enforces the restriction there — an in-place modal would bypass it, APP-484).
+ * Resolves a supplied position to its in-place "Supply" or "Withdraw" handler —
+ * the modal a product opens without leaving the Portfolio page — or `undefined`
+ * when the product has none, or when the region doesn't allow the supply (the
+ * caller then navigates to the product page). Withdrawing is never restricted.
  *
  * Product families are wired once here, so the position card stays declarative:
- * integrating a new in-place supply is a single case in this resolver, never a
+ * integrating a new in-place modal is a single case in this resolver, never a
  * branch in the carousel JSX. Hooks can't be dispatched dynamically, so each
  * family's trigger hook is called unconditionally above and matched by `kind`.
+ *
+ * The modal always runs on the position's own chain: Portfolio shows one card
+ * per chain a product holds a balance on (APP-547), and opening anywhere else
+ * would show state that doesn't match the card (APP-563 #1).
  *
  * A position living on a chain other than the connected one still gets a
  * handler: it switches the wallet to the position's chain first (announced by
@@ -59,37 +53,48 @@ function supplyChainFor(position: SuppliedPosition): number {
  * page instead, where the network selector renders as a static pill for a
  * Safe — the user changes Safe in the Safe app and this app follows (APP-486).
  */
-export function usePortfolioSupplyActions(): (position: SuppliedPosition) => (() => void) | undefined {
+export function usePortfolioPositionActions(): {
+  resolveSupply: ResolvePositionAction;
+  resolveWithdraw: ResolvePositionAction;
+} {
   const connectedChainId = useChainId();
   const { isModuleEnabled } = useGeoConfig();
   const { switchChainAsync } = useSwitchChain();
   const { setIsAutoSwitching, setAutoSwitchIntent, canSwitchChain } = useNetworkSwitch();
   const { trackNetworkSwitchRequested, trackNetworkSwitchCompleted } = useAppAnalytics();
-  const { openSupply: openSavingsSupply } = useSavingsModal();
-  const { openSupply: openStUsdsSupply } = useStUsdsModal();
-  const { openSupply: openVaultSupply } = useVaultModal();
-  const { openSupply: openPendleSupply } = usePendleModal();
-  const { openSupply: openRewardsSupply } = useRewardsModal();
+  // One stable object: the openers are memoized on `onSuccess`.
+  const queryClient = useQueryClient();
+  const modalOptions = useMemo(
+    () => ({ onSuccess: () => refreshPortfolioReads(queryClient) }),
+    [queryClient]
+  );
+  const { openSupply: openSavingsSupply, openWithdraw: openSavingsWithdraw } = useSavingsModal(modalOptions);
+  const { openSupply: openStUsdsSupply, openWithdraw: openStUsdsWithdraw } = useStUsdsModal(modalOptions);
+  const { openSupply: openVaultSupply, openWithdraw: openVaultWithdraw } = useVaultModal(modalOptions);
+  const { openSupply: openPendleSupply, openWithdraw: openPendleWithdraw } = usePendleModal(modalOptions);
+  const { openSupply: openRewardsSupply, openWithdraw: openRewardsWithdraw } = useRewardsModal(modalOptions);
   // Deprecated farms are already filtered out of the registry, so a rewards
-  // position here always resolves to a supplyable contract. Chain-keyed: a
+  // position here always resolves to a known contract. Chain-keyed: a
   // position's farm is looked up on the position's chain, not the wallet's.
   const rewardContractsFor = useAvailableTokenRewardContractsForChains();
 
-  return useCallback(
-    (position: SuppliedPosition) => {
+  const resolve = useCallback(
+    (position: SuppliedPosition, flow: PositionFlow) => {
+      const isSupply = flow === 'supply';
       const geoModuleId = geoModuleForIntent(position.intent);
       // While the geo config loads, isModuleEnabled answers false for every
       // module — deliberately fail-closed here (the fallback just navigates),
       // unlike the display hooks, which fail open to avoid blanking the page.
-      if (geoModuleId && !isModuleEnabled(geoModuleId)) return undefined;
+      if (isSupply && geoModuleId && !isModuleEnabled(geoModuleId)) return undefined;
 
-      const requiredChainId = supplyChainFor(position);
+      const requiredChainId = position.chainId;
+      const switchSource = isSupply ? 'portfolio_supply' : 'portfolio_withdraw';
       const onConnectedChain = requiredChainId === connectedChainId;
 
       const resolveOpen = (): (() => void) | undefined => {
         switch (position.kind) {
           case 'savings':
-            return () => openSavingsSupply();
+            return () => (isSupply ? openSavingsSupply() : openSavingsWithdraw());
           case 'vault': {
             // Resolve the registry vault from the position's structured address,
             // then open against its address on the position's chain.
@@ -100,8 +105,9 @@ export function usePortfolioSupplyActions(): (position: SuppliedPosition) => (()
             );
             const vaultAddress = vault?.vaultAddress[requiredChainId];
             if (!vault || !vaultAddress) return undefined;
+            const openVault = isSupply ? openVaultSupply : openVaultWithdraw;
             return () =>
-              openVaultSupply({
+              openVault({
                 vaultAddress,
                 assetToken: vault.assetToken,
                 vaultName: vault.name,
@@ -110,15 +116,16 @@ export function usePortfolioSupplyActions(): (position: SuppliedPosition) => (()
           }
           case 'rewards': {
             // Resolve the registry farm from the position's structured address,
-            // then open the shared rewards supply modal against it (D6).
+            // then open the shared rewards modal against it (D6).
             if (!position.address) return undefined;
             const positionAddress = position.address.toLowerCase();
             const contract = rewardContractsFor(requiredChainId).find(
               c => c.contractAddress?.toLowerCase() === positionAddress
             );
             if (!contract) return undefined;
+            const openRewards = isSupply ? openRewardsSupply : openRewardsWithdraw;
             return () =>
-              openRewardsSupply({
+              openRewards({
                 contractAddress: contract.contractAddress as `0x${string}`,
                 supplyToken: contract.supplyToken,
                 displayName: rewardContractDisplayName(contract),
@@ -130,15 +137,15 @@ export function usePortfolioSupplyActions(): (position: SuppliedPosition) => (()
           }
           case 'stusds':
             // Singleton product, mainnet-family only — no call-time args needed.
-            return () => openStUsdsSupply();
+            return () => (isSupply ? openStUsdsSupply() : openStUsdsWithdraw());
           case 'fixed': {
             // Resolve the registry market from the position's address. Matured
-            // markets take no new supply — their card navigates to the overview,
-            // where redemption lives (maturity gating unchanged).
+            // markets take neither a supply nor an early withdrawal: they are
+            // claimed, from their own card or the product page.
             if (!position.address) return undefined;
             const market = getPendleMarketByAddress(position.address);
             if (!market || isMarketMatured(market.expiry)) return undefined;
-            return () => openPendleSupply(market);
+            return () => (isSupply ? openPendleSupply(market) : openPendleWithdraw(market));
           }
           default:
             return undefined;
@@ -160,7 +167,7 @@ export function usePortfolioSupplyActions(): (position: SuppliedPosition) => (()
         setAutoSwitchIntent(position.intent);
         setIsAutoSwitching(true);
         trackNetworkSwitchRequested({
-          source: 'portfolio_supply',
+          source: switchSource,
           fromChainId: connectedChainId,
           toChainId: requiredChainId
         });
@@ -170,7 +177,7 @@ export function usePortfolioSupplyActions(): (position: SuppliedPosition) => (()
           // Rejected or failed — open nothing; the click stays retryable.
           // Recorded: this silent dead-end was invisible (APP-444 D-2).
           trackNetworkSwitchCompleted({
-            source: 'portfolio_supply',
+            source: switchSource,
             fromChainId: connectedChainId,
             toChainId: requiredChainId,
             status: isUserRejectedRequestError(error) ? 'rejected' : 'error'
@@ -180,7 +187,7 @@ export function usePortfolioSupplyActions(): (position: SuppliedPosition) => (()
           return;
         }
         trackNetworkSwitchCompleted({
-          source: 'portfolio_supply',
+          source: switchSource,
           fromChainId: connectedChainId,
           toChainId: requiredChainId,
           status: 'success'
@@ -196,13 +203,26 @@ export function usePortfolioSupplyActions(): (position: SuppliedPosition) => (()
       setIsAutoSwitching,
       setAutoSwitchIntent,
       openSavingsSupply,
+      openSavingsWithdraw,
       openVaultSupply,
+      openVaultWithdraw,
       openRewardsSupply,
+      openRewardsWithdraw,
       rewardContractsFor,
       openStUsdsSupply,
+      openStUsdsWithdraw,
       openPendleSupply,
+      openPendleWithdraw,
       trackNetworkSwitchRequested,
       trackNetworkSwitchCompleted
     ]
   );
+
+  const resolveSupply = useCallback((position: SuppliedPosition) => resolve(position, 'supply'), [resolve]);
+  const resolveWithdraw = useCallback(
+    (position: SuppliedPosition) => resolve(position, 'withdraw'),
+    [resolve]
+  );
+
+  return { resolveSupply, resolveWithdraw };
 }

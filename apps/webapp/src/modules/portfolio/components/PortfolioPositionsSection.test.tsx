@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
 import { AnalyticsFlowProvider } from '@/modules/analytics/context/AnalyticsFlowContext';
@@ -22,7 +23,8 @@ const h = vi.hoisted(() => ({
   switchChainAsync: vi.fn(),
   setIsAutoSwitching: vi.fn(),
   setAutoSwitchIntent: vi.fn(),
-  ptBalances: {} as Record<string, bigint>
+  ptBalances: {} as Record<string, bigint>,
+  geo: { isLoading: false, restricted: false }
 }));
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => h.navigate }));
@@ -76,7 +78,10 @@ vi.mock('@/modules/ui/context/NetworkSwitchContext', () => ({
 // Unrestricted region: the context's provider-less default answers false for
 // every module, which would resolve all in-place modals to navigation.
 vi.mock('@/modules/geo-config/hooks/useGeoConfig', () => ({
-  useGeoConfig: () => ({ isModuleEnabled: () => true })
+  useGeoConfig: () => ({
+    isLoading: h.geo.isLoading,
+    isModuleEnabled: () => !h.geo.isLoading && !h.geo.restricted
+  })
 }));
 
 // The savings trigger under test — capture its opener.
@@ -185,18 +190,20 @@ const EARNINGS = walletEarnings([
 function renderSection(positions: SuppliedPosition[], earnings: WalletEarnings = EARNINGS) {
   return render(
     <I18nProvider i18n={i18n}>
-      <AnalyticsFlowProvider>
-        <PortfolioPositionsSection
-          suppliedView={view(positions)}
-          suppliedLoading={false}
-          idleView={{ tokens: [] } as unknown as IdleView}
-          idleSupplyInfo={new Map()}
-          idleLoading={false}
-          earnings={earnings}
-          tab="supplied"
-          onTabChange={() => undefined}
-        />
-      </AnalyticsFlowProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <AnalyticsFlowProvider>
+          <PortfolioPositionsSection
+            suppliedView={view(positions)}
+            suppliedLoading={false}
+            idleView={{ tokens: [] } as unknown as IdleView}
+            idleSupplyInfo={new Map()}
+            idleLoading={false}
+            earnings={earnings}
+            tab="supplied"
+            onTabChange={() => undefined}
+          />
+        </AnalyticsFlowProvider>
+      </QueryClientProvider>
     </I18nProvider>
   );
 }
@@ -411,6 +418,57 @@ describe('PositionCard — Already earned (APP-450)', () => {
     renderSection([SAVINGS], loading);
     const card = screen.getAllByTestId('position-card')[0];
     expect(within(card).getByTestId('earnings-stat-skeleton')).toBeTruthy();
+  });
+});
+
+describe('PortfolioPositionsSection — restricted region', () => {
+  beforeEach(() => {
+    h.navigate.mockClear();
+    h.openSupply.mockClear();
+    h.openWithdraw.mockClear();
+    h.chainId = 1;
+    h.geo.restricted = true;
+  });
+  afterEach(() => {
+    h.geo = { isLoading: false, restricted: false };
+    cleanup();
+  });
+
+  it('offers Withdraw alone, opening the modal in place', () => {
+    renderSection([SAVINGS]);
+    const card = screen.getByTestId('position-card');
+
+    expect(within(card).queryByTestId('position-card-supply')).toBeNull();
+    expect(within(card).queryByTestId('position-card-manage')).toBeNull();
+    fireEvent.click(within(card).getByTestId('position-card-withdraw'));
+
+    expect(h.openWithdraw).toHaveBeenCalledTimes(1);
+    expect(h.navigate).not.toHaveBeenCalled();
+  });
+
+  it('sends Withdraw to the product page when the product has no modal here', () => {
+    renderSection([VAULT]);
+    fireEvent.click(screen.getByTestId('position-card-withdraw'));
+    expect(h.navigate.mock.calls[0][0].to).toBe('/earn/vault');
+  });
+
+  it('keeps the Claim card of a matured position', () => {
+    const market = PENDLE_MARKETS[0];
+    h.ptBalances = { [market.marketAddress]: 5n };
+    renderSection([
+      position({ id: 'fixed', kind: 'fixed', address: market.marketAddress, status: 'matured' })
+    ]);
+    expect(screen.getByTestId('matured-card')).toBeTruthy();
+    expect(screen.queryByTestId('position-card-withdraw')).toBeNull();
+    h.ptBalances = {};
+  });
+
+  it('claims neither state while the region loads', () => {
+    h.geo = { isLoading: true, restricted: false };
+    renderSection([SAVINGS]);
+    expect(screen.getByTestId('position-card-actions-skeleton')).toBeTruthy();
+    expect(screen.queryByTestId('position-card-supply')).toBeNull();
+    expect(screen.queryByTestId('position-card-withdraw')).toBeNull();
   });
 });
 

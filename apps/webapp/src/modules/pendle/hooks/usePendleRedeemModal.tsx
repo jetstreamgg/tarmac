@@ -304,7 +304,7 @@ export function usePendleRedeemModal(market: PendleMarketConfig) {
   }, [quote, selectedOutputToken]);
 
   // Wrong chain: switch on click, then open — the Portfolio supply actions'
-  // pattern (usePortfolioSupplyActions). The auto flags make the shell toast
+  // pattern (usePortfolioPositionActions). The auto flags make the shell toast
   // explain the change; a rejected switch opens nothing and stays retryable.
   const chains = useChains();
   const onPendleChain = isPendleChain(chainId);
