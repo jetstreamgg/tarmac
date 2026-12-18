@@ -152,7 +152,7 @@ describe('StUsdsPositionCard in a restricted region', () => {
 
     expect(screen.queryByTestId('stusds-position-supply')).toBeNull();
     expect(screen.getByTestId('withdraw-only-note').textContent).toContain(
-      'You can still withdraw your funds.'
+      'You can still withdraw your assets.'
     );
     fireEvent.click(screen.getByTestId('stusds-position-withdraw'));
     expect(openWithdraw).toHaveBeenCalledTimes(1);

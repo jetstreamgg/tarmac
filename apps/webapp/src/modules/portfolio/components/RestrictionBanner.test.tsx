@@ -35,7 +35,7 @@ describe('RestrictionBanner', () => {
   it('tells a holder they can withdraw, naming the region', () => {
     renderBanner('withdraw-only');
     const banner = screen.getByTestId('portfolio-withdraw-only-banner');
-    expect(banner.textContent).toContain('Your positions are now withdraw only');
+    expect(banner.textContent).toContain('Your Earn positions are withdraw only');
     expect(banner.textContent).toContain('your jurisdiction (identified as US)');
     expect(screen.getByRole('link', { name: 'Learn more' }).getAttribute('href')).toBe(
       RESTRICTION_LEARN_MORE_URL
@@ -59,7 +59,7 @@ describe('RestrictionBanner', () => {
   it('points to the Earn page when the position has no card on Portfolio', () => {
     renderBanner('withdraw-only-unlisted', { hasEndedFarm: true });
     const banner = screen.getByTestId('portfolio-withdraw-only-banner');
-    expect(banner.textContent).toContain('Your positions are now withdraw only');
+    expect(banner.textContent).toContain('Your Earn positions are withdraw only');
     expect(banner.textContent).not.toMatch(/listed below|ended rewards/);
     expect(screen.getByRole('link', { name: 'Earn page' }).getAttribute('href')).toBe('/earn');
   });
@@ -67,7 +67,7 @@ describe('RestrictionBanner', () => {
   it('tells a wallet with no position it is view only', () => {
     renderBanner('view-only');
     expect(screen.getByTestId('portfolio-view-only-banner').textContent).toContain(
-      'Your wallet is view only'
+      'Earn products are view only'
     );
   });
 

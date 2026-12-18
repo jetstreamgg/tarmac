@@ -206,7 +206,7 @@ describe('VaultPositionCard in a restricted region', () => {
     expect(screen.getByTestId('vault-position-withdraw')).toBeTruthy();
     expect(screen.queryByTestId('vault-position-supply')).toBeNull();
     expect(screen.getByTestId('withdraw-only-note').textContent).toContain(
-      "Supplying isn't available in your jurisdiction. You can still withdraw your funds."
+      "Supplying isn't available in your jurisdiction. You can still withdraw your assets."
     );
   });
 

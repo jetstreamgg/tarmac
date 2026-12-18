@@ -71,7 +71,7 @@ function SupplyCell({ access, onSupply }: { access: SupplyAccess; onSupply: () =
     <InfoTooltip
       title={<Trans>Limited access in your jurisdiction</Trans>}
       content={
-        <Trans>Supplying isn&apos;t available in {jurisdiction}. You can still withdraw your funds.</Trans>
+        <Trans>Supplying isn&apos;t available in {jurisdiction}. You can still withdraw your assets.</Trans>
       }
       trigger={
         // aria-disabled, not disabled: a disabled button takes no focus or hover,

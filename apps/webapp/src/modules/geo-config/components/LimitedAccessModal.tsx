@@ -136,7 +136,7 @@ export function LimitedAccessModal({ loaderCovering }: { loaderCovering: boolean
                 <Trans>Convert and bridge stablecoins</Trans>
               </ListItem>
               <ListItem icon={can}>
-                <Trans>Withdraw funds from existing positions</Trans>
+                <Trans>Withdraw assets from existing positions</Trans>
               </ListItem>
             </ul>
           </div>
@@ -146,7 +146,7 @@ export function LimitedAccessModal({ loaderCovering }: { loaderCovering: boolean
             </p>
             <ul>
               <ListItem icon={<IllustrationCancel boxSize={20} />}>
-                <Trans>Supply funds to Earn products</Trans>
+                <Trans>Supply assets to Earn products</Trans>
               </ListItem>
             </ul>
           </div>
