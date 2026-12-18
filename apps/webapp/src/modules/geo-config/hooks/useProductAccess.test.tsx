@@ -78,7 +78,7 @@ describe('useProductAccess and useJurisdictionLabel', () => {
     vi.mocked(fetch).mockReturnValue(new Promise(() => {}));
     const result = renderAccess('savings', true);
 
-    expect(result.current).toEqual({ access: 'loading', jurisdiction: 'your jurisdiction' });
+    expect(result.current).toEqual({ access: 'loading', jurisdiction: undefined });
   });
 
   it.each([true, false])('gives full access where the product is enabled (position: %s)', async position => {
@@ -106,20 +106,20 @@ describe('useProductAccess and useJurisdictionLabel', () => {
     );
   });
 
-  it('omits the country when the API could not resolve one', async () => {
+  it('names no region when the API could not resolve one', async () => {
     respondWith(config('XX', EARN_MODULES));
     const result = renderAccess('savings', false);
 
     await waitFor(() => expect(result.current.access).toBe('view-only'));
-    expect(result.current.jurisdiction).toBe('your jurisdiction');
+    expect(result.current.jurisdiction).toBeUndefined();
   });
 
-  it.each(EARN_MODULES)('restricts %s without naming a country when the lookup fails', async moduleId => {
+  it.each(EARN_MODULES)('restricts %s without naming a region when the lookup fails', async moduleId => {
     failLookup();
     const result = renderAccess(moduleId, true);
 
     await waitFor(() => expect(result.current.access).toBe('withdraw-only'));
-    expect(result.current.jurisdiction).toBe('your jurisdiction');
+    expect(result.current.jurisdiction).toBeUndefined();
   });
 
   it.each(OPEN_MODULES)('keeps %s open when the lookup fails', async moduleId => {
@@ -133,7 +133,7 @@ describe('useProductAccess and useJurisdictionLabel', () => {
     h.bypass = true;
     const result = renderAccess('savings', false);
 
-    expect(result.current).toEqual({ access: 'full', jurisdiction: 'your jurisdiction' });
+    expect(result.current).toEqual({ access: 'full', jurisdiction: undefined });
     expect(fetch).not.toHaveBeenCalled();
   });
 });

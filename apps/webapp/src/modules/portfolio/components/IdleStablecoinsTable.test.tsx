@@ -15,8 +15,9 @@ vi.mock('@/hooks/ui/useBreakpoint', async importOriginal => {
   };
 });
 
+const region = vi.hoisted(() => ({ isVerified: true }));
 vi.mock('@/modules/geo-config/hooks/useGeoConfig', () => ({
-  useGeoConfig: () => ({ config: { countryCode: 'US' }, isRegionVerified: true })
+  useGeoConfig: () => ({ config: { countryCode: 'US' }, isRegionVerified: region.isVerified })
 }));
 
 vi.mock('@/modules/ui/components/TokenIcon', () => ({ TokenIcon: () => null }));
@@ -105,6 +106,7 @@ describe('IdleStablecoinsTable — mobile cards (M5)', () => {
 
 describe('IdleStablecoinsTable — restricted region', () => {
   afterEach(() => {
+    region.isVerified = true;
     breakpoint.isMobile = false;
     cleanup();
   });
@@ -138,6 +140,19 @@ describe('IdleStablecoinsTable — restricted region', () => {
     expect(tooltip.textContent).toContain(
       "Supplying isn't available in your jurisdiction (identified as US). You can still withdraw your assets."
     );
+  });
+
+  it('says the region could not be verified, claiming nothing about it', async () => {
+    region.isVerified = false;
+    renderIdle(vi.fn(), 'restricted');
+    fireEvent.focus(screen.getAllByTestId('idle-supply-disabled')[0]);
+
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.textContent).toContain('Limited access');
+    expect(tooltip.textContent).toContain(
+      "We couldn't verify your region, so Earn products are unavailable. You can still withdraw your assets."
+    );
+    expect(tooltip.textContent).not.toContain('jurisdiction');
   });
 
   it('claims neither state while the region loads', () => {

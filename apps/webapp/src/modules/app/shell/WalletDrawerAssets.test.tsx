@@ -17,6 +17,7 @@ import type { WalletDrawerAsset } from './useWalletDrawerAssets';
 const mocks = vi.hoisted(() => ({
   assets: [] as unknown[],
   earnAccess: 'full' as ProductAccess | undefined,
+  hasUnlistedPosition: false,
   countryCode: 'US',
   isLoading: false
 }));
@@ -25,6 +26,7 @@ vi.mock('./useWalletDrawerAssets', () => ({
   useWalletDrawerAssets: () => ({
     assets: mocks.assets,
     earnAccess: mocks.earnAccess,
+    hasUnlistedPosition: mocks.hasUnlistedPosition,
     isLoading: mocks.isLoading,
     totalUsd: 0
   })
@@ -90,6 +92,7 @@ function renderAssets() {
 beforeEach(() => {
   mocks.assets = [];
   mocks.earnAccess = 'full';
+  mocks.hasUnlistedPosition = false;
   mocks.countryCode = 'US';
   mocks.isLoading = false;
 });
@@ -184,13 +187,37 @@ describe('WalletDrawerAssets in a restricted region (APP-736)', () => {
     );
   });
 
-  it('names no country when the region is unverified', async () => {
-    mocks.countryCode = 'XX';
+  it('does not send a holder to Portfolio for a position it has no card for', async () => {
+    mocks.earnAccess = 'withdraw-only';
+    mocks.hasUnlistedPosition = true;
     renderAssets();
-    await screen.findByTestId('wallet-drawer-unavailable');
-    expect(note()).toContain("aren't available in your jurisdiction, so");
-    expect(note()).not.toContain('identified');
+    expect(await screen.findByTestId('withdraw-only-badge')).toBeTruthy();
+    expect(note()).toContain('You can still withdraw from any position you hold and stake SKY.');
+    expect(note()).not.toContain('Portfolio');
   });
+
+  it.each([
+    [
+      'withdraw-only',
+      false,
+      'You can still withdraw from your existing positions in Portfolio and stake SKY.'
+    ],
+    ['withdraw-only', true, 'You can still withdraw from any position you hold and stake SKY.'],
+    ['view-only', false, 'You can still view your balances, stake SKY and convert or bridge your tokens.'],
+    [undefined, false, 'You can still withdraw from any position you hold and stake SKY.']
+  ] as const)(
+    'says the region could not be verified (%s, unlisted position: %s)',
+    async (access, hasUnlistedPosition, whatIsLeft) => {
+      mocks.countryCode = 'XX';
+      mocks.earnAccess = access;
+      mocks.hasUnlistedPosition = hasUnlistedPosition;
+      renderAssets();
+      await screen.findByTestId('wallet-drawer-unavailable');
+      expect(note()).toBe(
+        `We couldn't verify your region, so Earn products are unavailable. ${whatIsLeft} Learn more`
+      );
+    }
+  );
 
   it('shows neither badge nor note while the positions are loading', async () => {
     mocks.earnAccess = 'loading';

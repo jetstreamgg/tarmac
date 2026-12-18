@@ -23,7 +23,7 @@ import { useWalletDrawerAssets, type WalletDrawerAsset } from './useWalletDrawer
  */
 export function WalletDrawerAssets() {
   const navigate = useNavigate();
-  const { assets, earnAccess, isLoading } = useWalletDrawerAssets();
+  const { assets, earnAccess, hasUnlistedPosition, isLoading } = useWalletDrawerAssets();
 
   // Deep-link to the Earn list pre-filtered by the chosen token (keeps the
   // active network); the anchor lands it past the hero, at the opportunities
@@ -91,7 +91,7 @@ export function WalletDrawerAssets() {
         {renderRows(restricted)}
       </AssetGroup>
       <div className="mt-auto px-2 pb-2 md:px-4 md:pb-4">
-        <EarnAccessNote access={earnAccess} />
+        <EarnAccessNote access={earnAccess} hasUnlistedPosition={hasUnlistedPosition} />
       </div>
     </div>
   );

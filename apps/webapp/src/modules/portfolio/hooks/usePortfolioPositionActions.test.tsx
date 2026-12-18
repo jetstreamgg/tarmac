@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Intent } from '@/lib/enums';
 import { AnalyticsFlowProvider } from '@/modules/analytics/context/AnalyticsFlowContext';
-import { usePortfolioPositionActions } from './usePortfolioPositionActions';
+import { SWITCH_BLOCKED, usePortfolioPositionActions } from './usePortfolioPositionActions';
 import type { SuppliedPosition } from '../helpers/suppliedView';
 
 type ModalOptions = { onSuccess?: () => void };
@@ -537,16 +537,19 @@ describe('usePortfolioPositionActions', () => {
       for (const id of ['savings', 'rewards', 'vaults', 'expert', 'fixed']) h.geoDisabledModules.add(id);
     });
 
-    const withdrawAction = (
-      kind: (typeof FAMILIES)[number][0],
-      over: Partial<SuppliedPosition>
-    ): (() => void) | undefined =>
+    const withdrawAction = (kind: (typeof FAMILIES)[number][0], over: Partial<SuppliedPosition>) =>
       renderHook(() => usePortfolioPositionActions(), {
         wrapper
       }).result.current.resolveWithdraw(position(kind, over));
 
+    const withdrawHandler = (...args: Parameters<typeof withdrawAction>) => {
+      const action = withdrawAction(...args);
+      if (typeof action !== 'function') throw new Error(`no handler: ${action}`);
+      return action;
+    };
+
     it.each(FAMILIES)('opens the %s withdraw modal in place in a restricted region', (kind, over, opener) => {
-      withdrawAction(kind, over)!();
+      withdrawHandler(kind, over)();
 
       expect(opener()).toHaveBeenCalledTimes(1);
       expect(h.switchChainAsync).not.toHaveBeenCalled();
@@ -556,7 +559,7 @@ describe('usePortfolioPositionActions', () => {
       'switches network first for a %s position on another chain',
       async (kind, over, opener) => {
         h.chainId = 8453;
-        await withdrawAction(kind, over)!();
+        await withdrawHandler(kind, over)();
 
         expect(h.switchChainAsync).toHaveBeenCalledExactlyOnceWith({ chainId: 1 });
         expect(opener()).toHaveBeenCalledTimes(1);
@@ -567,7 +570,7 @@ describe('usePortfolioPositionActions', () => {
     );
 
     it('switches to the L2 a Savings position lives on', async () => {
-      await withdrawAction('savings', { chainId: 10 })!();
+      await withdrawHandler('savings', { chainId: 10 })();
 
       expect(h.switchChainAsync).toHaveBeenCalledExactlyOnceWith({ chainId: 10 });
       expect(h.openSavingsWithdraw).toHaveBeenCalledTimes(1);
@@ -575,15 +578,22 @@ describe('usePortfolioPositionActions', () => {
 
     it('opens nothing when the wallet declines the switch', async () => {
       h.switchChainAsync.mockRejectedValue(new Error('user rejected'));
-      await withdrawAction('savings', { chainId: 10 })!();
+      await withdrawHandler('savings', { chainId: 10 })();
 
       expect(h.openSavingsWithdraw).not.toHaveBeenCalled();
       expect(h.setIsAutoSwitching).toHaveBeenLastCalledWith(false);
     });
 
-    it('leaves a Safe on another chain to the product page', () => {
+    it('reports a Safe on another chain as blocked, not as a product without a modal', () => {
       h.canSwitchChain = false;
-      expect(withdrawAction('savings', { chainId: 10 })).toBeUndefined();
+      expect(withdrawAction('savings', { chainId: 10 })).toBe(SWITCH_BLOCKED);
+      expect(withdrawAction('vault', { chainId: 10, address: '0xDEF' })).toBeUndefined();
+    });
+
+    it('opens in place for a Safe on the position chain', () => {
+      h.canSwitchChain = false;
+      withdrawHandler('savings', {})();
+      expect(h.openSavingsWithdraw).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -23,6 +23,10 @@ const h = vi.hoisted(() => ({
   openSupply: vi.fn()
 }));
 
+vi.mock('@/modules/geo-config/hooks/useJurisdictionLabel', () => ({
+  useJurisdictionLabel: () => 'your jurisdiction'
+}));
+
 vi.mock('wagmi', async importOriginal => {
   const actual = await importOriginal<typeof import('wagmi')>();
   return { ...actual, useConnection: () => ({ address: USER, isConnected: h.connected }) };

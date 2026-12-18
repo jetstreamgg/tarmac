@@ -14,6 +14,7 @@ import { useGeoConfig } from '@/modules/geo-config';
 import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 import { geoModuleForIntent } from '@/modules/geo-config/moduleForIntent';
 import { buildIdleSupplyInfo } from '@/modules/portfolio/helpers/idleView';
+import { buildSuppliedView } from '@/modules/portfolio/helpers/suppliedView';
 
 /**
  * The fixed set of tokens surfaced in the drawer's Assets tab, in display
@@ -60,6 +61,8 @@ export type UseWalletDrawerAssetsResult = {
    * couldn't be read: a holder must not be told they can only view.
    */
   earnAccess: ProductAccess | undefined;
+  /** The wallet holds an ended farm, which Portfolio has no card for, or holds a position while Portfolio lists none. */
+  hasUnlistedPosition: boolean;
   isLoading: boolean;
 };
 
@@ -92,7 +95,7 @@ export function useWalletDrawerAssets(): UseWalletDrawerAssetsResult {
   // region, so a rate is never quoted for a product the user can't supply to.
   // Everything counts as available until the config loads, so the CTAs don't
   // blank for everyone meanwhile.
-  const { rows, hasPosition, isPositionsLoading } = useEarnMarketplace();
+  const { rows, positionRows, endedRewardPositions, hasPosition, isPositionsLoading } = useEarnMarketplace();
   const { isModuleEnabled, isLoading: isGeoLoading } = useGeoConfig();
   const supplyInfo = buildIdleSupplyInfo(
     rows.filter(row => {
@@ -168,9 +171,15 @@ export function useWalletDrawerAssets(): UseWalletDrawerAssetsResult {
     return hasPosition ? 'withdraw-only' : 'view-only';
   };
 
+  // The same rows Portfolio draws its cards from.
+  const hasUnlistedPosition =
+    endedRewardPositions.length > 0 ||
+    (!!hasPosition && buildSuppliedView(positionRows).positions.length === 0);
+
   return {
     assets,
     earnAccess: earnAccess(),
+    hasUnlistedPosition,
     totalUsd: assets.reduce((acc, asset) => acc + asset.amountUsd, 0),
     isLoading: balancesLoading || pricesLoading
   };

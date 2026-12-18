@@ -14,6 +14,7 @@ import { Card } from '@/components/ui/card';
 import { IconboxStatus } from '@/components/ui/iconbox';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TokenIcon } from '@/modules/ui/components/TokenIcon';
+import { Text } from '@/modules/layout/components/Typography';
 import { productStatusType } from '@/components/product/productVisuals';
 import { rateInfoFor, RateInfo } from '@/components/product/RateInfo';
 import type { SuppliedPosition } from '../helpers/suppliedView';
@@ -61,7 +62,8 @@ export function PositionCard({
   alreadyEarned: PositionEarnings | null;
   supplyAccess: SupplyAccess;
   onSupply: () => void;
-  onWithdraw: () => void;
+  /** Undefined when a Safe is on another network: Withdraw is disabled, with a hint. */
+  onWithdraw: (() => void) | undefined;
   onManage: () => void;
 }) {
   const projected = projectAnnualEarnings(position.amountUsd, position.rate);
@@ -155,6 +157,7 @@ export function PositionCard({
       </div>
 
       <PositionCardActions
+        chainId={position.chainId}
         supplyAccess={supplyAccess}
         onSupply={onSupply}
         onWithdraw={onWithdraw}
@@ -165,30 +168,41 @@ export function PositionCard({
 }
 
 function PositionCardActions({
+  chainId,
   supplyAccess,
   onSupply,
   onWithdraw,
   onManage
 }: {
+  chainId: number;
   supplyAccess: SupplyAccess;
   onSupply: () => void;
-  onWithdraw: () => void;
+  onWithdraw: (() => void) | undefined;
   onManage: () => void;
 }) {
   if (supplyAccess === 'loading') {
     return <Skeleton className="h-12 w-full rounded-full" data-testid="position-card-actions-skeleton" />;
   }
   if (supplyAccess === 'restricted') {
+    const network = getChainName(chainId);
     return (
-      <Button
-        variant="primary"
-        size="l"
-        className="w-full"
-        onClick={onWithdraw}
-        data-testid="position-card-withdraw"
-      >
-        <Trans>Withdraw</Trans>
-      </Button>
+      <div className="flex flex-col gap-2">
+        <Button
+          variant="primary"
+          size="l"
+          className="w-full"
+          onClick={onWithdraw}
+          disabled={!onWithdraw}
+          data-testid="position-card-withdraw"
+        >
+          <Trans>Withdraw</Trans>
+        </Button>
+        {!onWithdraw && (
+          <Text variant="small" className="text-fgSecondary" data-testid="position-card-network-hint">
+            <Trans>This position is on {network}. Network switching is managed by your Safe app.</Trans>
+          </Text>
+        )}
+      </div>
     );
   }
   return (

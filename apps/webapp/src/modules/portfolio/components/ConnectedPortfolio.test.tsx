@@ -70,7 +70,10 @@ const h = vi.hoisted(() => {
       isError: false
     },
     skyData: { data: undefined as Record<string, string> | undefined, isLoading: true },
-    geo: { restricted: false, isLoading: false }
+    geo: { restricted: false, isLoading: false },
+    // What the position resolver answers for Withdraw: a handler, or blocked (a Safe on another network).
+    withdrawBlocked: false,
+    positionActions: undefined as unknown
   };
 });
 
@@ -97,6 +100,19 @@ vi.mock('@/hooks', () => ({
   },
   useOverallSkyData: () => ({ data: h.skyData.data, isLoading: h.skyData.isLoading })
 }));
+vi.mock('../hooks/usePortfolioPositionActions', () => {
+  const SWITCH_BLOCKED = 'switch-blocked';
+  return {
+    SWITCH_BLOCKED,
+    usePortfolioPositionActions: () => {
+      h.positionActions = {
+        resolveSupply: () => undefined,
+        resolveWithdraw: () => (h.withdrawBlocked ? SWITCH_BLOCKED : () => undefined)
+      };
+      return h.positionActions;
+    }
+  };
+});
 vi.mock('../hooks/useStablecoinBalances', () => ({
   useStablecoinBalances: () => h.balances
 }));
@@ -165,8 +181,12 @@ vi.mock('./StablecoinEarningsCard', () => ({
   )
 }));
 vi.mock('./PortfolioPositionsSection', () => ({
-  PortfolioPositionsSection: ({ tab }: { tab: string }) => (
-    <div data-testid="positions-section" data-tab={tab} />
+  PortfolioPositionsSection: ({ tab, positionActions }: { tab: string; positionActions: unknown }) => (
+    <div
+      data-testid="positions-section"
+      data-tab={tab}
+      data-shares-actions={positionActions === h.positionActions}
+    />
   )
 }));
 vi.mock('./PortfolioRewardsSections', () => ({
@@ -176,8 +196,21 @@ vi.mock('./PortfolioTransactionsSection', () => ({
   PortfolioTransactionsSection: () => null
 }));
 vi.mock('./RestrictionBanner', () => ({
-  RestrictionBanner: ({ state, hasEndedFarm }: { state: string; hasEndedFarm: boolean }) => (
-    <div data-testid="restriction-banner" data-state={state} data-ended={hasEndedFarm} />
+  RestrictionBanner: ({
+    state,
+    hasEndedFarm,
+    hasBlockedWithdraw
+  }: {
+    state: string;
+    hasEndedFarm: boolean;
+    hasBlockedWithdraw: boolean;
+  }) => (
+    <div
+      data-testid="restriction-banner"
+      data-state={state}
+      data-ended={hasEndedFarm}
+      data-blocked={hasBlockedWithdraw}
+    />
   )
 }));
 vi.mock('./PortfolioStatistics', () => ({
@@ -227,6 +260,7 @@ const renderPage = () =>
 beforeEach(() => {
   localStorage.clear();
   h.address = ADDRESS_A;
+  h.withdrawBlocked = false;
   setLoading();
 });
 
@@ -282,6 +316,29 @@ describe('ConnectedPortfolio in a restricted region', () => {
     h.geo.restricted = true;
     renderPage();
     expect(banner()).toBe('withdraw-only');
+  });
+
+  it('tells the banner when a card cannot withdraw, from the resolver the cards use', () => {
+    const blocked = () => screen.getByTestId('restriction-banner').dataset.blocked;
+    setSettled({ depositedUsd: 5000, idleUsd: 0 });
+    h.geo.restricted = true;
+    renderPage();
+    expect(blocked()).toBe('false');
+    expect(screen.getByTestId('positions-section').dataset.sharesActions).toBe('true');
+    cleanup();
+
+    h.withdrawBlocked = true;
+    renderPage();
+    expect(blocked()).toBe('true');
+    expect(screen.getByTestId('positions-section').dataset.sharesActions).toBe('true');
+    cleanup();
+
+    // A matured position has a Claim card, with no Withdraw to block.
+    setSettled({ depositedUsd: 0, idleUsd: 0 });
+    h.marketplace.maturedRows = [h.maturedRow(500)];
+    h.geo.restricted = true;
+    renderPage();
+    expect(blocked()).toBe('false');
   });
 
   it('says view only without a position', () => {

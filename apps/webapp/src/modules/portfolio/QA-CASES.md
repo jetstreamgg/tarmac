@@ -67,6 +67,8 @@ section `🟢 Portfolio` (`772:36720`).
 | A-17 | Restricted region, no wallet: products open as View / Explore, Stake unchanged                  | **pass** | `EarnWithSkySection.test.tsx`, `earnWithSky.test.ts`                                                                                   |
 | A-18 | Restricted region: a position with no card (ended farm), alone or beside others, points to Earn | **pass** | `ConnectedPortfolio.test.tsx`, `RestrictionBanner.test.tsx`                                                                            |
 | A-19 | L2 savings keep their value while a changed balance is revalued; a full withdrawal reads 0      | **pass** | `l2SavingsValue.test.tsx`                                                                                                              |
+| A-20 | Restricted region, Safe on another network: Withdraw disabled with a hint, shorter banner       | **pass** | `PortfolioPositionsSection.test.tsx`, `ConnectedPortfolio.test.tsx`, `RestrictionBanner.test.tsx`                                      |
+| A-21 | Region lookup failed: the copy says so, and claims nothing about the user's jurisdiction        | **pass** | `RestrictionBanner.test.tsx`, `IdleStablecoinsTable.test.tsx`                                                                          |
 
 ---
 

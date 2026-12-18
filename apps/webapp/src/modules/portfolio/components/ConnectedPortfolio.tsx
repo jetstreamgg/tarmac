@@ -16,6 +16,7 @@ import { buildSuppliedView } from '../helpers/suppliedView';
 import { buildIdleSupplyInfo, buildIdleView } from '../helpers/idleView';
 import { portfolioCallout, portfolioDecision, SIGNIFICANT_BALANCE_USD } from '../helpers/portfolioCallout';
 import { useStablecoinBalances } from '../hooks/useStablecoinBalances';
+import { SWITCH_BLOCKED, usePortfolioPositionActions } from '../hooks/usePortfolioPositionActions';
 import { useSupplyAccess } from '../hooks/useSupplyAccess';
 import { useWalletEarnings } from '../hooks/useWalletEarnings';
 import { StablecoinEarningsCard } from './StablecoinEarningsCard';
@@ -127,6 +128,16 @@ export function ConnectedPortfolio() {
     isLoading,
     isPositionsLoading
   });
+  // One call for the banner and the cards, so they can't disagree. A card whose
+  // Withdraw is disabled (a Safe on another network) makes "you can withdraw
+  // from each of them" false.
+  const positionActions = usePortfolioPositionActions();
+  const hasBlockedWithdraw = suppliedView.positions.some(
+    position =>
+      position.status !== 'matured' &&
+      supplyAccessFor(position.intent) === 'restricted' &&
+      positionActions.resolveWithdraw(position) === SWITCH_BLOCKED
+  );
   // Nothing is claimed before the region is known. On a first visit a
   // placeholder keeps the slot; a cached decision paints nothing there instead,
   // since most returning wallets have no callout coming.
@@ -194,7 +205,11 @@ export function ConnectedPortfolio() {
           />
         )}
         {restrictionBanner !== 'loading' && restrictionBanner !== 'none' && (
-          <RestrictionBanner state={restrictionBanner} hasEndedFarm={endedRewardPositions.length > 0} />
+          <RestrictionBanner
+            state={restrictionBanner}
+            hasEndedFarm={endedRewardPositions.length > 0}
+            hasBlockedWithdraw={hasBlockedWithdraw}
+          />
         )}
         {(optimisticSimulate || callout === 'simulate') && promosAvailable && (
           <SavingsTvlCallout tvlUsd={savingsTvlUsd} savingsRate={savingsRate} />
@@ -230,6 +245,7 @@ export function ConnectedPortfolio() {
           idleSupplyInfo={idleSupplyInfo}
           idleLoading={balancesLoading}
           earnings={earnings}
+          positionActions={positionActions}
           tab={tab}
           onTabChange={setUserTab}
         />

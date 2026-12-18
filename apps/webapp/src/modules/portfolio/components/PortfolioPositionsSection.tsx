@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SuppliedEmpty } from '@/modules/icons';
-import { usePortfolioPositionActions } from '../hooks/usePortfolioPositionActions';
+import { SWITCH_BLOCKED, type PortfolioPositionActions } from '../hooks/usePortfolioPositionActions';
 import { useSupplyAccess } from '../hooks/useSupplyAccess';
 import { getPendleMarketByAddress, usePendleUserPtBalances } from '@/hooks';
 import { PendleMaturedPositionCard } from '@/modules/pendle/components/PendleMaturedPositionCard';
@@ -39,6 +39,7 @@ export function PortfolioPositionsSection({
   idleSupplyInfo,
   idleLoading,
   earnings,
+  positionActions,
   tab,
   onTabChange
 }: {
@@ -49,6 +50,8 @@ export function PortfolioPositionsSection({
   idleLoading: boolean;
   /** APP-450 wallet earnings feeding each card's "Already earned" stat. */
   earnings: WalletEarnings;
+  /** From the page, which reads the same answers for its banner. */
+  positionActions: PortfolioPositionActions;
   tab: PortfolioTab;
   onTabChange: (tab: PortfolioTab) => void;
 }) {
@@ -56,7 +59,7 @@ export function PortfolioPositionsSection({
   // Products with an in-place modal open it without navigating — switching the
   // wallet to the position's chain first when needed; products without one —
   // and all Manage buttons — route to the product page.
-  const { resolveSupply, resolveWithdraw } = usePortfolioPositionActions();
+  const { resolveSupply, resolveWithdraw } = positionActions;
   const { supplyAccessFor, earnAccess } = useSupplyAccess();
   const goToProduct = (detailPath: string) => {
     setPendingNavIntent('card', detailPath);
@@ -133,18 +136,21 @@ export function PortfolioPositionsSection({
               onViewDetails={() => goToProduct(position.detailPath)}
             />
           ))}
-          {livePositions.map(position => (
-            <CarouselItem key={position.id} className={ITEM_BASIS}>
-              <PositionCard
-                position={position}
-                alreadyEarned={earningsForSuppliedPosition(earnings, position)}
-                supplyAccess={supplyAccessFor(position.intent)}
-                onSupply={resolveSupply(position) ?? (() => goToProduct(position.detailPath))}
-                onWithdraw={resolveWithdraw(position) ?? (() => goToProduct(position.detailPath))}
-                onManage={() => goToProduct(position.detailPath)}
-              />
-            </CarouselItem>
-          ))}
+          {livePositions.map(position => {
+            const withdraw = resolveWithdraw(position) ?? (() => goToProduct(position.detailPath));
+            return (
+              <CarouselItem key={position.id} className={ITEM_BASIS}>
+                <PositionCard
+                  position={position}
+                  alreadyEarned={earningsForSuppliedPosition(earnings, position)}
+                  supplyAccess={supplyAccessFor(position.intent)}
+                  onSupply={resolveSupply(position) ?? (() => goToProduct(position.detailPath))}
+                  onWithdraw={withdraw === SWITCH_BLOCKED ? undefined : withdraw}
+                  onManage={() => goToProduct(position.detailPath)}
+                />
+              </CarouselItem>
+            );
+          })}
         </CarouselContent>
       </Carousel>
     </section>

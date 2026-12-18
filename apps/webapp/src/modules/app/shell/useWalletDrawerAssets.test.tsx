@@ -10,7 +10,9 @@ const h = vi.hoisted(() => ({
   isGeoLoading: false,
   hasPosition: false as boolean | undefined,
   isPositionsLoading: false,
-  rows: [] as unknown[]
+  rows: [] as unknown[],
+  positionRows: [] as unknown[],
+  endedRewardPositions: [] as unknown[]
 }));
 
 vi.mock('wagmi', async importOriginal => {
@@ -23,6 +25,8 @@ vi.mock('@/hooks', async importOriginal => {
     ...actual,
     useEarnMarketplace: () => ({
       rows: h.rows,
+      positionRows: h.positionRows,
+      endedRewardPositions: h.endedRewardPositions,
       hasPosition: h.hasPosition,
       isPositionsLoading: h.isPositionsLoading
     }),
@@ -52,8 +56,8 @@ const venue = (intent: Intent, supplyTokens: string[], value: number) =>
   ({ intent, supplyTokens, rate: { value, formatted: '' } }) as EarnProductRow;
 
 const read = () => {
-  const { assets, earnAccess, totalUsd } = renderHook(() => useWalletDrawerAssets()).result.current;
-  return { bySymbol: Object.fromEntries(assets.map(asset => [asset.symbol, asset])), earnAccess, totalUsd };
+  const { assets, ...rest } = renderHook(() => useWalletDrawerAssets()).result.current;
+  return { bySymbol: Object.fromEntries(assets.map(asset => [asset.symbol, asset])), ...rest };
 };
 
 beforeEach(() => {
@@ -61,6 +65,8 @@ beforeEach(() => {
   h.isGeoLoading = false;
   h.hasPosition = false;
   h.isPositionsLoading = false;
+  h.positionRows = [];
+  h.endedRewardPositions = [];
   h.rows = [
     venue(Intent.SAVINGS_INTENT, ['USDS', 'USDC'], 0.04),
     venue(Intent.EXPERT_INTENT, ['USDS'], 0.09),
@@ -111,5 +117,25 @@ describe('useWalletDrawerAssets', () => {
     h.hasPosition = hasPosition;
     h.isPositionsLoading = isPositionsLoading;
     expect(read().earnAccess).toBe(expected);
+  });
+
+  const listed = {
+    ...venue(Intent.SAVINGS_INTENT, ['USDS'], 0.04),
+    id: 'savings',
+    tokenSymbol: 'USDS',
+    networks: [1],
+    position: { totalUsd: 10, byChain: { 1: 10 } }
+  };
+  it.each([
+    ['only positions Portfolio lists', true, [listed], [], false],
+    ['an ended farm alone', true, [], [{}], true],
+    ['an ended farm beside a listed position', true, [listed], [{}], true],
+    ['a position without a USD value', true, [], [], true],
+    ['no position', false, [], [], false]
+  ])('finds an unlisted position for a wallet with %s', (_case, hasPosition, rows, ended, expected) => {
+    h.hasPosition = hasPosition;
+    h.positionRows = rows;
+    h.endedRewardPositions = ended;
+    expect(read().hasUnlistedPosition).toBe(expected);
   });
 });

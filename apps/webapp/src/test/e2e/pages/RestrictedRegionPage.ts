@@ -29,6 +29,12 @@ export class RestrictedRegionPage {
     await expect(this.modal()).toHaveCount(0);
   }
 
+  /** The modal opens a moment after the page is ready, so this outlasts that hold. */
+  async expectModalStaysClosed() {
+    await this.page.waitForTimeout(1500);
+    await expect(this.modal()).toHaveCount(0);
+  }
+
   /**
    * Opens a page and dismisses the modal. The mock wallet clears localStorage
    * when the app boots, so every full page load is a first visit here.
