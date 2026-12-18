@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createMemoryHistory,
@@ -10,7 +10,11 @@ import {
 } from '@tanstack/react-router';
 import { I18nWidgetProvider } from '@/modules/ui/context/I18nWidgetProvider';
 import { EARN_OPPORTUNITIES_HASH } from '@/lib/routes';
-import { RESTRICTION_LEARN_MORE_URL } from '@/modules/geo-config/constants';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import {
+  clearLimitedAccessInfoRequest,
+  useLimitedAccessInfoRequested
+} from '@/modules/geo-config/limitedAccessInfo';
 import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 import type { WalletDrawerAsset } from './useWalletDrawerAssets';
 
@@ -55,12 +59,22 @@ const asset = (symbol: string, over: Partial<WalletDrawerAsset> = {}): WalletDra
   ...over
 });
 
+const drawer = { isOpen: true, onOpenChange: vi.fn() };
+
 function renderAssets() {
   const rootRoute = createRootRoute({ component: () => <Outlet /> });
   const homeRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/',
-    component: WalletDrawerAssets
+    // In the drawer, as in the app: the note's "Learn more" closes it.
+    component: () => (
+      <Sheet open={drawer.isOpen} onOpenChange={drawer.onOpenChange}>
+        <SheetContent aria-describedby={undefined}>
+          <SheetTitle>Account</SheetTitle>
+          <WalletDrawerAssets />
+        </SheetContent>
+      </Sheet>
+    )
   });
   const earnRoute = createRoute({ getParentRoute: () => rootRoute, path: '/earn', component: () => null });
   const stakeRoute = createRoute({
@@ -90,6 +104,8 @@ function renderAssets() {
 }
 
 beforeEach(() => {
+  drawer.onOpenChange.mockClear();
+  clearLimitedAccessInfoRequest();
   mocks.assets = [];
   mocks.earnAccess = 'full';
   mocks.hasUnlistedPosition = false;
@@ -172,9 +188,17 @@ describe('WalletDrawerAssets in a restricted region (APP-736)', () => {
     expect(note()).toContain(
       'You can still view your balances, stake SKY and convert or bridge your tokens.'
     );
-    expect(screen.getByRole('link', { name: 'Learn more' }).getAttribute('href')).toBe(
-      RESTRICTION_LEARN_MORE_URL
-    );
+  });
+
+  // The modal doesn't stack on the drawer: the drawer closes, then it opens.
+  it('closes the drawer and asks for the limited access modal from Learn more', async () => {
+    renderAssets();
+    await screen.findByTestId('earn-access-note');
+    expect(screen.queryByRole('link', { name: 'Learn more' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Learn more' }));
+    expect(drawer.onOpenChange).toHaveBeenCalledWith(false);
+    expect(renderHook(() => useLimitedAccessInfoRequested()).result.current).toBe(true);
   });
 
   it('shows Withdraw only and its note to a holder', async () => {

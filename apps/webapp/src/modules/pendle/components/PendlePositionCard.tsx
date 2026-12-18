@@ -508,7 +508,7 @@ export function PendlePositionCard({
   );
   const withdrawButton = (
     <Button
-      variant="secondary"
+      variant={withdrawOnly ? 'primary' : 'secondary'}
       size="l"
       onClick={() => openWithdraw(market)}
       disabled={!isConnected}

@@ -53,13 +53,20 @@ const SUPPLY_INFO = new Map<string, IdleSupplyInfo>([
   ['USDC', { bestRate: 0.04, venueCount: 1 }]
 ]);
 
-const renderIdle = (onSupply = vi.fn(), supplyAccess: SupplyAccess = 'open') => {
+// A holder unless said otherwise; `undefined` (unknown) has to be passed as such.
+const renderIdle = (
+  onSupply = vi.fn(),
+  supplyAccess: SupplyAccess = 'open',
+  ...position: [hasEarnPosition: boolean | undefined] | []
+) => {
+  const hasEarnPosition = position.length > 0 ? position[0] : true;
   render(
     <I18nProvider i18n={i18n}>
       <IdleStablecoinsTable
         tokens={TOKENS}
         supplyInfo={SUPPLY_INFO}
         supplyAccess={supplyAccess}
+        hasEarnPosition={hasEarnPosition}
         onSupply={onSupply}
       />
     </I18nProvider>
@@ -154,6 +161,25 @@ describe('IdleStablecoinsTable — restricted region', () => {
     );
     expect(tooltip.textContent).not.toContain('jurisdiction');
   });
+
+  // Nothing supplied (or not known yet): there is nothing to withdraw.
+  it.each([
+    [false, true, "Supplying isn't available in your jurisdiction (identified as US)."],
+    [undefined, true, "Supplying isn't available in your jurisdiction (identified as US)."],
+    [false, false, "We couldn't verify your region, so Earn products are unavailable."],
+    [undefined, false, "We couldn't verify your region, so Earn products are unavailable."]
+  ])(
+    'promises no withdrawal without an Earn position (position: %s, region verified: %s)',
+    async (hasEarnPosition, isVerified, copy) => {
+      region.isVerified = isVerified;
+      renderIdle(vi.fn(), 'restricted', hasEarnPosition);
+      fireEvent.focus(screen.getAllByTestId('idle-supply-disabled')[0]);
+
+      const tooltip = await screen.findByRole('tooltip');
+      expect(tooltip.textContent).toContain(copy);
+      expect(tooltip.textContent).not.toContain('withdraw');
+    }
+  );
 
   it('claims neither state while the region loads', () => {
     renderIdle(vi.fn(), 'loading');

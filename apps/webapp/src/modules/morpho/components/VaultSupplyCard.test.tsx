@@ -59,7 +59,6 @@ import { AnalyticsFlowProvider } from '@/modules/analytics/context/AnalyticsFlow
 import { ConnectModalProvider } from '@/modules/ui/context/ConnectModalContext';
 import { ConnectThenActProvider, CONTINUATION_DELAY_MS } from '@/modules/ui/context/ConnectThenActContext';
 import { VaultSupplyCard } from './VaultSupplyCard';
-import { RESTRICTION_LEARN_MORE_URL } from '@/modules/geo-config/constants';
 
 const usdt = { symbol: 'USDT', name: 'Tether USD', address: { 1: '0x0' } } as unknown as Token;
 
@@ -121,8 +120,10 @@ describe('VaultSupplyCard — no-position entry card', () => {
     render(wrap(vi.fn(), true));
 
     expect(screen.getByTestId('product-availability').textContent).toBe('Not available in your jurisdiction');
-    const learnMore = screen.getByTestId('restriction-learn-more') as HTMLAnchorElement;
-    expect(learnMore.getAttribute('href')).toBe(RESTRICTION_LEARN_MORE_URL);
+    // A button that opens the limited access modal in place, not a link away.
+    const learnMore = screen.getByTestId('restriction-learn-more');
+    expect(learnMore.tagName).toBe('BUTTON');
+    expect(learnMore.getAttribute('aria-haspopup')).toBe('dialog');
     expect(screen.queryByTestId('vault-supply-cta')).toBeNull();
     expect(screen.queryByText('Idle balance')).toBeNull();
   });

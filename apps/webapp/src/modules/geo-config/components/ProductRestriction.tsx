@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { useConnection } from 'wagmi';
 import { ArrowUpFromLine, Eye } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
@@ -6,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ProductStat } from '@/components/product/ProductCard';
 import { useCustomConnectModal } from '@/modules/ui/hooks/useCustomConnectModal';
-import { RESTRICTION_LEARN_MORE_URL } from '../constants';
+import { limitedAccessLearnMoreProps } from '../limitedAccessInfo';
 import { useJurisdictionLabel } from '../hooks/useJurisdictionLabel';
 import type { ProductAccess } from '../hooks/useProductAccess';
 
@@ -40,22 +41,30 @@ export function ProductAccessBadge({ access }: { access: ProductAccess }) {
 
 function RestrictionNote({
   children,
-  testId = 'withdraw-only-note'
+  testId = 'withdraw-only-note',
+  closesDialog = false
 }: {
   children: ReactNode;
   testId?: string;
+  /**
+   * The note sits in a dialog (the wallet drawer), which this closes first: the
+   * modal doesn't stack on it. Focus then returns to what opened that dialog.
+   */
+  closesDialog?: boolean;
 }) {
+  const learnMore = (
+    <button
+      {...limitedAccessLearnMoreProps}
+      className="text-fgBrand focus-visible:outline-focusRing cursor-pointer rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+      data-testid="restriction-note-learn-more"
+    >
+      <Trans>Learn more</Trans>
+    </button>
+  );
   return (
     <p className="text-fgSecondary text-xs leading-[18px]" data-testid={testId}>
       {children}{' '}
-      <a
-        href={RESTRICTION_LEARN_MORE_URL}
-        target="_blank"
-        rel="noreferrer"
-        className="text-fgBrand focus-visible:outline-focusRing rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2"
-      >
-        <Trans>Learn more</Trans>
-      </a>
+      {closesDialog ? <DialogPrimitive.Close asChild>{learnMore}</DialogPrimitive.Close> : learnMore}
     </p>
   );
 }
@@ -98,7 +107,8 @@ export function FixedYieldWithdrawOnlyNote() {
 }
 
 /**
- * The wallet drawer's note, about Earn as a whole. Waits for the positions, and
+ * The wallet drawer's note, about Earn as a whole; render it inside the drawer
+ * only, since its "Learn more" closes the dialog around it. Waits for the positions, and
  * when they can't be read (`access` undefined) holds for a holder and a
  * non-holder alike. Portfolio is named only to a holder it lists in full.
  */
@@ -115,7 +125,7 @@ export function EarnAccessNote({
   const isListedHolder = access === 'withdraw-only' && !hasUnlistedPosition;
   if (!jurisdiction) {
     return (
-      <RestrictionNote testId="earn-access-note">
+      <RestrictionNote testId="earn-access-note" closesDialog>
         {isListedHolder ? (
           <Trans>
             We couldn&apos;t verify your region, so Earn products are unavailable. You can still withdraw from
@@ -136,7 +146,7 @@ export function EarnAccessNote({
     );
   }
   return (
-    <RestrictionNote testId="earn-access-note">
+    <RestrictionNote testId="earn-access-note" closesDialog>
       {isListedHolder ? (
         <Trans>
           Sky.money Earn products aren&apos;t available in {jurisdiction}, so you can&apos;t supply new
@@ -175,15 +185,14 @@ export function AvailabilityStat() {
 
 function RestrictionLearnMoreButton() {
   return (
-    <Button asChild variant="secondary" size="l" className="w-full">
-      <a
-        href={RESTRICTION_LEARN_MORE_URL}
-        target="_blank"
-        rel="noreferrer"
-        data-testid="restriction-learn-more"
-      >
-        <Trans>Learn more</Trans>
-      </a>
+    <Button
+      {...limitedAccessLearnMoreProps}
+      variant="secondary"
+      size="l"
+      className="w-full"
+      data-testid="restriction-learn-more"
+    >
+      <Trans>Learn more</Trans>
     </Button>
   );
 }

@@ -33,6 +33,7 @@ import { rewardContractDisplayName } from '../helpers/rewardContractDisplayName'
 import { RewardsSupplyCard } from './RewardsSupplyCard';
 import { NO_VALUE } from '@/lib/constants';
 import { WithdrawOnlyNote } from '@/modules/geo-config/components/ProductRestriction';
+import { useGeoConfig } from '@/modules/geo-config/hooks/useGeoConfig';
 import { isSupplyCardViewOnly, type ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
 /**
@@ -69,6 +70,7 @@ export function RewardsPositionCard({
   access: ProductAccess;
 }) {
   const { address, isConnected } = useConnection();
+  const { isLoading: isRegionLoading } = useGeoConfig();
   const contractAddress = contract.contractAddress as `0x${string}`;
   const chainId = contract.chainId;
   const decimals = getTokenDecimals(contract.supplyToken, chainId);
@@ -85,7 +87,11 @@ export function RewardsPositionCard({
   });
   // On-chain accrued rewards (earned) — drives the Claim gate. Zero forever on
   // points farms, so the Claim button never shows there.
-  const { data: rewardsBalance, mutate: mutateRewards } = useRewardsRewardsBalance({
+  const {
+    data: rewardsBalance,
+    error: rewardsError,
+    mutate: mutateRewards
+  } = useRewardsRewardsBalance({
     contractAddress,
     address,
     chainId
@@ -126,6 +132,18 @@ export function RewardsPositionCard({
   if (isConnected && suppliedBalance === undefined && suppliedError) {
     return <PositionCardError testId="rewards-position-card-error" />;
   }
+  // Nor is a failed rewards read "nothing to claim": in a restricted region the
+  // page can't tell view only from withdraw only without it, and stays `loading`.
+  if (
+    isConnected &&
+    !isRegionLoading &&
+    access === 'loading' &&
+    suppliedBalance !== undefined &&
+    rewardsBalance === undefined &&
+    rewardsError
+  ) {
+    return <PositionCardError testId="rewards-position-card-error" />;
+  }
 
   // Hold the card slot until the position read resolves — deciding on the 0n
   // fallback flashes the supply pitch at users who hold a position.
@@ -148,8 +166,10 @@ export function RewardsPositionCard({
 
   const staked = suppliedBalance ?? 0n;
   const hasPosition = staked > 0n;
-  const viewOnly = isSupplyCardViewOnly(access);
   const withdrawOnly = access === 'withdraw-only';
+  // With nothing staked, "withdraw only" means rewards left to claim: the card
+  // still has no Supply to offer.
+  const viewOnly = isSupplyCardViewOnly(access) || (withdrawOnly && !hasPosition);
   if (!hasPosition) {
     return (
       <RewardsSupplyCard
