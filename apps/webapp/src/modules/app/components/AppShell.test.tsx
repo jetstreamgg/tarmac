@@ -32,6 +32,7 @@ vi.mock('../hooks/useAppOrchestration', () => ({
 
 vi.mock('../hooks/useDeeplinkAnalytics', () => ({ useDeeplinkAnalytics: () => {} }));
 vi.mock('../hooks/useNetworkChangeToast', () => ({ useNetworkChangeToast: () => {} }));
+vi.mock('./ConnectToast', () => ({ ConnectToast: () => null }));
 vi.mock('@/modules/bridge/components/BridgeTracker', () => ({ BridgeTracker: () => null }));
 
 beforeEach(() => {

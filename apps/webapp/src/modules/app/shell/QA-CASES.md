@@ -70,11 +70,12 @@ component pages referenced inline in source.
 
 ### Network switching (shell feedback)
 
-| Surface                              | Status      | Notes                                                                    |
-| ------------------------------------ | ----------- | ------------------------------------------------------------------------ |
-| Auto-switch toast (mainnet-only nav) | implemented | E2e: `network-switching.spec.ts` matrix.                                 |
-| Manual switch toast                  | implemented | `landing.spec.ts` wallet drawer; network-switching clears before matrix. |
-| L2 unsupported fallback to Portfolio | implemented | Covered in network-switching spec cases.                                 |
+| Surface                                                                              | Status      | Notes                                                               |
+| ------------------------------------------------------------------------------------ | ----------- | ------------------------------------------------------------------- |
+| Auto-switch toast (mainnet-only nav)                                                 | implemented | E2e: `network-switching.spec.ts` matrix.                            |
+| Network toast: one line, "Network changed to X" with the network icon (`5388:21187`) | implemented | `useEnhancedNetworkToast.test.tsx`; e2e `network-switching.spec.ts` |
+| Restricted connect toast (`5388:21124` withdraw only, `5388:21158` view only)        | implemented | `ConnectToast.tsx`, `toasts/statusToastQueue.ts` (APP-742)          |
+| L2 unsupported fallback to Portfolio                                                 | implemented | Covered in network-switching spec cases.                            |
 
 ### Retired / out of scope
 
@@ -126,6 +127,8 @@ Verdicts from existing e2e + component tests unless marked **pending** (needs ma
 | C-11 | Limited access modal waits behind any other open modal, sheet or drawer (e.g. a bridge claim link's "Find your bridge transaction"), and steps aside unspent if one opens over it                                                                                                                          | **pass** | `LimitedAccessModal.test.tsx`                                                                                            |
 | C-12 | A restriction's Learn more (product cards and notes, Portfolio banner) opens the limited access modal without "I understand"; close button, Escape or an outside click close it; focus returns to the Learn more; closing counts as seen; a failed region lookup names no jurisdiction and records nothing | **pass** | `LimitedAccessModal.test.tsx`, `ProductRestriction.test.tsx`                                                             |
 | C-13 | The drawer note's Learn more closes the drawer first, then the modal opens; focus returns to the wallet chip                                                                                                                                                                                               | **pass** | `WalletDrawerAssets.test.tsx`, `LimitedAccessModal.test.tsx`                                                             |
+| C-14 | Restricted region, user connects: "Wallet connected. Earn is withdraw only" with any Earn position, else "…view only"; a failed region lookup gets the same                                                                                                                                                | **pass** | `ConnectToast.test.tsx`                                                                                                  |
+| C-15 | No connect toast on a reload with the wallet connected, outside a restricted region, before the positions are read, or when they cannot be read (never "view only" on a guess)                                                                                                                             | **pass** | `ConnectToast.test.tsx`                                                                                                  |
 
 ### D — App loader
 
@@ -138,11 +141,14 @@ Verdicts from existing e2e + component tests unless marked **pending** (needs ma
 
 ### E — Network switching matrix
 
-| #   | Case                                             | Verdict  | Evidence                    |
-| --- | ------------------------------------------------ | -------- | --------------------------- |
-| E-1 | TopNav Stake from Base → mainnet + toast         | **pass** | `network-switching.spec.ts` |
-| E-2 | Earn marketplace stays on L2; Fixed row switches | **pass** | same                        |
-| E-3 | stUSDS / Savings / Convert edge cases            | **pass** | same (full matrix)          |
+| #   | Case                                                                                                                                                                                                                          | Verdict  | Evidence                                                        |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------- |
+| E-1 | TopNav Stake from Base → mainnet + toast                                                                                                                                                                                      | **pass** | `network-switching.spec.ts`                                     |
+| E-2 | Earn marketplace stays on L2; Fixed row switches                                                                                                                                                                              | **pass** | same                                                            |
+| E-3 | stUSDS / Savings / Convert edge cases                                                                                                                                                                                         | **pass** | same (full matrix)                                              |
+| E-4 | A network change shows one toast, "Network changed to X"; a newer change replaces it; the automatic switch to mainnet keeps its explanation, wrapped                                                                          | **pass** | `useEnhancedNetworkToast.test.tsx`, `network-switching.spec.ts` |
+| E-5 | Restricted user connects from another network: connect toast first at the bottom, network toast above it 600ms later, both fully visible, leaving in that order; the network toast never waits more than 3s for the positions | **pass** | `statusToastQueue.test.ts`                                      |
+| E-6 | Both toasts wait for the app loader cover to lift                                                                                                                                                                             | **pass** | `statusToastQueue.test.ts`                                      |
 
 ---
 

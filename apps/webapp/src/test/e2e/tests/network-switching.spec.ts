@@ -22,7 +22,8 @@ import {
 
 const AUTO_SWITCH_COPY = (widget: string) =>
   `To access ${widget}, you need to be on mainnet. We've switched your network automatically.`;
-const GENERIC_COPY = 'The network has changed';
+// One line naming the network the wallet landed on (APP-742).
+const GENERIC_COPY = /Network changed to/;
 
 /** Connect on Portfolio, then move the wallet to Tenderly Base (8453) and wait
  * out the manual-switch toast so later toast assertions start clean. */
@@ -43,9 +44,6 @@ test.describe('Network switching on navigation (V2 shell)', () => {
     await expect(isolatedPage).toHaveURL(/\/stake/);
     await expectAppChain(isolatedPage, 'Tenderly Mainnet');
     await expect(isolatedPage.getByText(AUTO_SWITCH_COPY('Stake'))).toBeVisible();
-    // The toast shows the from → to chains.
-    await expect(isolatedPage.getByText('Tenderly Base').first()).toBeVisible();
-    await expect(isolatedPage.getByText('Tenderly Mainnet').first()).toBeVisible();
     await expect(isolatedPage.getByTestId('stake-network')).toBeVisible();
   });
 
