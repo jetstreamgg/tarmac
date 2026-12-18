@@ -140,6 +140,19 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
     })),
     query: { enabled: !!address }
   });
+  // Rewards a full withdrawal left behind (`withdraw()`, not `exit()`) are
+  // still the wallet's to claim, so they count as a position for `hasPosition`.
+  // Its own batch: the one above is read by index.
+  const { data: rewardsEarned, isLoading: rewardsEarnedLoading } = useReadContracts({
+    contracts: allRewardContracts.map(c => ({
+      address: c.contractAddress as `0x${string}`,
+      abi: usdsSkyRewardAbi,
+      chainId: familyMainnetId,
+      functionName: 'earned' as const,
+      args: [address ?? ZERO_ADDRESS]
+    })),
+    query: { enabled: !!address }
+  });
   const endedRewardPositions = useMemo(
     () =>
       address
@@ -518,10 +531,13 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
         holdsSavings,
         holdsPendle,
         stUsdsData && stUsdsData.userStUsdsBalance > 0n,
-        ...allRewardContracts.map((_, index) => {
-          const supplied = rewardsBalances?.[index]?.result as bigint | undefined;
-          return supplied === undefined ? undefined : supplied > 0n;
-        }),
+        ...allRewardContracts.flatMap((_, index) =>
+          // Supplied, or nothing supplied but rewards left to claim.
+          [rewardsBalances, rewardsEarned].map(batch => {
+            const amount = batch?.[index]?.result as bigint | undefined;
+            return amount === undefined ? undefined : amount > 0n;
+          })
+        ),
         ...morphoVaultAddressesForHistory.map(vaultAddress => {
           const userVault = vaultUserAssets.vaults.find(v => v.vaultAddress === vaultAddress);
           return userVault && userVault.balance > 0n;
@@ -543,6 +559,7 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
       pricesLoading ||
       savingsBalancesLoading ||
       rewardsBalancesLoading ||
+      rewardsEarnedLoading ||
       vaultUserAssetsLoading ||
       pendleUserAssetsLoading ||
       stUsdsLoading,

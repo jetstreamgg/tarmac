@@ -39,6 +39,7 @@ const WAD = 10n ** 18n;
 
 const BALANCE_OF = toFunctionSelector('balanceOf(address)');
 const MAX_WITHDRAW = toFunctionSelector('maxWithdraw(address)');
+const EARNED = toFunctionSelector('earned(address)');
 const DECIMALS = toFunctionSelector('decimals()');
 const TOTAL_ASSETS = toFunctionSelector('totalAssets()');
 const PREVIEW_SWAP = toFunctionSelector('previewSwapExactIn(address,address,uint256)');
@@ -49,6 +50,8 @@ let failing: Hex[] = [];
 /** Contracts whose own call fails while the rest of its batch succeeds. */
 let revertingTargets: string[] = [];
 let balance = WAD;
+/** Unclaimed farm rewards. */
+let earned = 0n;
 
 const selectorOf = (data: Hex) => data.slice(0, 10) as Hex;
 
@@ -56,6 +59,7 @@ const answer = (data: Hex): Hex => {
   const selector = selectorOf(data);
   if (selector === DECIMALS) return numberToHex(18, { size: 32 });
   if (selector === BALANCE_OF || selector === MAX_WITHDRAW) return numberToHex(balance, { size: 32 });
+  if (selector === EARNED) return numberToHex(earned, { size: 32 });
   return numberToHex(WAD, { size: 32 });
 };
 
@@ -110,6 +114,7 @@ beforeEach(() => {
   failing = [];
   revertingTargets = [];
   balance = WAD;
+  earned = 0n;
 });
 afterEach(() => {
   cleanup();
@@ -235,6 +240,29 @@ describe('Earn marketplace positions', () => {
     failing = [MAX_WITHDRAW];
     const { result } = await renderConnected(useEarnMarketplace);
     await waitFor(() => expect(result.current.hasPosition).toBe(true));
+  });
+
+  // A full withdrawal from a farm leaves its accrued rewards behind, still claimable.
+  it('counts rewards left to claim as a position, with nothing supplied', async () => {
+    vi.stubGlobal('fetch', async () => new Response('[]'));
+    balance = 0n;
+    earned = WAD;
+    const { result } = await renderConnected(useEarnMarketplace);
+    await waitFor(() => expect(result.current.hasPosition).toBe(true));
+  });
+
+  it('leaves the position unknown when the unclaimed rewards cannot be read', async () => {
+    vi.stubGlobal('fetch', async () => new Response('[]'));
+    balance = 0n;
+    failing = [EARNED];
+    const { result, refetch } = await renderConnected(useEarnMarketplace);
+
+    await waitFor(() => expect(result.current.isPositionsLoading).toBe(false));
+    expect(result.current.hasPosition).toBeUndefined();
+
+    failing = [];
+    await refetch();
+    await waitFor(() => expect(result.current.hasPosition).toBe(false));
   });
 });
 

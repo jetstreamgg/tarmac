@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   access: 'full' as ProductAccess,
   asked: undefined as { module: ModuleId; hasPosition: boolean | undefined } | undefined,
   staked: undefined as bigint | undefined,
+  earned: 0n as bigint | undefined,
   stUsds: undefined as { userSuppliedUsds: bigint } | undefined,
   holdsVault: undefined as boolean | undefined
 }));
@@ -39,6 +40,7 @@ vi.mock('@/hooks', async importOriginal => {
     ...Object.fromEntries(hooks.map(name => [name, empty])),
     useProductNetworks: () => [1],
     useRewardsSuppliedBalance: () => ({ data: h.staked }),
+    useRewardsRewardsBalance: () => ({ data: h.earned }),
     useStUsdsData: () => ({ data: h.stUsds }),
     useErc4626VaultData: () => ({ hasPosition: h.holdsVault })
   };
@@ -90,6 +92,7 @@ describe.each(PAGES)('%s product page', (module, page, setPosition) => {
   beforeEach(() => {
     h.access = 'full';
     h.staked = undefined;
+    h.earned = 0n;
     h.stUsds = undefined;
     h.holdsVault = undefined;
   });
@@ -125,5 +128,32 @@ describe.each(PAGES)('%s product page', (module, page, setPosition) => {
       renderPage();
       expect(h.asked).toEqual({ module, hasPosition });
     }
+  });
+});
+
+// A full withdrawal leaves the accrued rewards in the farm, still claimable.
+describe('rewards product page with rewards left to claim', () => {
+  afterEach(() => {
+    cleanup();
+    h.staked = undefined;
+    h.earned = 0n;
+  });
+
+  it.each([
+    ['nothing supplied, rewards to claim', 0n, 1n, true],
+    ['nothing supplied or to claim', 0n, 0n, false],
+    ['supplied, rewards read unknown', 1n, undefined, true],
+    // Unknown is never "no position": the page waits instead of saying "View only".
+    ['nothing supplied, rewards read unknown', 0n, undefined, undefined],
+    ['supplied read unknown, nothing to claim', undefined, 0n, undefined]
+  ] as const)('%s', (_name, staked, earned, hasPosition) => {
+    h.staked = staked;
+    h.earned = earned;
+    render(
+      <I18nProvider i18n={i18n}>
+        <RewardsProductDetail contract={FARM} />
+      </I18nProvider>
+    );
+    expect(h.asked).toEqual({ module: 'rewards', hasPosition });
   });
 });
