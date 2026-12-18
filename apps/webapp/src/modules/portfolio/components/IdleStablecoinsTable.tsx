@@ -56,7 +56,16 @@ function balanceCell(token: IdleToken) {
   );
 }
 
-function SupplyCell({ access, onSupply }: { access: SupplyAccess; onSupply: () => void }) {
+function SupplyCell({
+  access,
+  canWithdraw,
+  onSupply
+}: {
+  access: SupplyAccess;
+  /** The wallet holds an Earn position, so the tooltip can say it stays withdrawable. */
+  canWithdraw: boolean;
+  onSupply: () => void;
+}) {
   const jurisdiction = useJurisdictionLabel();
 
   if (access === 'loading') return <Skeleton className="h-10 w-full rounded-full" />;
@@ -74,12 +83,20 @@ function SupplyCell({ access, onSupply }: { access: SupplyAccess; onSupply: () =
       }
       content={
         jurisdiction ? (
-          <Trans>Supplying isn&apos;t available in {jurisdiction}. You can still withdraw your assets.</Trans>
-        ) : (
+          canWithdraw ? (
+            <Trans>
+              Supplying isn&apos;t available in {jurisdiction}. You can still withdraw your assets.
+            </Trans>
+          ) : (
+            <Trans>Supplying isn&apos;t available in {jurisdiction}.</Trans>
+          )
+        ) : canWithdraw ? (
           <Trans>
             We couldn&apos;t verify your region, so Earn products are unavailable. You can still withdraw your
             assets.
           </Trans>
+        ) : (
+          <Trans>We couldn&apos;t verify your region, so Earn products are unavailable.</Trans>
         )
       }
       trigger={
@@ -112,14 +129,21 @@ export function IdleStablecoinsTable({
   tokens,
   supplyInfo,
   supplyAccess,
+  hasEarnPosition,
   onSupply
 }: {
   tokens: IdleToken[];
   supplyInfo: Map<string, IdleSupplyInfo>;
   supplyAccess: SupplyAccess;
+  /**
+   * Whether the wallet holds an Earn position; undefined while unknown. The
+   * disabled Supply's tooltip mentions withdrawing only to a known holder.
+   */
+  hasEarnPosition: boolean | undefined;
   onSupply: (symbol: string) => void;
 }) {
   const { bpi } = useBreakpointIndex();
+  const canWithdraw = hasEarnPosition === true;
 
   if (bpi < BP.md) {
     return (
@@ -137,7 +161,13 @@ export function IdleStablecoinsTable({
             <TransactionCard
               header={tokenCell(token, supplyInfo.get(token.symbol), supplyAccess)}
               fields={[{ label: <Trans>Balance</Trans>, value: balanceCell(token) }]}
-              footer={<SupplyCell access={supplyAccess} onSupply={() => onSupply(token.symbol)} />}
+              footer={
+                <SupplyCell
+                  access={supplyAccess}
+                  canWithdraw={canWithdraw}
+                  onSupply={() => onSupply(token.symbol)}
+                />
+              }
             />
           </div>
         ))}
@@ -171,7 +201,11 @@ export function IdleStablecoinsTable({
               <TableCell>{tokenCell(token, supplyInfo.get(token.symbol), supplyAccess)}</TableCell>
               <TableCell>{balanceCell(token)}</TableCell>
               <TableCell className="px-4">
-                <SupplyCell access={supplyAccess} onSupply={() => onSupply(token.symbol)} />
+                <SupplyCell
+                  access={supplyAccess}
+                  canWithdraw={canWithdraw}
+                  onSupply={() => onSupply(token.symbol)}
+                />
               </TableCell>
             </TableRow>
           ))}

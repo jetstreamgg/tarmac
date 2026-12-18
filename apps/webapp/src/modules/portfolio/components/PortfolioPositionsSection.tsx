@@ -38,6 +38,7 @@ export function PortfolioPositionsSection({
   idleView,
   idleSupplyInfo,
   idleLoading,
+  hasEarnPosition,
   earnings,
   positionActions,
   tab,
@@ -48,6 +49,8 @@ export function PortfolioPositionsSection({
   idleView: IdleView;
   idleSupplyInfo: Map<string, IdleSupplyInfo>;
   idleLoading: boolean;
+  /** From `useEarnMarketplace`: undefined while unknown. */
+  hasEarnPosition: boolean | undefined;
   /** APP-450 wallet earnings feeding each card's "Already earned" stat. */
   earnings: WalletEarnings;
   /** From the page, which reads the same answers for its banner. */
@@ -90,6 +93,7 @@ export function PortfolioPositionsSection({
             tokens={idleView.tokens}
             supplyInfo={idleSupplyInfo}
             supplyAccess={earnAccess}
+            hasEarnPosition={hasEarnPosition}
             onSupply={goToEarnForToken}
           />
         )}
