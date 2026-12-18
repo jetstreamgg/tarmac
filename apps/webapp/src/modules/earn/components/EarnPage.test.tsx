@@ -30,9 +30,7 @@ vi.mock('@/hooks', async importOriginal => {
   };
 });
 
-// Nothing geo-restricted: the hidden count is about the main table only, and
-// the restricted section has its own coverage. `isLoading` is swappable: the
-// count waits for the partition to settle (APP-563 #12).
+// Unrestricted by default; specs list the modules their region can't supply to.
 const geo = vi.hoisted(() => ({ current: { isLoading: false }, restricted: [] as string[] }));
 vi.mock('@/modules/geo-config', () => ({
   useGeoConfig: () => ({
@@ -64,7 +62,22 @@ vi.mock('@/modules/ui/components/TokenIconStack', () => ({
   TokenIconStack: () => null,
   IconStack: () => null
 }));
-vi.mock('./EarnFeaturedCards', () => ({ EarnFeaturedCards: () => null }));
+// The cards' own spec covers their labels; here, which products arrive restricted.
+vi.mock('./EarnFeaturedCards', () => ({
+  EarnFeaturedCards: ({
+    rows,
+    isSupplyRestricted
+  }: {
+    rows: EarnProductRow[];
+    isSupplyRestricted: (row: EarnProductRow) => boolean;
+  }) => (
+    <ul data-testid="featured-stub">
+      {rows.map(row => (
+        <li key={row.id}>{`${row.id}:${isSupplyRestricted(row) ? 'view' : 'supply'}`}</li>
+      ))}
+    </ul>
+  )
+}));
 vi.mock('./ProtocolLineageBadge', () => ({ ProtocolLineageBadge: () => null }));
 vi.mock('@/utils', async importOriginal => {
   const actual = await importOriginal<typeof import('@/utils')>();
@@ -156,17 +169,6 @@ describe('EarnPage clear-filters control', () => {
     expect(clearButton()?.textContent).toContain('(2)');
   });
 
-  it('waits for the geo partition to settle before showing a count', async () => {
-    geo.current = { isLoading: true };
-    try {
-      renderPage('/earn?token=usdc');
-      await screen.findByTestId('earn-opportunities');
-      expect(clearButton()).toBeNull();
-    } finally {
-      geo.current = { isLoading: false };
-    }
-  });
-
   it('counts every active filter together, not just the last one', async () => {
     // USDC narrows to 3, savings drops the vault -> 2 left, 3 hidden.
     renderPage('/earn?token=usdc&product=savings');
@@ -206,6 +208,81 @@ describe('EarnPage clear-filters control', () => {
     await vi.waitFor(() => expect(clearButton()).toBeNull());
     expect(router.state.location.searchStr).toBe('');
     expect(JSON.parse(localStorage.getItem('earnOpportunitiesFilters') as string)).toEqual({ risk: [] });
+  });
+});
+
+describe('EarnPage for a restricted region (APP-736)', () => {
+  const ALL_EARN_MODULES = ['savings', 'rewards', 'expert', 'vaults', 'fixed'];
+  const PRODUCTS: EarnProductRow[] = [
+    row('savings', { rate: { value: 0.04, formatted: '4.00%' } }),
+    row('rewards-spk', { kind: 'rewards', intent: Intent.REWARDS_INTENT }),
+    row('vault-usdt', { kind: 'vault', intent: Intent.VAULTS_INTENT, supplyTokens: ['USDT'] }),
+    row('fixed-susds', { kind: 'fixed', intent: Intent.FIXED_INTENT }),
+    row('stusds', { kind: 'stusds', intent: Intent.EXPERT_INTENT, rate: { value: 0.09, formatted: '9.00%' } })
+  ];
+  const rowIds = () =>
+    Array.from(document.querySelectorAll('[data-testid^="earn-row-"]')).map(el =>
+      el.getAttribute('data-testid')!.replace('earn-row-', '')
+    );
+  const featured = () => screen.getByTestId('featured-stub').textContent;
+
+  beforeEach(() => {
+    marketplace.rows = PRODUCTS;
+    marketplace.maturedRows = [];
+    ended.current = { positions: [] };
+    geo.restricted = ALL_EARN_MODULES;
+  });
+  afterEach(() => {
+    geo.current = { isLoading: false };
+    geo.restricted = [];
+  });
+
+  it('lists every product in one table, with no unavailable section', async () => {
+    renderPage();
+    await screen.findByTestId('earn-opportunities');
+
+    expect(rowIds().sort()).toEqual(PRODUCTS.map(product => product.id).sort());
+    expect(screen.getAllByRole('table')).toHaveLength(1);
+    expect(screen.queryByText(/unavailable/i)).toBeNull();
+  });
+
+  it.each(PRODUCTS.map(product => [product.id, product.detailPath]))('opens %s', async (id, detailPath) => {
+    const router = renderPage();
+    fireEvent.click(await screen.findByTestId(`earn-row-${id}`));
+    await waitFor(() => expect(router.state.location.pathname).toBe(detailPath));
+  });
+
+  it('filters and sorts the list as usual', async () => {
+    renderPage('/earn?token=usdt');
+    await screen.findByTestId('earn-opportunities');
+    expect(rowIds()).toEqual(['vault-usdt']);
+    expect(clearButton()?.textContent).toContain('(4)');
+    cleanup();
+
+    renderPage();
+    fireEvent.click(await screen.findByTestId('earn-sort-rate'));
+    await waitFor(() => expect(rowIds()[0]).toBe('stusds'));
+    expect(rowIds().at(-1)).toBe('savings');
+  });
+
+  it('features every product as View, restricted per product', async () => {
+    renderPage();
+    await screen.findByTestId('earn-opportunities');
+    expect(featured()).not.toContain(':supply');
+    cleanup();
+
+    geo.restricted = ['savings'];
+    renderPage();
+    await screen.findByTestId('earn-opportunities');
+    expect(featured()).toContain('savings:view');
+    expect(featured()).toContain('stusds:supply');
+  });
+
+  it('claims no restriction while the region is loading', async () => {
+    geo.current = { isLoading: true };
+    renderPage();
+    await screen.findByTestId('earn-opportunities');
+    expect(featured()).not.toContain(':view');
   });
 });
 
@@ -324,21 +401,16 @@ describe('EarnPage requires-action section', () => {
     geo.restricted = [];
   });
 
-  it('hides matured positions where the fixed module is geo-restricted (APP-484)', async () => {
+  it('keeps matured and ended positions where their modules are restricted: exiting never is', async () => {
     marketplace.maturedRows = MATURED;
-    geo.restricted = ['fixed'];
-    renderPage();
-    await screen.findByText('Earn Opportunities');
-    expect(screen.queryByTestId('earn-requires-action')).toBeNull();
-  });
-
-  it('shows matured positions while the geo config is still loading', async () => {
-    marketplace.maturedRows = MATURED;
-    geo.restricted = ['fixed'];
-    geo.current = { isLoading: true };
+    ended.current = ENDED as typeof ended.current;
+    geo.restricted = ['fixed', 'rewards'];
     renderPage();
     await screen.findByText('Requires action');
     expect(screen.getByTestId('earn-requires-action-row-matured-0x9c56')).toBeTruthy();
+    expect(
+      screen.getByTestId('earn-requires-action-row-ended-0x0650caf159c5a49f711e8169d4336ecb9b950275')
+    ).toBeTruthy();
   });
 
   it('stays hidden while the user holds nothing matured', async () => {
@@ -363,7 +435,7 @@ describe('EarnPage requires-action section', () => {
     expect(row.textContent).not.toContain('%');
   });
 
-  it('respects the table filters like its sibling sections — one list, split in three', async () => {
+  it('respects the table filters like its sibling sections — one list, split in two', async () => {
     marketplace.maturedRows = MATURED;
     // The matured market is fixed-kind; a savings-only product filter hides it
     // and the section self-hides with it (the Portfolio card still claims).

@@ -3,6 +3,7 @@ import { I18nProvider } from '@lingui/react';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IdleSupplyInfo, IdleToken } from '../helpers/idleView';
+import type { SupplyAccess } from '../hooks/useSupplyAccess';
 
 // Pin the JS breakpoint per test (happy-dom's 1024 viewport = table mode).
 const breakpoint = vi.hoisted(() => ({ isMobile: false }));
@@ -13,6 +14,11 @@ vi.mock('@/hooks/ui/useBreakpoint', async importOriginal => {
     useBreakpointIndex: () => ({ bpi: breakpoint.isMobile ? actual.BP.sm : actual.BP.desktop })
   };
 });
+
+const region = vi.hoisted(() => ({ isVerified: true }));
+vi.mock('@/modules/geo-config/hooks/useGeoConfig', () => ({
+  useGeoConfig: () => ({ config: { countryCode: 'US' }, isRegionVerified: region.isVerified })
+}));
 
 vi.mock('@/modules/ui/components/TokenIcon', () => ({ TokenIcon: () => null }));
 
@@ -47,10 +53,15 @@ const SUPPLY_INFO = new Map<string, IdleSupplyInfo>([
   ['USDC', { bestRate: 0.04, venueCount: 1 }]
 ]);
 
-const renderIdle = (onSupply = vi.fn()) => {
+const renderIdle = (onSupply = vi.fn(), supplyAccess: SupplyAccess = 'open') => {
   render(
     <I18nProvider i18n={i18n}>
-      <IdleStablecoinsTable tokens={TOKENS} supplyInfo={SUPPLY_INFO} onSupply={onSupply} />
+      <IdleStablecoinsTable
+        tokens={TOKENS}
+        supplyInfo={SUPPLY_INFO}
+        supplyAccess={supplyAccess}
+        onSupply={onSupply}
+      />
     </I18nProvider>
   );
   return onSupply;
@@ -90,5 +101,62 @@ describe('IdleStablecoinsTable — mobile cards (M5)', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Supply' })[1]);
     expect(onSupply).toHaveBeenCalledWith('USDC');
+  });
+});
+
+describe('IdleStablecoinsTable — restricted region', () => {
+  afterEach(() => {
+    region.isVerified = true;
+    breakpoint.isMobile = false;
+    cleanup();
+  });
+
+  it.each([false, true])('disables Supply and drops the rate badges (mobile: %s)', isMobile => {
+    breakpoint.isMobile = isMobile;
+    const onSupply = renderIdle(vi.fn(), 'restricted');
+
+    const buttons = screen.getAllByRole('button', { name: 'Supply' });
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) {
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(button);
+    }
+    expect(onSupply).not.toHaveBeenCalled();
+    expect(screen.queryByText(/4\.75%/)).toBeNull();
+    expect(screen.queryByText('1:1 USDC')).toBeNull();
+  });
+
+  it('reaches the disabled Supply by keyboard, and focus opens its tooltip', async () => {
+    renderIdle(vi.fn(), 'restricted');
+    const button = screen.getAllByTestId('idle-supply-disabled')[0] as HTMLButtonElement;
+
+    // The native attribute would take the button out of the tab order.
+    expect(button.disabled).toBe(false);
+    expect(button.tabIndex).toBe(0);
+    fireEvent.focus(button);
+
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.textContent).toContain('Limited access in your jurisdiction');
+    expect(tooltip.textContent).toContain(
+      "Supplying isn't available in your jurisdiction (identified as US). You can still withdraw your assets."
+    );
+  });
+
+  it('says the region could not be verified, claiming nothing about it', async () => {
+    region.isVerified = false;
+    renderIdle(vi.fn(), 'restricted');
+    fireEvent.focus(screen.getAllByTestId('idle-supply-disabled')[0]);
+
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.textContent).toContain('Limited access');
+    expect(tooltip.textContent).toContain(
+      "We couldn't verify your region, so Earn products are unavailable. You can still withdraw your assets."
+    );
+    expect(tooltip.textContent).not.toContain('jurisdiction');
+  });
+
+  it('claims neither state while the region loads', () => {
+    renderIdle(vi.fn(), 'loading');
+    expect(screen.queryByRole('button', { name: 'Supply' })).toBeNull();
   });
 });

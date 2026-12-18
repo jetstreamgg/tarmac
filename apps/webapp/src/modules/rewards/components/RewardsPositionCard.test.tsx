@@ -14,15 +14,22 @@ const SKY_FARM = '0x0650CAF159C5A49f711e8169D4336ECB9b950275' as const;
 const WAD = 10n ** 18n;
 
 const h = vi.hoisted(() => ({
+  connected: true,
+  connect: vi.fn(),
   staked: 0n as bigint | undefined,
+  stakedError: null as Error | null,
   earned: 0n as bigint | undefined,
   openClaim: vi.fn(),
   openSupply: vi.fn()
 }));
 
+vi.mock('@/modules/geo-config/hooks/useJurisdictionLabel', () => ({
+  useJurisdictionLabel: () => 'your jurisdiction'
+}));
+
 vi.mock('wagmi', async importOriginal => {
   const actual = await importOriginal<typeof import('wagmi')>();
-  return { ...actual, useConnection: () => ({ address: USER, isConnected: true }) };
+  return { ...actual, useConnection: () => ({ address: USER, isConnected: h.connected }) };
 });
 
 vi.mock('@/hooks', async importOriginal => {
@@ -30,7 +37,7 @@ vi.mock('@/hooks', async importOriginal => {
   return {
     ...actual,
     getTokenDecimals: () => 18,
-    useRewardsSuppliedBalance: () => ({ data: h.staked, mutate: () => {} }),
+    useRewardsSuppliedBalance: () => ({ data: h.staked, error: h.stakedError, mutate: () => {} }),
     useRewardsRewardsBalance: () => ({ data: h.earned, mutate: () => {} }),
     useUserRewardsBalance: () => ({ data: undefined }),
     useTokenBalance: () => ({ data: { value: 0n } })
@@ -39,6 +46,8 @@ vi.mock('@/hooks', async importOriginal => {
 
 vi.mock('@/modules/ui/components/TokenIcon', () => ({ TokenIcon: () => null }));
 vi.mock('@/components/product/RateInfo', () => ({ RateInfo: () => null }));
+vi.mock('@/modules/ui/hooks/useCustomConnectModal', () => ({ useCustomConnectModal: () => h.connect }));
+
 vi.mock('@/modules/ui/context/ConnectThenActContext', () => ({
   useConnectThenAct: (action: () => void) => action
 }));
@@ -55,6 +64,7 @@ vi.mock('@/modules/portfolio/hooks/useWalletEarnings', () => ({ useWalletEarning
 vi.mock('@/modules/portfolio/earnings/earningsForPosition', () => ({ earningsForPosition: () => null }));
 
 import { RewardsPositionCard } from './RewardsPositionCard';
+import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
 const farm = (contractAddress: `0x${string}`, rewardSymbol: string) =>
   ({
@@ -69,10 +79,10 @@ const farm = (contractAddress: `0x${string}`, rewardSymbol: string) =>
     rewardToken: { symbol: rewardSymbol, name: rewardSymbol, address: {} }
   }) as unknown as RewardContract;
 
-const renderCard = (contract: RewardContract, isPointsFarm = false) =>
+const renderCard = (contract: RewardContract, isPointsFarm = false, access: ProductAccess = 'full') =>
   render(
     <I18nProvider i18n={i18n}>
-      <RewardsPositionCard contract={contract} isPointsFarm={isPointsFarm} rate={0.05} />
+      <RewardsPositionCard contract={contract} isPointsFarm={isPointsFarm} rate={0.05} access={access} />
     </I18nProvider>
   );
 
@@ -153,5 +163,96 @@ describe('RewardsPositionCard with a position', () => {
     expect(screen.getByTestId('rewards-position-card')).toBeTruthy();
     expect(screen.getByTestId('rewards-position-claim')).toBeTruthy();
     expect(screen.queryByTestId('rewards-supply-card')).toBeNull();
+  });
+});
+
+describe('RewardsPositionCard in a restricted region', () => {
+  beforeEach(() => {
+    h.staked = 0n;
+    h.earned = 0n;
+    h.openClaim.mockClear();
+  });
+  afterEach(cleanup);
+
+  it('keeps Claim and Withdraw, without Supply, on a position', () => {
+    h.staked = 1000n * WAD;
+    h.earned = WAD / 4n;
+    renderCard(farm(SPK_FARM, 'SPK'), false, 'withdraw-only');
+
+    expect(screen.queryByTestId('rewards-position-supply')).toBeNull();
+    expect(screen.getByTestId('rewards-position-withdraw')).toBeTruthy();
+    expect(screen.getByTestId('withdraw-only-note').textContent).toContain(
+      "Supplying isn't available in your jurisdiction."
+    );
+    fireEvent.click(screen.getByTestId('rewards-position-claim'));
+    expect(h.openClaim).toHaveBeenCalledWith({ kind: 'reward-contract', address: SPK_FARM });
+  });
+
+  it('asks for a wallet instead of calling a disconnected user view only', () => {
+    h.connected = false;
+    renderCard(farm(SPK_FARM, 'SPK'), false, 'connect-wallet');
+    h.connected = true;
+
+    expect(screen.getByTestId('product-availability')).toBeTruthy();
+    expect(screen.queryByTestId('restriction-learn-more')).toBeNull();
+    expect(screen.queryByTestId('rewards-supply-cta')).toBeNull();
+    fireEvent.click(screen.getByTestId('restriction-connect-wallet'));
+    expect(h.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it('is view only without a position', () => {
+    renderCard(farm(SPK_FARM, 'SPK'), false, 'view-only');
+
+    expect(screen.getByTestId('product-availability').textContent).toBe('Not available in your jurisdiction');
+    expect(screen.getByTestId('restriction-learn-more')).toBeTruthy();
+    expect(screen.queryByTestId('rewards-supply-cta')).toBeNull();
+  });
+
+  it('keeps Claim on the view-only card when a full withdrawal left rewards behind', () => {
+    h.earned = WAD / 4n;
+    renderCard(farm(SPK_FARM, 'SPK'), false, 'view-only');
+
+    expect(screen.queryByTestId('rewards-supply-cta')).toBeNull();
+    fireEvent.click(screen.getByTestId('rewards-supply-claim'));
+    expect(h.openClaim).toHaveBeenCalledWith({ kind: 'reward-contract', address: SPK_FARM });
+  });
+
+  it('drops the notice that points a deprecated farm at the others', () => {
+    renderCard(farm(SKY_FARM, 'SKY'), false, 'view-only');
+
+    expect(screen.queryByTestId('rewards-supply-deprecated')).toBeNull();
+    expect(screen.getByTestId('product-availability')).toBeTruthy();
+  });
+
+  it('shows neither card until the state is known', () => {
+    h.staked = 1000n * WAD;
+    renderCard(farm(SPK_FARM, 'SPK'), false, 'loading');
+
+    expect(screen.queryByTestId('rewards-position-card')).toBeNull();
+    expect(screen.queryByTestId('rewards-supply-card')).toBeNull();
+  });
+});
+
+describe('RewardsPositionCard when the staked balance read fails', () => {
+  afterEach(() => {
+    cleanup();
+    h.stakedError = null;
+  });
+
+  it.each(['loading', 'full'] as const)('shows the error card, not an endless skeleton (%s)', access => {
+    h.staked = undefined;
+    h.stakedError = new Error('read failed');
+    renderCard(farm(SPK_FARM, 'SPK'), false, access);
+
+    expect(screen.getByTestId('rewards-position-card-error')).toBeTruthy();
+    expect(screen.queryByTestId('rewards-position-card-skeleton')).toBeNull();
+  });
+
+  it('keeps the position when only a refetch failed', () => {
+    h.staked = 1000n * WAD;
+    h.stakedError = new Error('read failed');
+    renderCard(farm(SPK_FARM, 'SPK'), false, 'withdraw-only');
+
+    expect(screen.getByTestId('rewards-position-withdraw')).toBeTruthy();
   });
 });

@@ -8,16 +8,25 @@ i18n.activate('en');
 
 const h = vi.hoisted(() => ({
   connected: true,
-  suppliedUsds: 0n as bigint
+  connect: vi.fn(),
+  suppliedUsds: 0n as bigint,
+  unread: false,
+  error: null as Error | null
 }));
 
 const openSupply = vi.fn();
 const openWithdraw = vi.fn();
 
+vi.mock('@/modules/geo-config/hooks/useJurisdictionLabel', () => ({
+  useJurisdictionLabel: () => 'your jurisdiction'
+}));
+
 vi.mock('posthog-js/react', async () => {
   const posthog = (await import('posthog-js')).default;
   return { usePostHog: () => posthog };
 });
+
+vi.mock('@/modules/ui/hooks/useCustomConnectModal', () => ({ useCustomConnectModal: () => h.connect }));
 
 vi.mock('wagmi', async importOriginal => {
   const actual = await importOriginal<typeof import('wagmi')>();
@@ -36,13 +45,16 @@ vi.mock('@/hooks', async importOriginal => {
   return {
     ...actual,
     useStUsdsData: () => ({
-      data: {
-        userUsdsBalance: 30_000n * 10n ** 18n,
-        userSuppliedUsds: h.suppliedUsds,
-        userStUsdsBalance: h.suppliedUsds,
-        // Per-second RAY rate ≈ 5% APY.
-        moduleRate: 1000000001547125957863212448n
-      },
+      error: h.error,
+      data: h.unread
+        ? undefined
+        : {
+            userUsdsBalance: 30_000n * 10n ** 18n,
+            userSuppliedUsds: h.suppliedUsds,
+            userStUsdsBalance: h.suppliedUsds,
+            // Per-second RAY rate ≈ 5% APY.
+            moduleRate: 1000000001547125957863212448n
+          },
       mutate: () => undefined
     })
   };
@@ -81,13 +93,14 @@ import { AnalyticsFlowProvider } from '@/modules/analytics/context/AnalyticsFlow
 import { ConnectModalProvider } from '@/modules/ui/context/ConnectModalContext';
 import { ConnectThenActProvider, CONTINUATION_DELAY_MS } from '@/modules/ui/context/ConnectThenActContext';
 import { StUsdsPositionCard } from '../StUsdsPositionCard';
+import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
-const wrap = () => (
+const wrap = (access: ProductAccess = 'full') => (
   <I18nProvider i18n={i18n}>
     <AnalyticsFlowProvider>
       <ConnectModalProvider>
         <ConnectThenActProvider>
-          <StUsdsPositionCard />
+          <StUsdsPositionCard access={access} />
         </ConnectThenActProvider>
       </ConnectModalProvider>
     </AnalyticsFlowProvider>
@@ -126,5 +139,80 @@ describe('StUsdsPositionCard — no-position entry card', () => {
     view.rerender(wrap());
     act(() => vi.advanceTimersByTime(CONTINUATION_DELAY_MS));
     expect(openSupply).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('StUsdsPositionCard in a restricted region', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    h.connected = true;
+    h.suppliedUsds = 0n;
+  });
+
+  it('offers Withdraw alone, with the reason, on a position', () => {
+    h.suppliedUsds = 100n * 10n ** 18n;
+    render(wrap('withdraw-only'));
+
+    expect(screen.queryByTestId('stusds-position-supply')).toBeNull();
+    expect(screen.getByTestId('withdraw-only-note').textContent).toContain(
+      'You can still withdraw your assets.'
+    );
+    fireEvent.click(screen.getByTestId('stusds-position-withdraw'));
+    expect(openWithdraw).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a wallet instead of calling a disconnected user view only', () => {
+    h.connected = false;
+    render(wrap('connect-wallet'));
+
+    expect(screen.getByTestId('product-availability')).toBeTruthy();
+    expect(screen.queryByTestId('restriction-learn-more')).toBeNull();
+    expect(screen.queryByTestId('stusds-supply-cta')).toBeNull();
+    fireEvent.click(screen.getByTestId('restriction-connect-wallet'));
+    expect(h.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it('is view only without a position', () => {
+    render(wrap('view-only'));
+
+    expect(screen.getByTestId('product-availability').textContent).toBe('Not available in your jurisdiction');
+    expect(screen.getByTestId('restriction-learn-more')).toBeTruthy();
+    expect(screen.queryByTestId('stusds-supply-cta')).toBeNull();
+  });
+
+  it('shows neither card until the state is known', () => {
+    h.suppliedUsds = 100n * 10n ** 18n;
+    render(wrap('loading'));
+
+    expect(screen.queryByTestId('stusds-position-withdraw')).toBeNull();
+    expect(screen.queryByTestId('stusds-supply-cta')).toBeNull();
+    expect(screen.queryByTestId('product-availability')).toBeNull();
+  });
+});
+
+describe('StUsdsPositionCard when the position read fails', () => {
+  afterEach(() => {
+    cleanup();
+    h.unread = false;
+    h.error = null;
+    h.suppliedUsds = 0n;
+  });
+
+  it.each(['loading', 'full'] as const)('shows the error card, not an endless skeleton (%s)', access => {
+    h.unread = true;
+    h.error = new Error('read failed');
+    render(wrap(access));
+
+    expect(screen.getByTestId('stusds-position-card-error')).toBeTruthy();
+    expect(screen.queryByTestId('stusds-position-card-skeleton')).toBeNull();
+  });
+
+  it('keeps the position when only a refetch failed', () => {
+    h.suppliedUsds = 100n * 10n ** 18n;
+    h.error = new Error('read failed');
+    render(wrap('withdraw-only'));
+
+    expect(screen.getByTestId('stusds-position-withdraw')).toBeTruthy();
   });
 });

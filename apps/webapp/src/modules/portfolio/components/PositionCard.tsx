@@ -14,10 +14,12 @@ import { Card } from '@/components/ui/card';
 import { IconboxStatus } from '@/components/ui/iconbox';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TokenIcon } from '@/modules/ui/components/TokenIcon';
+import { Text } from '@/modules/layout/components/Typography';
 import { productStatusType } from '@/components/product/productVisuals';
 import { rateInfoFor, RateInfo } from '@/components/product/RateInfo';
 import type { SuppliedPosition } from '../helpers/suppliedView';
 import type { PositionEarnings } from '../earnings/earningsForPosition';
+import type { SupplyAccess } from '../hooks/useSupplyAccess';
 import { ProductGlyph } from './ProductGlyph';
 import { EarningsFigureValue, StatInfoGlyph } from './EarningsStat';
 
@@ -42,20 +44,26 @@ const badgePill = 'bg-glassBadge flex items-center gap-1 rounded-[20px] py-1 pr-
  * One supplied position in the Portfolio carousel: a 64px ringed status iconbox,
  * the network badge (one chain — a product held on several chains is several
  * cards, APP-547), a 2×2 stats block split by per-row dividers, and
- * Supply/Manage actions. Presentational — the caller owns each action
- * (`onSupply` opens the product's supply modal in place, switching networks
- * first when needed; products without a modal route to the product page).
+ * Supply/Manage actions, or Withdraw alone where the region takes no new supply.
+ * Presentational — the caller owns each action (`onSupply` and `onWithdraw` open
+ * the product's modal in place, switching networks first when needed; products
+ * without a modal route to the product page).
  */
 export function PositionCard({
   position,
   alreadyEarned,
+  supplyAccess,
   onSupply,
+  onWithdraw,
   onManage
 }: {
   position: SuppliedPosition;
   /** APP-450 earnings slice for this row; null → outside scope, renders a dash. */
   alreadyEarned: PositionEarnings | null;
+  supplyAccess: SupplyAccess;
   onSupply: () => void;
+  /** Undefined when a Safe is on another network: Withdraw is disabled, with a hint. */
+  onWithdraw: (() => void) | undefined;
   onManage: () => void;
 }) {
   const projected = projectAnnualEarnings(position.amountUsd, position.rate);
@@ -148,27 +156,76 @@ export function PositionCard({
         </div>
       </div>
 
-      <div className="flex gap-2">
+      <PositionCardActions
+        chainId={position.chainId}
+        supplyAccess={supplyAccess}
+        onSupply={onSupply}
+        onWithdraw={onWithdraw}
+        onManage={onManage}
+      />
+    </Card>
+  );
+}
+
+function PositionCardActions({
+  chainId,
+  supplyAccess,
+  onSupply,
+  onWithdraw,
+  onManage
+}: {
+  chainId: number;
+  supplyAccess: SupplyAccess;
+  onSupply: () => void;
+  onWithdraw: (() => void) | undefined;
+  onManage: () => void;
+}) {
+  if (supplyAccess === 'loading') {
+    return <Skeleton className="h-12 w-full rounded-full" data-testid="position-card-actions-skeleton" />;
+  }
+  if (supplyAccess === 'restricted') {
+    const network = getChainName(chainId);
+    return (
+      <div className="flex flex-col gap-2">
         <Button
           variant="primary"
           size="l"
-          className="flex-1"
-          onClick={onSupply}
-          data-testid="position-card-supply"
+          className="w-full"
+          onClick={onWithdraw}
+          disabled={!onWithdraw}
+          data-testid="position-card-withdraw"
         >
-          <Trans>Supply</Trans>
+          <Trans>Withdraw</Trans>
         </Button>
-        <Button
-          variant="secondary"
-          size="l"
-          className="flex-1"
-          onClick={onManage}
-          data-testid="position-card-manage"
-        >
-          <Trans>Manage</Trans>
-        </Button>
+        {!onWithdraw && (
+          <Text variant="small" className="text-fgSecondary" data-testid="position-card-network-hint">
+            <Trans>This position is on {network}. Network switching is managed by your Safe app.</Trans>
+          </Text>
+        )}
       </div>
-    </Card>
+    );
+  }
+  return (
+    <div className="flex gap-2">
+      <Button
+        variant="primary"
+        size="l"
+        className="flex-1"
+        onClick={onSupply}
+        data-testid="position-card-supply"
+      >
+        <Trans>Supply</Trans>
+      </Button>
+      <Button
+        variant="secondary"
+        size="l"
+        className="flex-1"
+        onClick={onManage}
+        data-testid="position-card-manage"
+      >
+        <Trans>Manage</Trans>
+      </Button>
+    </div>
   );
 }
 

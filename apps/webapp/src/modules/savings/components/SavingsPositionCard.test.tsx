@@ -15,8 +15,16 @@ const h = vi.hoisted(() => ({
   savingsBalance: 0n as bigint,
   savingsUnresolved: false,
   savingsError: null as Error | null,
+  positionReadFailed: false,
   launch: vi.fn()
 }));
+
+vi.mock('@/modules/geo-config/hooks/useJurisdictionLabel', () => ({
+  useJurisdictionLabel: () => 'your jurisdiction'
+}));
+
+// Geo access has its own suite (supplyLaunch.test.tsx); supply is open here.
+vi.mock('@/modules/geo-config/hooks/useSupplyGuard', () => ({ useSupplyGuard: () => () => true }));
 
 vi.mock('wagmi', async importOriginal => {
   const actual = await importOriginal<typeof import('wagmi')>();
@@ -35,6 +43,7 @@ vi.mock('@/hooks', async importOriginal => {
       data: h.savingsUnresolved
         ? undefined
         : { userSavingsBalance: h.savingsBalance, userNstBalance: 0n, savingsRate: 0n, savingsTvl: 0n },
+      positionReadFailed: h.positionReadFailed,
       error: h.savingsError,
       isLoading: h.savingsUnresolved && !h.savingsError,
       mutate: vi.fn(),
@@ -53,7 +62,9 @@ vi.mock('../hooks/useSavingsAccrualRate', () => ({
 
 // Stub the leaf cards/bodies — routing is the unit under test, not their internals.
 vi.mock('./SavingsSupplyCard', () => ({
-  SavingsSupplyCard: () => <div data-testid="savings-supply-card" />
+  SavingsSupplyCard: ({ viewOnly }: { viewOnly: boolean }) => (
+    <div data-testid="savings-supply-card" data-view-only={viewOnly} />
+  )
 }));
 vi.mock('./SavingsModalForm', () => ({
   SavingsModalForm: ({ flow }: { flow: string }) => <div data-testid={`mock-modal-form-${flow}`} />
@@ -82,6 +93,7 @@ vi.mock('@/modules/portfolio/hooks/useWalletEarnings', () => ({
 }));
 
 import { SavingsPositionCard } from './SavingsPositionCard';
+import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 import { combineWalletEarnings } from '@/modules/portfolio/earnings/combineWalletEarnings';
 import {
   notAvailable,
@@ -110,10 +122,10 @@ const savingsEarnings = (totalEarned: ProtocolEarnings['totalEarned']): WalletEa
   };
 };
 
-const renderCard = () =>
+const renderCard = (access: ProductAccess = 'full') =>
   render(
     <I18nProvider i18n={i18n}>
-      <SavingsPositionCard />
+      <SavingsPositionCard access={access} />
     </I18nProvider>
   );
 
@@ -122,6 +134,7 @@ describe('SavingsPositionCard — position routing', () => {
     h.savingsBalance = 0n;
     h.savingsUnresolved = false;
     h.savingsError = null;
+    h.positionReadFailed = false;
     h.launch.mockClear();
     earningsHolder.value = savingsEarnings(ok({ usd: 46.4 }));
   });
@@ -145,6 +158,20 @@ describe('SavingsPositionCard — position routing', () => {
     expect(screen.queryByTestId('savings-position-card-skeleton')).toBeNull();
     expect(screen.queryByTestId('savings-supply-card')).toBeNull();
   });
+
+  // The 0n fallback must not read as an empty position, and an L2
+  // holder whose balance has no USDS value must not be left on the skeleton.
+  it.each(['loading', 'withdraw-only', 'full'] as const)(
+    'shows the error card when the position read failed (%s)',
+    access => {
+      h.positionReadFailed = true;
+      renderCard(access);
+
+      expect(screen.getByTestId('savings-position-card-error')).toBeTruthy();
+      expect(screen.queryByTestId('savings-position-card-skeleton')).toBeNull();
+      expect(screen.queryByTestId('savings-supply-card')).toBeNull();
+    }
+  );
 
   it('renders the no-position "Supply" card when the savings balance is zero', () => {
     h.savingsBalance = 0n;
@@ -236,5 +263,47 @@ describe('SavingsPositionCard — position routing', () => {
     expect(config.entry.content).toBeUndefined();
     expect(config.backgroundContent).toBeDefined();
     expect(config.backgroundContent.props.flow).toBe('withdraw');
+  });
+
+  describe('in a restricted region', () => {
+    it('offers Withdraw alone, with the reason, on a position', () => {
+      h.savingsBalance = 100n * 10n ** 18n;
+      renderCard('withdraw-only');
+
+      expect(screen.queryByTestId('savings-position-supply')).toBeNull();
+      expect(screen.getByTestId('withdraw-only-note').textContent).toContain(
+        "Supplying isn't available in your jurisdiction. You can still withdraw your assets."
+      );
+
+      fireEvent.click(screen.getByTestId('savings-position-withdraw'));
+      expect(h.launch.mock.calls[0][0].title).toBe('Withdraw from Sky Savings');
+    });
+
+    it.each(['view-only', 'connect-wallet'] as const)('shows the view-only supply card when %s', access => {
+      renderCard(access);
+      expect(screen.getByTestId('savings-supply-card').dataset.viewOnly).toBe('true');
+    });
+
+    it('holds the slot until the state is known, position or not', () => {
+      h.savingsBalance = 100n * 10n ** 18n;
+      renderCard('loading');
+
+      expect(screen.getByTestId('savings-position-card-skeleton')).toBeTruthy();
+      expect(screen.queryByTestId('savings-position-card')).toBeNull();
+    });
+
+    // L2: the sUSDS balance lands before its USDS value.
+    it('holds the slot for a holder whose position value is still loading', () => {
+      renderCard('withdraw-only');
+
+      expect(screen.getByTestId('savings-position-card-skeleton')).toBeTruthy();
+      expect(screen.queryByTestId('savings-supply-card')).toBeNull();
+    });
+  });
+
+  it('shows no restriction note where the region can supply', () => {
+    h.savingsBalance = 100n * 10n ** 18n;
+    renderCard();
+    expect(screen.queryByTestId('withdraw-only-note')).toBeNull();
   });
 });

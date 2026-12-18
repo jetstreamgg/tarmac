@@ -52,7 +52,17 @@ const h = vi.hoisted(() => {
       rows: [] as Row[],
       maturedRows: [] as Row[],
       isLoading: true,
+      isPositionsLoading: true,
       isPositionsError: false
+    } as {
+      rows: Row[];
+      maturedRows: Row[];
+      isLoading: boolean;
+      isPositionsLoading: boolean;
+      isPositionsError: boolean;
+      /** Left out, it follows the rows. */
+      hasPosition?: boolean | undefined;
+      endedRewardPositions?: object[];
     },
     balances: {
       balances: [] as { symbol: string; chainId: number; amount: number; amountUsd: number }[],
@@ -60,11 +70,10 @@ const h = vi.hoisted(() => {
       isError: false
     },
     skyData: { data: undefined as Record<string, string> | undefined, isLoading: true },
-    geo: { savingsEnabled: true, isLoading: false } as {
-      savingsEnabled: boolean;
-      isLoading: boolean;
-      fixedEnabled?: boolean;
-    }
+    geo: { restricted: false, isLoading: false },
+    // What the position resolver answers for Withdraw: a handler, or blocked (a Safe on another network).
+    withdrawBlocked: false,
+    positionActions: undefined as unknown
   };
 });
 
@@ -78,12 +87,32 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn()
 }));
 vi.mock('@/hooks', () => ({
-  useEarnMarketplace: () => ({
-    ...h.marketplace,
-    positionRows: [...h.marketplace.rows, ...h.marketplace.maturedRows]
-  }),
+  useEarnMarketplace: () => {
+    const positionRows = [...h.marketplace.rows, ...h.marketplace.maturedRows];
+    return {
+      hasPosition: h.marketplace.isPositionsLoading
+        ? undefined
+        : positionRows.some(row => row.position.totalUsd > 0),
+      endedRewardPositions: [],
+      ...h.marketplace,
+      positionRows
+    };
+  },
   useOverallSkyData: () => ({ data: h.skyData.data, isLoading: h.skyData.isLoading })
 }));
+vi.mock('../hooks/usePortfolioPositionActions', () => {
+  const SWITCH_BLOCKED = 'switch-blocked';
+  return {
+    SWITCH_BLOCKED,
+    usePortfolioPositionActions: () => {
+      h.positionActions = {
+        resolveSupply: () => undefined,
+        resolveWithdraw: () => (h.withdrawBlocked ? SWITCH_BLOCKED : () => undefined)
+      };
+      return h.positionActions;
+    }
+  };
+});
 vi.mock('../hooks/useStablecoinBalances', () => ({
   useStablecoinBalances: () => h.balances
 }));
@@ -97,10 +126,9 @@ vi.mock('../hooks/useWalletEarnings', () => ({
     window: { startSec: 0, endSec: 0 }
   })
 }));
-vi.mock('@/modules/geo-config', () => ({
+vi.mock('@/modules/geo-config/hooks/useGeoConfig', () => ({
   useGeoConfig: () => ({
-    isModuleEnabled: (module: string) =>
-      module === 'savings' ? h.geo.savingsEnabled : module === 'fixed' ? (h.geo.fixedEnabled ?? true) : true,
+    isModuleEnabled: () => !h.geo.isLoading && !h.geo.restricted,
     isLoading: h.geo.isLoading
   })
 }));
@@ -130,15 +158,35 @@ vi.mock('./AllocateStablecoinsBanner', () => ({
   )
 }));
 vi.mock('./StablecoinEarningsCard', () => ({
-  StablecoinEarningsCard: ({ tab, onTabChange }: { tab: string; onTabChange: (tab: string) => void }) => (
-    <div data-testid="earnings-card" data-tab={tab}>
+  StablecoinEarningsCard: ({
+    tab,
+    onTabChange,
+    suppliedView,
+    earnings,
+    products
+  }: {
+    tab: string;
+    onTabChange: (tab: string) => void;
+    suppliedView: unknown;
+    earnings: unknown;
+    products: unknown[];
+  }) => (
+    <div
+      data-testid="earnings-card"
+      data-tab={tab}
+      data-figures={JSON.stringify({ suppliedView, earnings, products })}
+    >
       <button data-testid="pick-supplied-tab" onClick={() => onTabChange('supplied')} />
     </div>
   )
 }));
 vi.mock('./PortfolioPositionsSection', () => ({
-  PortfolioPositionsSection: ({ tab }: { tab: string }) => (
-    <div data-testid="positions-section" data-tab={tab} />
+  PortfolioPositionsSection: ({ tab, positionActions }: { tab: string; positionActions: unknown }) => (
+    <div
+      data-testid="positions-section"
+      data-tab={tab}
+      data-shares-actions={positionActions === h.positionActions}
+    />
   )
 }));
 vi.mock('./PortfolioRewardsSections', () => ({
@@ -146,6 +194,24 @@ vi.mock('./PortfolioRewardsSections', () => ({
 }));
 vi.mock('./PortfolioTransactionsSection', () => ({
   PortfolioTransactionsSection: () => null
+}));
+vi.mock('./RestrictionBanner', () => ({
+  RestrictionBanner: ({
+    state,
+    hasEndedFarm,
+    hasBlockedWithdraw
+  }: {
+    state: string;
+    hasEndedFarm: boolean;
+    hasBlockedWithdraw: boolean;
+  }) => (
+    <div
+      data-testid="restriction-banner"
+      data-state={state}
+      data-ended={hasEndedFarm}
+      data-blocked={hasBlockedWithdraw}
+    />
+  )
 }));
 vi.mock('./PortfolioStatistics', () => ({
   PortfolioStatistics: () => <div data-testid="portfolio-statistics" />
@@ -155,17 +221,24 @@ i18n.load('en', {});
 i18n.activate('en');
 
 const setLoading = () => {
-  h.marketplace = { rows: [], maturedRows: [], isLoading: true, isPositionsError: false };
+  h.marketplace = {
+    rows: [],
+    maturedRows: [],
+    isLoading: true,
+    isPositionsLoading: true,
+    isPositionsError: false
+  };
   h.balances = { balances: [], isLoading: true, isError: false };
   h.skyData = { data: undefined, isLoading: true };
-  h.geo = { savingsEnabled: true, isLoading: false };
+  h.geo = { restricted: false, isLoading: false };
 };
 
 const setSettled = ({ depositedUsd, idleUsd }: { depositedUsd: number; idleUsd: number }) => {
   h.marketplace = {
-    rows: depositedUsd > 0 ? [h.supplyRow(depositedUsd)] : [],
+    rows: [h.supplyRow(depositedUsd)],
     maturedRows: [],
     isLoading: false,
+    isPositionsLoading: false,
     isPositionsError: false
   };
   h.balances = {
@@ -174,7 +247,7 @@ const setSettled = ({ depositedUsd, idleUsd }: { depositedUsd: number; idleUsd: 
     isError: false
   };
   h.skyData = { data: { skySavingsRatecRate: '0.045', skySavingsRateTvl: '2500000000' }, isLoading: false };
-  h.geo = { savingsEnabled: true, isLoading: false };
+  h.geo = { restricted: false, isLoading: false };
 };
 
 const renderPage = () =>
@@ -187,6 +260,7 @@ const renderPage = () =>
 beforeEach(() => {
   localStorage.clear();
   h.address = ADDRESS_A;
+  h.withdrawBlocked = false;
   setLoading();
 });
 
@@ -202,14 +276,172 @@ describe('ConnectedPortfolio matured-position tab default', () => {
     expect(screen.getByTestId('positions-section').getAttribute('data-tab')).toBe('supplied');
     expect(readPortfolioDecision(ADDRESS_A)).toMatchObject({ tab: 'supplied' });
   });
+});
 
-  it('hides a matured position where fixed yield is region-restricted', () => {
-    setSettled({ depositedUsd: 0, idleUsd: 0 });
-    h.geo.fixedEnabled = false;
-    h.marketplace.maturedRows = [h.maturedRow(500)];
+describe('ConnectedPortfolio in a restricted region', () => {
+  const banner = () => screen.queryByTestId('restriction-banner')?.getAttribute('data-state') ?? null;
+  const expectNoPromo = () => {
+    expect(screen.queryByTestId('savings-tvl-callout')).toBeNull();
+    expect(screen.queryByTestId('allocate-stablecoins-banner')).toBeNull();
+  };
+
+  it('shows the same positions, totals, earnings and tab as an unrestricted region', () => {
+    const snapshot = (restricted: boolean) => {
+      localStorage.clear();
+      setSettled({ depositedUsd: 5000, idleUsd: 20 });
+      h.marketplace.maturedRows = [h.maturedRow(500)];
+      h.geo.restricted = restricted;
+      renderPage();
+      const card = screen.getByTestId('earnings-card');
+      const result = [card.dataset.figures, card.dataset.tab, readPortfolioDecision(ADDRESS_A)?.outcome];
+      cleanup();
+      return result;
+    };
+
+    const unrestricted = snapshot(false);
+    expect(unrestricted[0]).toContain('"totalSupplied":5500');
+    expect(snapshot(true)).toEqual(unrestricted);
+  });
+
+  it('says withdraw only with any position, dust and matured ones included', () => {
+    setSettled({ depositedUsd: 0.5, idleUsd: 5000 });
+    h.geo.restricted = true;
     renderPage();
-    // Funded, so only the region rule can explain landing on Idle.
-    expect(screen.getByTestId('positions-section').getAttribute('data-tab')).toBe('idle');
+    expect(banner()).toBe('withdraw-only');
+    expectNoPromo();
+    cleanup();
+
+    setSettled({ depositedUsd: 0, idleUsd: 0 });
+    h.marketplace.maturedRows = [h.maturedRow(500)];
+    h.geo.restricted = true;
+    renderPage();
+    expect(banner()).toBe('withdraw-only');
+  });
+
+  it('tells the banner when a card cannot withdraw, from the resolver the cards use', () => {
+    const blocked = () => screen.getByTestId('restriction-banner').dataset.blocked;
+    setSettled({ depositedUsd: 5000, idleUsd: 0 });
+    h.geo.restricted = true;
+    renderPage();
+    expect(blocked()).toBe('false');
+    expect(screen.getByTestId('positions-section').dataset.sharesActions).toBe('true');
+    cleanup();
+
+    h.withdrawBlocked = true;
+    renderPage();
+    expect(blocked()).toBe('true');
+    expect(screen.getByTestId('positions-section').dataset.sharesActions).toBe('true');
+    cleanup();
+
+    // A matured position has a Claim card, with no Withdraw to block.
+    setSettled({ depositedUsd: 0, idleUsd: 0 });
+    h.marketplace.maturedRows = [h.maturedRow(500)];
+    h.geo.restricted = true;
+    renderPage();
+    expect(blocked()).toBe('false');
+  });
+
+  it('says view only without a position', () => {
+    setSettled({ depositedUsd: 0, idleUsd: 5000 });
+    h.geo.restricted = true;
+    renderPage();
+    expect(banner()).toBe('view-only');
+    expectNoPromo();
+  });
+
+  it('turns view only once the last position is withdrawn', () => {
+    setSettled({ depositedUsd: 5000, idleUsd: 0 });
+    h.geo.restricted = true;
+    const { rerender } = renderPage();
+    expect(banner()).toBe('withdraw-only');
+
+    h.marketplace = { ...h.marketplace, rows: [h.supplyRow(0)] };
+    rerender(
+      <I18nProvider i18n={i18n}>
+        <ConnectedPortfolio key={h.address} />
+      </I18nProvider>
+    );
+    expect(banner()).toBe('view-only');
+  });
+
+  it('holds the banner slot while positions load, with or without a cached promo', () => {
+    h.geo.restricted = true;
+    renderPage();
+    expect(banner()).toBeNull();
+    expect(screen.getByTestId('portfolio-banner-skeleton')).toBeTruthy();
+    expectNoPromo();
+    cleanup();
+
+    writePortfolioDecision(ADDRESS_A, { outcome: 'allocate', tab: 'idle' });
+    renderPage();
+    expect(banner()).toBeNull();
+    expect(screen.getByTestId('portfolio-banner-skeleton')).toBeTruthy();
+    expectNoPromo();
+  });
+
+  it('never calls a wallet view only while its positions are unknown', () => {
+    setSettled({ depositedUsd: 0, idleUsd: 0 });
+    h.geo.restricted = true;
+    h.marketplace.hasPosition = undefined;
+    renderPage();
+    expect(banner()).toBeNull();
+    expect(screen.queryByTestId('portfolio-banner-skeleton')).toBeNull();
+    expectNoPromo();
+  });
+
+  // An ended farm has no row here, and L2 savings read $0 until their USDS value lands.
+  it('says withdraw only, without pointing at cards, for a position that has none', () => {
+    setSettled({ depositedUsd: 0, idleUsd: 0 });
+    h.geo.restricted = true;
+    h.marketplace.hasPosition = true;
+    renderPage();
+    expect(banner()).toBe('withdraw-only-unlisted');
+    expect(screen.getByTestId('earnings-card').dataset.figures).toContain('"totalSupplied":0');
+    cleanup();
+
+    h.marketplace.isLoading = true;
+    renderPage();
+    expect(banner()).toBeNull();
+    expect(screen.getByTestId('portfolio-banner-skeleton')).toBeTruthy();
+  });
+
+  it('tells the banner about an ended farm, and adds it to no card or total', () => {
+    const ended = () => screen.getByTestId('restriction-banner').dataset.ended;
+    const figures = () => screen.getByTestId('earnings-card').dataset.figures;
+    setSettled({ depositedUsd: 100, idleUsd: 0 });
+    h.geo.restricted = true;
+    renderPage();
+    expect([banner(), ended()]).toEqual(['withdraw-only', 'false']);
+    const before = figures();
+    cleanup();
+
+    h.marketplace.endedRewardPositions = [{ balance: 5000n }];
+    renderPage();
+    expect([banner(), ended()]).toEqual(['withdraw-only', 'true']);
+    expect(figures()).toBe(before);
+    cleanup();
+
+    setSettled({ depositedUsd: 0, idleUsd: 0 });
+    h.geo.restricted = true;
+    h.marketplace.hasPosition = true;
+    h.marketplace.endedRewardPositions = [{ balance: 5000n }];
+    renderPage();
+    expect(banner()).toBe('withdraw-only-unlisted');
+  });
+
+  it('shows no promo and no banner on a first visit until the region is known', () => {
+    h.geo.isLoading = true;
+    renderPage();
+    expect(screen.getByTestId('portfolio-banner-skeleton')).toBeTruthy();
+    expect(banner()).toBeNull();
+    expectNoPromo();
+  });
+
+  it('shows an unrestricted region no banner', () => {
+    setSettled({ depositedUsd: 5000, idleUsd: 0 });
+    renderPage();
+    expect(banner()).toBeNull();
+    expect(screen.queryByTestId('portfolio-banner-skeleton')).toBeNull();
   });
 });
 
@@ -232,7 +464,13 @@ describe('ConnectedPortfolio decision cache', () => {
     // Errors settle as empty data — indistinguishable from an empty wallet,
     // so writing it would freeze a wrong outcome for the whole TTL.
     setSettled({ depositedUsd: 0, idleUsd: 0 });
-    h.marketplace = { rows: [], maturedRows: [], isLoading: false, isPositionsError: true };
+    h.marketplace = {
+      rows: [],
+      maturedRows: [],
+      isLoading: false,
+      isPositionsLoading: false,
+      isPositionsError: true
+    };
     renderPage();
     expect(readPortfolioDecision(ADDRESS_A)).toBeNull();
   });
@@ -252,14 +490,14 @@ describe('ConnectedPortfolio decision cache', () => {
     // without the savings module would see the promo flash until the config
     // lands and pulls it.
     writePortfolioDecision(ADDRESS_A, { outcome: 'allocate', tab: 'idle' });
-    h.geo = { savingsEnabled: true, isLoading: true };
+    h.geo = { restricted: false, isLoading: true };
     renderPage();
     expect(screen.queryByTestId('allocate-stablecoins-banner')).toBeNull();
   });
 
   it('a cached allocate never paints the banner when savings is unavailable', () => {
     writePortfolioDecision(ADDRESS_A, { outcome: 'allocate', tab: 'idle' });
-    h.geo = { savingsEnabled: false, isLoading: false };
+    h.geo = { restricted: true, isLoading: false };
     renderPage();
     expect(screen.queryByTestId('allocate-stablecoins-banner')).toBeNull();
   });
@@ -301,7 +539,7 @@ describe('ConnectedPortfolio decision cache', () => {
 
   it('geo restriction beats the cached outcome', () => {
     writePortfolioDecision(ADDRESS_A, { outcome: 'simulate', tab: 'idle' });
-    h.geo = { savingsEnabled: false, isLoading: false };
+    h.geo = { restricted: true, isLoading: false };
     renderPage();
     expect(screen.queryByTestId('savings-tvl-callout')).toBeNull();
     expect(screen.queryByTestId('allocate-stablecoins-banner')).toBeNull();
@@ -353,7 +591,7 @@ describe('ConnectedPortfolio decision cache', () => {
     // optimistic default; that flashed the promo for users without the
     // savings module, so cached promos now wait for the settled config.
     writePortfolioDecision(ADDRESS_A, { outcome: 'simulate', tab: 'idle' });
-    h.geo = { savingsEnabled: true, isLoading: true };
+    h.geo = { restricted: false, isLoading: true };
     renderPage();
     expect(screen.queryByTestId('savings-tvl-callout')).toBeNull();
   });

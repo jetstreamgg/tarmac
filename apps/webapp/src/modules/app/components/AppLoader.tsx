@@ -13,7 +13,6 @@ import { useEarnMarketplace } from '@/hooks';
 import { useConnectedContext } from '@/modules/ui/context/ConnectedContext';
 import { useTransaction } from '@/modules/ui/context/TransactionContext';
 import { useStablecoinBalances } from '@/modules/portfolio/hooks/useStablecoinBalances';
-import { useGeoVisibleRows } from '@/modules/portfolio/hooks/useGeoVisibleRows';
 import { useGeoConfig } from '@/modules/geo-config';
 import { portfolioDecision } from '@/modules/portfolio/helpers/portfolioCallout';
 import { IllustrationSkyLogomark } from '@/modules/icons/IllustrationSkyLogomark';
@@ -159,17 +158,19 @@ export function useAppLoader(): {
     isPositionsLoading: marketLoading,
     isPositionsError: marketError
   } = useEarnMarketplace();
-  const visibleRows = useGeoVisibleRows(positionRows);
   const {
     balances,
     isLoading: balancesLoading,
     isError: balancesError,
     isFetched: balancesFetched
   } = useStablecoinBalances();
+  // The decision is the same in every region: restricted positions count like
+  // any other (APP-737). The cover still waits for the region, so that it lifts
+  // on the page's final state rather than its placeholders.
   const { isLoading: geoLoading } = useGeoConfig();
   const decisionLoading = marketLoading || balancesLoading || geoLoading;
   const decisionError = marketError || balancesError;
-  const depositedUsd = visibleRows.reduce((acc, row) => acc + (row.position?.totalUsd ?? 0), 0);
+  const depositedUsd = positionRows.reduce((acc, row) => acc + (row.position?.totalUsd ?? 0), 0);
   const idleUsd = balances.reduce((acc, balance) => acc + balance.amountUsd, 0);
 
   // The address whose fetch cycle has been observed loading. Guards the

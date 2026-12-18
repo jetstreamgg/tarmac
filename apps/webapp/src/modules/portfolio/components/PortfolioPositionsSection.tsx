@@ -8,7 +8,8 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SuppliedEmpty } from '@/modules/icons';
-import { usePortfolioSupplyActions } from '../hooks/usePortfolioSupplyActions';
+import { SWITCH_BLOCKED, type PortfolioPositionActions } from '../hooks/usePortfolioPositionActions';
+import { useSupplyAccess } from '../hooks/useSupplyAccess';
 import { getPendleMarketByAddress, usePendleUserPtBalances } from '@/hooks';
 import { PendleMaturedPositionCard } from '@/modules/pendle/components/PendleMaturedPositionCard';
 import type { SuppliedPosition, SuppliedView } from '../helpers/suppliedView';
@@ -28,7 +29,8 @@ const ITEM_BASIS = 'basis-full pl-2 sm:basis-1/2 desktop:basis-1/3';
  * The Portfolio positions section below the earnings card. Shares the
  * Supplied/Idle toggle state with the earnings card: Supplied renders an
  * arrow-paged carousel of position cards; Idle renders a table of held
- * stablecoins with a Supply CTA into the Earn list.
+ * stablecoins with a Supply CTA into the Earn list. Where the region takes no
+ * new supply the cards offer Withdraw alone, and the table's Supply is disabled.
  */
 export function PortfolioPositionsSection({
   suppliedView,
@@ -37,6 +39,7 @@ export function PortfolioPositionsSection({
   idleSupplyInfo,
   idleLoading,
   earnings,
+  positionActions,
   tab,
   onTabChange
 }: {
@@ -47,14 +50,17 @@ export function PortfolioPositionsSection({
   idleLoading: boolean;
   /** APP-450 wallet earnings feeding each card's "Already earned" stat. */
   earnings: WalletEarnings;
+  /** From the page, which reads the same answers for its banner. */
+  positionActions: PortfolioPositionActions;
   tab: PortfolioTab;
   onTabChange: (tab: PortfolioTab) => void;
 }) {
   const navigate = useNavigate();
-  // Products with an in-place supply modal open it without navigating —
-  // switching the wallet to the position's chain first when needed; products
-  // without one — and all Manage buttons — route to the product page.
-  const resolveSupplyAction = usePortfolioSupplyActions();
+  // Products with an in-place modal open it without navigating — switching the
+  // wallet to the position's chain first when needed; products without one —
+  // and all Manage buttons — route to the product page.
+  const { resolveSupply, resolveWithdraw } = positionActions;
+  const { supplyAccessFor, earnAccess } = useSupplyAccess();
   const goToProduct = (detailPath: string) => {
     setPendingNavIntent('card', detailPath);
     void navigate({ to: detailPath as '/', search: retainOnNavigate });
@@ -83,6 +89,7 @@ export function PortfolioPositionsSection({
           <IdleStablecoinsTable
             tokens={idleView.tokens}
             supplyInfo={idleSupplyInfo}
+            supplyAccess={earnAccess}
             onSupply={goToEarnForToken}
           />
         )}
@@ -129,16 +136,21 @@ export function PortfolioPositionsSection({
               onViewDetails={() => goToProduct(position.detailPath)}
             />
           ))}
-          {livePositions.map(position => (
-            <CarouselItem key={position.id} className={ITEM_BASIS}>
-              <PositionCard
-                position={position}
-                alreadyEarned={earningsForSuppliedPosition(earnings, position)}
-                onSupply={resolveSupplyAction(position) ?? (() => goToProduct(position.detailPath))}
-                onManage={() => goToProduct(position.detailPath)}
-              />
-            </CarouselItem>
-          ))}
+          {livePositions.map(position => {
+            const withdraw = resolveWithdraw(position) ?? (() => goToProduct(position.detailPath));
+            return (
+              <CarouselItem key={position.id} className={ITEM_BASIS}>
+                <PositionCard
+                  position={position}
+                  alreadyEarned={earningsForSuppliedPosition(earnings, position)}
+                  supplyAccess={supplyAccessFor(position.intent)}
+                  onSupply={resolveSupply(position) ?? (() => goToProduct(position.detailPath))}
+                  onWithdraw={withdraw === SWITCH_BLOCKED ? undefined : withdraw}
+                  onManage={() => goToProduct(position.detailPath)}
+                />
+              </CarouselItem>
+            );
+          })}
         </CarouselContent>
       </Carousel>
     </section>

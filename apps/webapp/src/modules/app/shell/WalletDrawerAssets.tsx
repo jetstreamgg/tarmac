@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Trans } from '@lingui/react/macro';
 import { QueryParams } from '@/lib/constants';
@@ -9,19 +10,20 @@ import { TokenIcon } from '@/modules/ui/components/TokenIcon';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { RateBadge } from '@/components/ui/RateBadge';
+import { cn } from '@/lib/cn';
+import { EarnAccessNote, ProductAccessBadge } from '@/modules/geo-config/components/ProductRestriction';
 import { useWalletDrawerAssets, type WalletDrawerAsset } from './useWalletDrawerAssets';
 
 /**
  * The drawer's Assets tab: a row per drawer token (zero balances included)
  * with the best earn rate as a badge and a hover-revealed "Start earning" CTA
- * that deep-links into the Earn list (or Stake for SKY). Rates and CTAs are
- * built from the venues available in the user's region (the same geo-filtered
- * rows as the portfolio idle table); a token the region leaves nowhere to
- * earn gets a plain balance row.
+ * that deep-links into the Earn list (or Stake for SKY). Where the region can't
+ * supply a token, it moves to a "Not available" group of plain balance rows
+ * (Figma 5068:96171, 5068:97160).
  */
 export function WalletDrawerAssets() {
   const navigate = useNavigate();
-  const { assets, isLoading } = useWalletDrawerAssets();
+  const { assets, earnAccess, hasUnlistedPosition, isLoading } = useWalletDrawerAssets();
 
   // Deep-link to the Earn list pre-filtered by the chosen token (keeps the
   // active network); the anchor lands it past the hero, at the opportunities
@@ -48,19 +50,94 @@ export function WalletDrawerAssets() {
     );
   }
 
+  const restricted = assets.filter(asset => asset.isRestricted);
+
+  const renderRows = (group: WalletDrawerAsset[]) =>
+    group.map(asset => (
+      <AssetRow
+        key={asset.symbol}
+        asset={asset}
+        // Names the one thing left to do where Earn is closed (5068:96450).
+        ctaLabel={
+          restricted.length > 0 && asset.symbol === 'SKY' ? (
+            <Trans>Stake SKY</Trans>
+          ) : (
+            <Trans>Put {asset.symbol} to work</Trans>
+          )
+        }
+        onStartEarning={() => onStartEarning(asset.symbol)}
+      />
+    ));
+
+  if (restricted.length === 0) {
+    return (
+      <div className="flex flex-col" data-testid="wallet-drawer-assets">
+        {renderRows(assets)}
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col" data-testid="wallet-drawer-assets">
-      {assets.map(asset => (
-        <AssetRow key={asset.symbol} asset={asset} onStartEarning={() => onStartEarning(asset.symbol)} />
-      ))}
+    // min-h-full lets the note sit at the foot of the desktop drawer.
+    <div className="flex min-h-full flex-col gap-5" data-testid="wallet-drawer-assets">
+      <AssetGroup testId="wallet-drawer-available" title={<Trans>Available</Trans>}>
+        {renderRows(assets.filter(asset => !asset.isRestricted))}
+      </AssetGroup>
+      <AssetGroup
+        testId="wallet-drawer-unavailable"
+        title={<Trans>Not available</Trans>}
+        badge={earnAccess && <ProductAccessBadge access={earnAccess} />}
+      >
+        {renderRows(restricted)}
+      </AssetGroup>
+      <div className="mt-auto px-2 pb-2 md:px-4 md:pb-4">
+        <EarnAccessNote access={earnAccess} hasUnlistedPosition={hasUnlistedPosition} />
+      </div>
     </div>
   );
 }
 
-function AssetRow({ asset, onStartEarning }: { asset: WalletDrawerAsset; onStartEarning: () => void }) {
+function AssetGroup({
+  title,
+  badge,
+  testId,
+  children
+}: {
+  title: ReactNode;
+  badge?: ReactNode;
+  testId: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="flex flex-col gap-1" data-testid={testId}>
+      {/* As tall as the badge, so the rows hold still when it lands. */}
+      <div className="flex h-6 items-center gap-2 px-2 md:px-4">
+        <h3 className="text-fgSecondary text-xs leading-[18px]">{title}</h3>
+        {badge}
+      </div>
+      <div className="flex flex-col">{children}</div>
+    </section>
+  );
+}
+
+function AssetRow({
+  asset,
+  ctaLabel,
+  onStartEarning
+}: {
+  asset: WalletDrawerAsset;
+  ctaLabel: ReactNode;
+  onStartEarning: () => void;
+}) {
+  // Light's fg-secondary is nearly its fg-primary, so a dimmed row goes a step lighter there.
+  const valueColor = asset.isRestricted ? 'text-fgSecondary light:text-fgTertiary' : 'text-text';
+  const captionColor = asset.isRestricted ? 'text-textSecondary light:text-fgTertiary' : 'text-textSecondary';
   return (
     <div
-      className="group focus-within:bg-glassSurface hover:bg-glassSurface rounded-2xl px-2 py-3 transition-colors md:p-4"
+      className={cn(
+        'rounded-2xl px-2 py-3 md:p-4',
+        !asset.isRestricted && 'group focus-within:bg-glassSurface hover:bg-glassSurface transition-colors'
+      )}
       data-testid={`wallet-drawer-asset-${asset.symbol.toLowerCase()}`}
     >
       <div className="flex items-center justify-between">
@@ -72,7 +149,10 @@ function AssetRow({ asset, onStartEarning }: { asset: WalletDrawerAsset; onStart
             <div className="flex items-center gap-2">
               <Text
                 tag="span"
-                className="font-circle text-text text-base leading-[18px] font-medium tracking-tight md:text-lg md:leading-[22px]"
+                className={cn(
+                  'font-circle text-base leading-[18px] font-medium tracking-tight md:text-lg md:leading-[22px]',
+                  valueColor
+                )}
               >
                 {asset.symbol}
               </Text>
@@ -89,7 +169,7 @@ function AssetRow({ asset, onStartEarning }: { asset: WalletDrawerAsset; onStart
             <Text
               tag="span"
               variant="captionSm"
-              className="text-textSecondary text-[11px] leading-4 md:text-xs"
+              className={cn('text-[11px] leading-4 md:text-xs', captionColor)}
             >
               {asset.name}
             </Text>
@@ -98,14 +178,17 @@ function AssetRow({ asset, onStartEarning }: { asset: WalletDrawerAsset; onStart
         <div className="flex flex-col items-end gap-0.5">
           <Text
             tag="span"
-            className="font-circle text-text text-base leading-[18px] font-medium tracking-tight md:text-lg md:leading-[22px]"
+            className={cn(
+              'font-circle text-base leading-[18px] font-medium tracking-tight md:text-lg md:leading-[22px]',
+              valueColor
+            )}
           >
             {formatNumber(asset.amount)}
           </Text>
           <Text
             tag="span"
             variant="captionSm"
-            className="text-textSecondary text-[11px] leading-4 md:text-xs"
+            className={cn('text-[11px] leading-4 md:text-xs', captionColor)}
           >
             {formatUsd(asset.amountUsd)}
           </Text>
@@ -122,7 +205,7 @@ function AssetRow({ asset, onStartEarning }: { asset: WalletDrawerAsset; onStart
               onClick={onStartEarning}
               data-testid={`wallet-drawer-earn-${asset.symbol.toLowerCase()}`}
             >
-              <Trans>Put {asset.symbol} to work</Trans>
+              {ctaLabel}
             </Button>
           </div>
         </div>

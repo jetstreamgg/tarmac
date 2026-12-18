@@ -27,6 +27,9 @@ const MARKET: PendleMarketConfig = {
 
 const hoisted = vi.hoisted(() => ({ launchMock: vi.fn() }));
 
+// Geo access has its own suite (supplyLaunch.test.tsx); supply is open here.
+vi.mock('@/modules/geo-config/hooks/useSupplyGuard', () => ({ useSupplyGuard: () => () => true }));
+
 vi.mock('@/modules/ui/context/TransactionContext', () => ({
   useTransaction: () => ({
     launch: hoisted.launchMock,

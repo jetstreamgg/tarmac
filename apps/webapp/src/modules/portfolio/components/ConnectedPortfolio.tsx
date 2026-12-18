@@ -1,34 +1,38 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useConnection, useEnsName } from 'wagmi';
-import { useGeoConfig } from '@/modules/geo-config';
 import { useNavigate } from '@tanstack/react-router';
 import { mainnet } from 'viem/chains';
 import { Trans } from '@lingui/react/macro';
 import { useEarnMarketplace, useOverallSkyData } from '@/hooks';
 import { formatAddress } from '@/utils';
+import { Intent } from '@/lib/enums';
 import { ROUTES } from '@/lib/routes';
 import { retainOnNavigate } from '@/lib/navigation';
 import { readPortfolioDecision, writePortfolioDecision } from '@/lib/portfolioDecisionCache';
 import { PageHeading } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { restrictionBannerState } from '../helpers/restrictionBanner';
 import { buildSuppliedView } from '../helpers/suppliedView';
 import { buildIdleSupplyInfo, buildIdleView } from '../helpers/idleView';
 import { portfolioCallout, portfolioDecision, SIGNIFICANT_BALANCE_USD } from '../helpers/portfolioCallout';
 import { useStablecoinBalances } from '../hooks/useStablecoinBalances';
-import { useGeoVisibleRows } from '../hooks/useGeoVisibleRows';
+import { SWITCH_BLOCKED, usePortfolioPositionActions } from '../hooks/usePortfolioPositionActions';
+import { useSupplyAccess } from '../hooks/useSupplyAccess';
 import { useWalletEarnings } from '../hooks/useWalletEarnings';
-import { filterWalletEarnings } from '../earnings/filterWalletEarnings';
 import { StablecoinEarningsCard } from './StablecoinEarningsCard';
 import { PortfolioPositionsSection } from './PortfolioPositionsSection';
 import { PortfolioRewardsSections } from './PortfolioRewardsSections';
 import { PortfolioTransactionsSection } from './PortfolioTransactionsSection';
 import { PortfolioStatistics } from './PortfolioStatistics';
+import { RestrictionBanner } from './RestrictionBanner';
 import { SavingsTvlCallout } from './SavingsTvlCallout';
 import { AllocateStablecoinsBanner } from './AllocateStablecoinsBanner';
 import { type PortfolioTab } from './PortfolioTabs';
 import { setPendingNavIntent } from '@/modules/analytics/lib/navigationIntent';
 
 /**
- * The Portfolio page for connected wallets: header, onboarding callout, the
+ * The Portfolio page for connected wallets: header, onboarding callout (or the
+ * restriction banner, where the region takes no new supply), the
  * stablecoin earnings card and positions section. Sub-$10 users additionally
  * see the Sky-wide statistics at the bottom — the same promotional surface
  * disconnected visitors get (gated on the settled `callout` signal).
@@ -37,32 +41,22 @@ export function ConnectedPortfolio() {
   // Matured markets included: they are still capital in the protocol, so
   // every Portfolio total, the carousel and the earnings popup read them from
   // the same view as the live positions (APP-532).
-  const { positionRows: allRows, isLoading, isPositionsError } = useEarnMarketplace();
+  const {
+    positionRows: rows,
+    hasPosition,
+    endedRewardPositions,
+    isLoading,
+    isPositionsLoading,
+    isPositionsError
+  } = useEarnMarketplace();
   const { balances, isLoading: balancesLoading, isError: balancesError } = useStablecoinBalances();
   // APP-450: aggregated per-wallet earnings (Total earned / Earned this month
   // in the card footer, "Already earned" on each position card).
-  const walletEarnings = useWalletEarnings();
-  // Geo-restricted positions are hidden from every Portfolio surface (APP-484),
-  // so all totals/views build from the visible rows, and the savings promos
-  // (callouts, idle-tab rate stats) drop when the savings module is restricted.
-  const visibleRows = useGeoVisibleRows(allRows);
-  // "Every Portfolio surface" includes the earnings stats: a restricted
-  // product's figures drop from the combined totals along with its row. The
-  // filter names the geo-HIDDEN rows (all rows minus visibleRows) so sources
-  // without a row of their own survive.
-  const earnings = useMemo(() => {
-    const visible = new Set(visibleRows.map(row => row.id));
-    const hidden = new Set(allRows.filter(row => !visible.has(row.id)).map(row => row.id));
-    return filterWalletEarnings(walletEarnings, hidden);
-  }, [walletEarnings, allRows, visibleRows]);
-  const { isModuleEnabled, isLoading: isGeoLoading } = useGeoConfig();
-  const savingsAvailable = isGeoLoading || isModuleEnabled('savings');
-  // The optimistic default above is safe for the settle path (the callout is
-  // 'none' until every source lands) but not for the cached fast-path, which
-  // renders before the module config resolves: a user without the savings
-  // module would see the promo flash in and vanish once the config lands.
-  // Cached promos wait for the settled config instead.
-  const cachedPromoAvailable = !isGeoLoading && isModuleEnabled('savings');
+  const earnings = useWalletEarnings();
+  // A region's restriction blocks new supply only: every position, total and
+  // earnings figure below is the same as anywhere else (APP-737).
+  const { supplyAccessFor, earnAccess } = useSupplyAccess();
+  const savingsAccess = supplyAccessFor(Intent.SAVINGS_INTENT);
   const { data: overallSkyData, isLoading: skyDataLoading } = useOverallSkyData();
   const { address } = useConnection();
   const navigate = useNavigate();
@@ -79,11 +73,11 @@ export function ConnectedPortfolio() {
   // PortfolioPage keys this component by address, so one mount is one account.
   const [cachedDecision] = useState(() => readPortfolioDecision(address));
 
-  const suppliedView = buildSuppliedView(visibleRows);
+  const suppliedView = buildSuppliedView(rows);
   const idleView = buildIdleView(balances);
   // Best supply rate + venue count per token, for the idle table's rate badge.
   // Matured markets take no deposits, so they're not a venue.
-  const idleSupplyInfo = buildIdleSupplyInfo(visibleRows.filter(row => row.status !== 'matured'));
+  const idleSupplyInfo = buildIdleSupplyInfo(rows.filter(row => row.status !== 'matured'));
 
   // Sky Savings Rate as a decimal fraction (drives the Idle footer + projection).
   // undefined while the query is in flight — the copy would otherwise quote
@@ -100,11 +94,8 @@ export function ConnectedPortfolio() {
       ? parseFloat(overallSkyData.skySavingsRateTvl)
       : 0;
 
-  // Onboarding callout gates on family-wide totals, and only after all three
-  // data sources settle so it never flashes the wrong
-  // state — geo included, since visibleRows can shrink when the config lands.
-  // Visible totals only: a hidden restricted position mustn't suppress the
-  // callout or claim the Supplied tab for a portfolio that renders as empty.
+  // Onboarding callout gates on family-wide totals, and only after both data
+  // sources settle so it never flashes the wrong state.
   //
   // A returning address renders its cached decision instead of waiting. First
   // visit (no cache, or expired) keeps the optimistic fallback: the simulate
@@ -114,15 +105,45 @@ export function ConnectedPortfolio() {
   // exactly; `allocate` (taller banner) and `none` (slot collapses) still
   // shift — the winner can't be known while loading.
   // Matured PT counts: it is still the user's capital in the protocol.
-  const depositedUsd = visibleRows.reduce((acc, row) => acc + (row.position?.totalUsd ?? 0), 0);
+  const depositedUsd = rows.reduce((acc, row) => acc + (row.position?.totalUsd ?? 0), 0);
   const idleTotalUsd = balances.reduce((acc, balance) => acc + balance.amountUsd, 0);
-  const calloutLoading = isLoading || balancesLoading || isGeoLoading;
+  const calloutLoading = isLoading || balancesLoading;
   const callout = cachedDecision
     ? cachedDecision.outcome
     : calloutLoading
       ? 'none'
       : portfolioCallout(depositedUsd, idleTotalUsd);
   const optimisticSimulate = !cachedDecision && calloutLoading;
+
+  // The callouts pitch Savings, so they also need a region that can supply to
+  // it; a restricted one gets its own banner in their place. It reads live
+  // positions, never the cached decision: that knows no region, and calls a
+  // small position none at all.
+  const promosAvailable = savingsAccess === 'open';
+  const restrictionBanner = restrictionBannerState({
+    positions: suppliedView.positions,
+    hasPosition,
+    supplyAccessFor,
+    earnAccess,
+    isLoading,
+    isPositionsLoading
+  });
+  // One call for the banner and the cards, so they can't disagree. A card whose
+  // Withdraw is disabled (a Safe on another network) makes "you can withdraw
+  // from each of them" false.
+  const positionActions = usePortfolioPositionActions();
+  const hasBlockedWithdraw = suppliedView.positions.some(
+    position =>
+      position.status !== 'matured' &&
+      supplyAccessFor(position.intent) === 'restricted' &&
+      positionActions.resolveWithdraw(position) === SWITCH_BLOCKED
+  );
+  // Nothing is claimed before the region is known. On a first visit a
+  // placeholder keeps the slot; a cached decision paints nothing there instead,
+  // since most returning wallets have no callout coming.
+  const bannerPending =
+    restrictionBanner === 'loading' ||
+    (savingsAccess === 'loading' && !cachedDecision && (optimisticSimulate || callout !== 'none'));
 
   // Once every source settles, persist the computed decision for the next
   // mount — this is the only thing fresh data changes mid-view, so it also
@@ -137,7 +158,7 @@ export function ConnectedPortfolio() {
   const tab =
     userTab ??
     cachedDecision?.tab ??
-    (!isLoading && !isGeoLoading && depositedUsd <= SIGNIFICANT_BALANCE_USD ? 'idle' : 'supplied');
+    (!isLoading && depositedUsd <= SIGNIFICANT_BALANCE_USD ? 'idle' : 'supplied');
 
   const goToSavings = () => {
     setPendingNavIntent('card', ROUTES.EARN_SAVINGS);
@@ -177,11 +198,23 @@ export function ConnectedPortfolio() {
       {/* Banner and earnings card group: 56/48 below the header, and a tight
           16 between banner and card when a callout shows (1036:188968). */}
       <div className="mt-14 flex flex-col gap-4 md:mt-12">
-        {(optimisticSimulate || callout === 'simulate') &&
-          (cachedDecision ? cachedPromoAvailable : savingsAvailable) && (
-            <SavingsTvlCallout tvlUsd={savingsTvlUsd} savingsRate={savingsRate} />
-          )}
-        {callout === 'allocate' && (cachedDecision ? cachedPromoAvailable : savingsAvailable) && (
+        {bannerPending && (
+          <Skeleton
+            className="h-[300px] w-full rounded-[28px] md:h-[156px]"
+            data-testid="portfolio-banner-skeleton"
+          />
+        )}
+        {restrictionBanner !== 'loading' && restrictionBanner !== 'none' && (
+          <RestrictionBanner
+            state={restrictionBanner}
+            hasEndedFarm={endedRewardPositions.length > 0}
+            hasBlockedWithdraw={hasBlockedWithdraw}
+          />
+        )}
+        {(optimisticSimulate || callout === 'simulate') && promosAvailable && (
+          <SavingsTvlCallout tvlUsd={savingsTvlUsd} savingsRate={savingsRate} />
+        )}
+        {callout === 'allocate' && promosAvailable && (
           <AllocateStablecoinsBanner
             // A cached `allocate` renders before the figures land — chip the
             // projection rather than flashing a $0/year built from empty data.
@@ -196,9 +229,10 @@ export function ConnectedPortfolio() {
           suppliedLoading={isLoading}
           idleView={idleView}
           idleLoading={balancesLoading}
-          savingsRate={savingsAvailable ? savingsRate : undefined}
+          savingsRate={savingsRate}
+          savingsRestricted={savingsAccess === 'restricted'}
           earnings={earnings}
-          products={visibleRows}
+          products={rows}
           tab={tab}
           onTabChange={setUserTab}
         />
@@ -211,6 +245,7 @@ export function ConnectedPortfolio() {
           idleSupplyInfo={idleSupplyInfo}
           idleLoading={balancesLoading}
           earnings={earnings}
+          positionActions={positionActions}
           tab={tab}
           onTabChange={setUserTab}
         />

@@ -9,7 +9,11 @@ i18n.activate('en');
 
 const TEST_ADDRESS = '0xc12f7C1F2DCE119e2d0b77D65eC479Bfc32b0327' as const;
 
-const h = vi.hoisted(() => ({ chainId: 1, connected: true }));
+const h = vi.hoisted(() => ({ chainId: 1, connected: true, connect: vi.fn() }));
+
+vi.mock('@/modules/geo-config/hooks/useJurisdictionLabel', () => ({
+  useJurisdictionLabel: () => 'your jurisdiction'
+}));
 
 vi.mock('posthog-js/react', async () => {
   const posthog = (await import('posthog-js')).default;
@@ -45,6 +49,8 @@ vi.mock('@/modules/ui/context/ConnectedContext', async importOriginal => {
   };
 });
 
+vi.mock('@/modules/ui/hooks/useCustomConnectModal', () => ({ useCustomConnectModal: () => h.connect }));
+
 vi.mock('@/modules/ui/components/ConnectModal', () => ({
   ConnectModal: () => <div data-testid="connect-modal-stub" />
 }));
@@ -53,15 +59,22 @@ import { AnalyticsFlowProvider } from '@/modules/analytics/context/AnalyticsFlow
 import { ConnectModalProvider } from '@/modules/ui/context/ConnectModalContext';
 import { ConnectThenActProvider, CONTINUATION_DELAY_MS } from '@/modules/ui/context/ConnectThenActContext';
 import { VaultSupplyCard } from './VaultSupplyCard';
+import { RESTRICTION_LEARN_MORE_URL } from '@/modules/geo-config/constants';
 
 const usdt = { symbol: 'USDT', name: 'Tether USD', address: { 1: '0x0' } } as unknown as Token;
 
-const wrap = (onSupply: () => void) => (
+const wrap = (onSupply: () => void, viewOnly = false) => (
   <I18nProvider i18n={i18n}>
     <AnalyticsFlowProvider>
       <ConnectModalProvider>
         <ConnectThenActProvider>
-          <VaultSupplyCard assetToken={usdt} vaultName="USDT Savings" netRate={0.0276} onSupply={onSupply} />
+          <VaultSupplyCard
+            assetToken={usdt}
+            vaultName="USDT Savings"
+            netRate={0.0276}
+            viewOnly={viewOnly}
+            onSupply={onSupply}
+          />
         </ConnectThenActProvider>
       </ConnectModalProvider>
     </AnalyticsFlowProvider>
@@ -101,5 +114,34 @@ describe('VaultSupplyCard — no-position entry card', () => {
     view.rerender(wrap(onSupply));
     act(() => vi.advanceTimersByTime(CONTINUATION_DELAY_MS));
     expect(onSupply).toHaveBeenCalledTimes(1);
+  });
+
+  it('is view only where the region cannot supply', () => {
+    h.connected = true;
+    render(wrap(vi.fn(), true));
+
+    expect(screen.getByTestId('product-availability').textContent).toBe('Not available in your jurisdiction');
+    const learnMore = screen.getByTestId('restriction-learn-more') as HTMLAnchorElement;
+    expect(learnMore.getAttribute('href')).toBe(RESTRICTION_LEARN_MORE_URL);
+    expect(screen.queryByTestId('vault-supply-cta')).toBeNull();
+    expect(screen.queryByText('Idle balance')).toBeNull();
+  });
+
+  it('asks for a wallet where the region cannot supply, without queuing a supply', () => {
+    vi.useFakeTimers();
+    h.connected = false;
+    const onSupply = vi.fn();
+    const { rerender } = render(wrap(onSupply, true));
+
+    expect(screen.getByTestId('product-availability').textContent).toBe('Not available in your jurisdiction');
+    expect(screen.queryByTestId('restriction-learn-more')).toBeNull();
+    expect(screen.queryByTestId('vault-supply-cta')).toBeNull();
+    fireEvent.click(screen.getByTestId('restriction-connect-wallet'));
+    expect(h.connect).toHaveBeenCalledTimes(1);
+
+    h.connected = true;
+    rerender(wrap(onSupply, true));
+    act(() => vi.advanceTimersByTime(CONTINUATION_DELAY_MS * 2));
+    expect(onSupply).not.toHaveBeenCalled();
   });
 });

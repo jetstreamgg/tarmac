@@ -27,7 +27,9 @@ const CLAIMED = '20000000000000000';
 // flight, error card if the read failed.
 const h = vi.hoisted(() => ({
   vaultUnresolved: false,
-  vaultError: null as Error | null
+  positionReadFailed: false,
+  // 8.24 USDS supplied: enough of a position to render the "My position" card.
+  userAssets: 8_240_000_000_000_000_000n
 }));
 
 const merklPayload = (claimed = CLAIMED) => [
@@ -60,6 +62,10 @@ const merklPayload = (claimed = CLAIMED) => [
   }
 ];
 
+vi.mock('@/modules/geo-config/hooks/useJurisdictionLabel', () => ({
+  useJurisdictionLabel: () => 'your jurisdiction'
+}));
+
 vi.mock('wagmi', async importOriginal => {
   const actual = await importOriginal<typeof import('wagmi')>();
   return {
@@ -78,10 +84,9 @@ vi.mock('@/hooks', async importOriginal => {
   return {
     ...actual,
     getTokenDecimals: () => 18,
-    // 8.24 USDS supplied — enough of a position to render the "My position" card.
     useErc4626VaultData: () => ({
-      data: h.vaultUnresolved ? undefined : { userAssets: 8_240_000_000_000_000_000n },
-      error: h.vaultError,
+      data: h.vaultUnresolved ? undefined : { userAssets: h.userAssets },
+      positionReadFailed: h.positionReadFailed,
       mutate: () => {}
     }),
     useVaultMarketData: () => ({ data: { rate: { netRate: 0.05 } } })
@@ -89,6 +94,11 @@ vi.mock('@/hooks', async importOriginal => {
 });
 
 vi.mock('@/modules/ui/components/TokenIcon', () => ({ TokenIcon: () => null }));
+vi.mock('./VaultSupplyCard', () => ({
+  VaultSupplyCard: ({ viewOnly }: { viewOnly: boolean }) => (
+    <div data-testid="vault-supply-card-stub" data-view-only={viewOnly} />
+  )
+}));
 vi.mock('../hooks/useVaultModal', () => ({
   useVaultModal: () => ({ openSupply: () => {}, openWithdraw: () => {} })
 }));
@@ -106,6 +116,7 @@ vi.mock('@/modules/portfolio/hooks/useWalletEarnings', () => ({
 
 import { merklAdapter } from '@/modules/claim';
 import { VaultPositionCard } from './VaultPositionCard';
+import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 import { combineWalletEarnings } from '@/modules/portfolio/earnings/combineWalletEarnings';
 import {
   morphoVaultSourceId,
@@ -141,12 +152,12 @@ const vaultEarnings = (
 
 const usds = { symbol: 'USDS', name: 'USDS', address: { 1: USDS } } as unknown as Token;
 
-const renderCard = () => {
+const renderCard = (access: ProductAccess = 'full') => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <I18nProvider i18n={i18n}>
-        <VaultPositionCard vaultAddress={VAULT} assetToken={usds} vaultName="USDS Flagship" />
+        <VaultPositionCard vaultAddress={VAULT} assetToken={usds} vaultName="USDS Flagship" access={access} />
       </I18nProvider>
     </QueryClientProvider>
   );
@@ -176,11 +187,52 @@ const stubMerkl = (claimed?: string) =>
     vi.fn(async () => new Response(JSON.stringify(merklPayload(claimed)), { status: 200 }))
   );
 
+describe('VaultPositionCard in a restricted region', () => {
+  beforeEach(() => {
+    stubMerkl();
+    h.vaultUnresolved = false;
+    h.positionReadFailed = false;
+    h.userAssets = 8_240_000_000_000_000_000n;
+    earningsHolder.value = vaultEarnings(ok({ usd: 875.1 }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    cleanup();
+    h.userAssets = 8_240_000_000_000_000_000n;
+  });
+
+  it('keeps Withdraw and Claim, without Supply, on a position', async () => {
+    const { settled } = renderCard('withdraw-only');
+    await settled();
+
+    expect(await screen.findByTestId('vault-position-claim')).toBeTruthy();
+    expect(screen.getByTestId('vault-position-withdraw')).toBeTruthy();
+    expect(screen.queryByTestId('vault-position-supply')).toBeNull();
+    expect(screen.getByTestId('withdraw-only-note').textContent).toContain(
+      "Supplying isn't available in your jurisdiction. You can still withdraw your assets."
+    );
+  });
+
+  it('shows the view-only supply card without a position', () => {
+    h.userAssets = 0n;
+    renderCard('view-only');
+    expect(screen.getByTestId('vault-supply-card-stub').dataset.viewOnly).toBe('true');
+  });
+
+  it('holds the slot until the state is known', () => {
+    renderCard('loading');
+
+    expect(screen.getByTestId('vault-position-card-skeleton')).toBeTruthy();
+    expect(screen.queryByTestId('vault-position-withdraw')).toBeNull();
+  });
+});
+
 describe('VaultPositionCard held slot (APP-491)', () => {
   beforeEach(() => {
     stubMerkl();
     h.vaultUnresolved = false;
-    h.vaultError = null;
+    h.positionReadFailed = false;
     earningsHolder.value = vaultEarnings(ok({ usd: 875.1 }));
   });
 
@@ -199,7 +251,7 @@ describe('VaultPositionCard held slot (APP-491)', () => {
 
   it('settles a failed position read on the error card, not an endless skeleton', () => {
     h.vaultUnresolved = true;
-    h.vaultError = new Error('read failed');
+    h.positionReadFailed = true;
     renderCard();
 
     expect(screen.queryByTestId('vault-position-card-error')).not.toBeNull();
@@ -211,7 +263,7 @@ describe('VaultPositionCard claimable rewards (APP-442)', () => {
   beforeEach(() => {
     stubMerkl();
     h.vaultUnresolved = false;
-    h.vaultError = null;
+    h.positionReadFailed = false;
     earningsHolder.value = vaultEarnings(ok({ usd: 875.1 }));
   });
 
