@@ -61,7 +61,7 @@ export type UseWalletDrawerAssetsResult = {
    * couldn't be read: a holder must not be told they can only view.
    */
   earnAccess: ProductAccess | undefined;
-  /** The wallet holds a position Portfolio has no card for: an ended farm, or one without a USD value. */
+  /** The wallet holds an ended farm, which Portfolio has no card for, or holds a position while Portfolio lists none. */
   hasUnlistedPosition: boolean;
   isLoading: boolean;
 };

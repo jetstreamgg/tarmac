@@ -57,10 +57,12 @@ type PositionAction = (() => void) | typeof SWITCH_BLOCKED | undefined;
  * cross-chain Withdraw resolves to `SWITCH_BLOCKED`: that page reads the
  * connected network alone, so it would show no position to withdraw.
  */
-export function usePortfolioPositionActions(): {
+export type PortfolioPositionActions = {
   resolveSupply: ResolvePositionAction;
   resolveWithdraw: (position: SuppliedPosition) => PositionAction;
-} {
+};
+
+export function usePortfolioPositionActions(): PortfolioPositionActions {
   const connectedChainId = useChainId();
   const { isModuleEnabled } = useGeoConfig();
   const { switchChainAsync } = useSwitchChain();

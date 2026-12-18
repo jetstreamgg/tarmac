@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Intent } from '@/lib/enums';
 import { PENDLE_MARKETS } from '@/hooks/pendle/constants';
 import { PortfolioPositionsSection } from './PortfolioPositionsSection';
+import { usePortfolioPositionActions } from '../hooks/usePortfolioPositionActions';
 import type { SuppliedPosition, SuppliedView } from '../helpers/suppliedView';
 import type { IdleView } from '../helpers/idleView';
 import { combineWalletEarnings } from '../earnings/combineWalletEarnings';
@@ -188,12 +189,17 @@ const EARNINGS = walletEarnings([
   proto('stusds', ['stusds'], ok({ usd: 30 }), ok({ usd: 3 }))
 ]);
 
+// The page owns the resolver; here the real one feeds the section.
+function Section(props: Omit<Parameters<typeof PortfolioPositionsSection>[0], 'positionActions'>) {
+  return <PortfolioPositionsSection {...props} positionActions={usePortfolioPositionActions()} />;
+}
+
 function renderSection(positions: SuppliedPosition[], earnings: WalletEarnings = EARNINGS) {
   return render(
     <I18nProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient()}>
         <AnalyticsFlowProvider>
-          <PortfolioPositionsSection
+          <Section
             suppliedView={view(positions)}
             suppliedLoading={false}
             idleView={{ tokens: [] } as unknown as IdleView}

@@ -18,11 +18,11 @@ vi.mock('@tanstack/react-router', () => ({
 
 const renderBanner = (
   state: 'withdraw-only' | 'withdraw-only-unlisted' | 'view-only',
-  { hasEndedFarm = false } = {}
+  { hasEndedFarm = false, hasBlockedWithdraw = false } = {}
 ) =>
   render(
     <I18nProvider i18n={i18n}>
-      <RestrictionBanner state={state} hasEndedFarm={hasEndedFarm} />
+      <RestrictionBanner state={state} hasEndedFarm={hasEndedFarm} hasBlockedWithdraw={hasBlockedWithdraw} />
     </I18nProvider>
   );
 
@@ -68,6 +68,48 @@ describe('RestrictionBanner', () => {
     renderBanner('view-only');
     expect(screen.getByTestId('portfolio-view-only-banner').textContent).toContain(
       'Earn products are view only'
+    );
+  });
+
+  const VERIFIED =
+    "Sky.money Earn products are unavailable in your jurisdiction (identified as US), so you can't add new assets.";
+  const UNVERIFIED = "We couldn't verify your region, so Earn products are unavailable.";
+
+  it.each([
+    [
+      'verified',
+      true,
+      false,
+      `${VERIFIED} Your existing positions are listed below, and you can withdraw from each of them.`
+    ],
+    ['verified', true, true, `${VERIFIED} Your existing positions are listed below.`],
+    [
+      'unverified',
+      false,
+      false,
+      `${UNVERIFIED} Your existing positions are listed below, and you can withdraw from each of them.`
+    ],
+    ['unverified', false, true, `${UNVERIFIED} Your existing positions are listed below.`]
+  ])(
+    'promises a withdrawal from each position only when none is blocked (%s region, blocked: %s)',
+    (_region, isRegionVerified, hasBlockedWithdraw, copy) => {
+      h.geo = { config: { countryCode: isRegionVerified ? 'US' : 'XX' }, isRegionVerified };
+      renderBanner('withdraw-only', { hasBlockedWithdraw });
+      expect(screen.getByTestId('portfolio-withdraw-only-banner').querySelector('p')?.textContent).toBe(copy);
+    }
+  );
+
+  it('keeps the ended farm sentence after the shorter one', () => {
+    renderBanner('withdraw-only', { hasEndedFarm: true, hasBlockedWithdraw: true });
+    expect(screen.getByTestId('portfolio-withdraw-only-banner').querySelector('p')?.textContent).toBe(
+      `${VERIFIED} Your existing positions are listed below. Withdraw from ended rewards on the Earn page.`
+    );
+  });
+
+  it('leaves the other states alone when a withdrawal is blocked', () => {
+    renderBanner('withdraw-only-unlisted', { hasBlockedWithdraw: true });
+    expect(screen.getByTestId('portfolio-withdraw-only-banner').querySelector('p')?.textContent).toBe(
+      `${VERIFIED} You can still withdraw your existing positions from the Earn page.`
     );
   });
 
