@@ -107,6 +107,20 @@ export class RestrictedRegionPage {
     await expect(this.supplyControls()).toHaveCount(0);
   }
 
+  /**
+   * "Learn more" opens the limited access modal in place, without the first
+   * visit's confirmation button, and closing it leaves the page as it was.
+   */
+  async expectLearnMoreOpensModal() {
+    await this.learnMore().click();
+    await expect(this.modal()).toBeVisible();
+    // The only buttons are the modal's close control: no "I understand".
+    await expect(this.modal().getByRole('button')).toHaveCount(1);
+    await this.modalClose().click();
+    await expect(this.modal()).toHaveCount(0);
+    await expect(this.learnMore()).toBeVisible();
+  }
+
   async expectWithdrawOnly() {
     await expect(this.withdrawOnlyBadge()).toBeVisible({ timeout: 30_000 });
     await expect(this.withdrawOnlyNote()).toBeVisible({ timeout: 30_000 });

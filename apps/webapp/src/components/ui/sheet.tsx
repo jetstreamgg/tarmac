@@ -3,6 +3,7 @@ import * as SheetPrimitive from '@radix-ui/react-dialog';
 import { XIcon } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
+import { OpenModalMarker } from '@/hooks/ui/useOpenModals';
 import { useRestoreFocusOnClose } from '@/hooks/ui/useRestoreFocusOnClose';
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -95,6 +96,7 @@ function SheetContent({
         {...restoreFocus}
         {...props}
       >
+        <OpenModalMarker />
         {children}
         {!hideCloseButton && (
           <SheetPrimitive.Close

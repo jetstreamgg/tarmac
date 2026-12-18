@@ -15,6 +15,7 @@ export const restrictedProductContract: TestContract = {
     { action: 'connected, without a position', locator: { testId: 'view-only-badge' } },
     { action: 'availability replaces the rate', locator: { testId: 'product-availability' } },
     { action: 'Learn more replaces Supply', locator: { testId: 'restriction-learn-more' } },
+    { action: 'Learn more opens the limited access modal', locator: { testId: 'limited-access-modal' } },
     { action: 'with a position', locator: { testId: 'withdraw-only-badge' } },
     { action: 'note under Withdraw', locator: { testId: 'withdraw-only-note' } }
   ],

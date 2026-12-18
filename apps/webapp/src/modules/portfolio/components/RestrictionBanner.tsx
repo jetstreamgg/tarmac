@@ -5,7 +5,7 @@ import { retainOnNavigate } from '@/lib/navigation';
 import { ROUTES } from '@/lib/routes';
 import { Button } from '@/components/ui/button';
 import { PromoBanner } from '@/components/product/PromoBanner';
-import { RESTRICTION_LEARN_MORE_URL } from '@/modules/geo-config/constants';
+import { limitedAccessLearnMoreProps } from '@/modules/geo-config/limitedAccessInfo';
 import { NoResults } from '@/modules/icons';
 import { useJurisdictionLabel } from '@/modules/geo-config/hooks/useJurisdictionLabel';
 import type { RestrictionBannerState } from '../helpers/restrictionBanner';
@@ -114,15 +114,14 @@ export function RestrictionBanner({
         </p>
       }
       action={
-        <Button asChild variant="secondary" size="xl" className="w-full shrink-0 md:w-auto">
-          <a
-            href={RESTRICTION_LEARN_MORE_URL}
-            target="_blank"
-            rel="noreferrer"
-            data-testid="portfolio-restriction-learn-more"
-          >
-            <Trans>Learn more</Trans>
-          </a>
+        <Button
+          {...limitedAccessLearnMoreProps}
+          variant="secondary"
+          size="xl"
+          className="w-full shrink-0 md:w-auto"
+          data-testid="portfolio-restriction-learn-more"
+        >
+          <Trans>Learn more</Trans>
         </Button>
       }
     />

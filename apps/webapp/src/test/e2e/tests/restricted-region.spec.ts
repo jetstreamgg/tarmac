@@ -97,6 +97,7 @@ test.describe('Product pages without a position', () => {
 
       await region.connectFromCard();
       await region.expectViewOnly();
+      await region.expectLearnMoreOpensModal();
     });
   }
 });

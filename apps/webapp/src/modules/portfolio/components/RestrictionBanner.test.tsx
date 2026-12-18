@@ -1,9 +1,12 @@
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RESTRICTION_LEARN_MORE_URL } from '@/modules/geo-config/constants';
+import {
+  clearLimitedAccessInfoRequest,
+  useLimitedAccessInfoRequested
+} from '@/modules/geo-config/limitedAccessInfo';
 import { RestrictionBanner } from './RestrictionBanner';
 
 i18n.load('en', {});
@@ -26,8 +29,11 @@ const renderBanner = (
     </I18nProvider>
   );
 
+const requested = () => renderHook(() => useLimitedAccessInfoRequested()).result.current;
+
 describe('RestrictionBanner', () => {
   afterEach(() => {
+    clearLimitedAccessInfoRequest();
     h.geo = { config: { countryCode: 'US' }, isRegionVerified: true };
     cleanup();
   });
@@ -37,10 +43,17 @@ describe('RestrictionBanner', () => {
     const banner = screen.getByTestId('portfolio-withdraw-only-banner');
     expect(banner.textContent).toContain('Your Earn positions are withdraw only');
     expect(banner.textContent).toContain('your jurisdiction (identified as US)');
-    expect(screen.getByRole('link', { name: 'Learn more' }).getAttribute('href')).toBe(
-      RESTRICTION_LEARN_MORE_URL
-    );
   });
+
+  it.each(['withdraw-only', 'withdraw-only-unlisted', 'view-only'] as const)(
+    'asks for the limited access modal from Learn more (%s)',
+    state => {
+      renderBanner(state);
+      expect(screen.queryByRole('link', { name: 'Learn more' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Learn more' }));
+      expect(requested()).toBe(true);
+    }
+  );
 
   it('mentions no ended farm when every position has a card', () => {
     renderBanner('withdraw-only');
