@@ -11,11 +11,13 @@ const TEST_ADDRESS = '0xc12f7C1F2DCE119e2d0b77D65eC479Bfc32b0327' as const;
 // Mutable savings balance — drives which card the router renders. An unresolved
 // read (data undefined) holds the slot: skeleton while in flight, error card if
 // the read failed.
+import { POSITION_RETRY_MS } from '@/components/product/PositionCardSkeleton';
 const h = vi.hoisted(() => ({
   savingsBalance: 0n as bigint,
   savingsUnresolved: false,
   savingsError: null as Error | null,
   positionReadFailed: false,
+  refetchSavings: vi.fn(),
   launch: vi.fn()
 }));
 
@@ -46,7 +48,7 @@ vi.mock('@/hooks', async importOriginal => {
       positionReadFailed: h.positionReadFailed,
       error: h.savingsError,
       isLoading: h.savingsUnresolved && !h.savingsError,
-      mutate: vi.fn(),
+      mutate: h.refetchSavings,
       dataSources: []
     }),
     useTokenBalance: () => ({ data: { value: 0n }, refetch: vi.fn() }),
@@ -157,6 +159,19 @@ describe('SavingsPositionCard — position routing', () => {
     expect(screen.queryByTestId('savings-position-card-error')).not.toBeNull();
     expect(screen.queryByTestId('savings-position-card-skeleton')).toBeNull();
     expect(screen.queryByTestId('savings-supply-card')).toBeNull();
+  });
+
+  // The reads' own retries are spent by now; the card asks again by itself.
+  it('retries the failed read while the error card shows', () => {
+    vi.useFakeTimers();
+    h.refetchSavings.mockClear();
+    h.positionReadFailed = true;
+    renderCard();
+    expect(h.refetchSavings).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(POSITION_RETRY_MS);
+    expect(h.refetchSavings).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 
   // The 0n fallback must not read as an empty position, and an L2

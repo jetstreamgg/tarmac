@@ -25,9 +25,11 @@ const CLAIMED = '20000000000000000';
 
 // Unresolved vault read (data undefined) holds the card slot: skeleton while in
 // flight, error card if the read failed.
+import { POSITION_RETRY_MS } from '@/components/product/PositionCardSkeleton';
 const h = vi.hoisted(() => ({
   vaultUnresolved: false,
   positionReadFailed: false,
+  refetchVault: vi.fn(),
   // 8.24 USDS supplied: enough of a position to render the "My position" card.
   userAssets: 8_240_000_000_000_000_000n
 }));
@@ -87,7 +89,7 @@ vi.mock('@/hooks', async importOriginal => {
     useErc4626VaultData: () => ({
       data: h.vaultUnresolved ? undefined : { userAssets: h.userAssets },
       positionReadFailed: h.positionReadFailed,
-      mutate: () => {}
+      mutate: h.refetchVault
     }),
     useVaultMarketData: () => ({ data: { rate: { netRate: 0.05 } } })
   };
@@ -256,6 +258,20 @@ describe('VaultPositionCard held slot (APP-491)', () => {
 
     expect(screen.queryByTestId('vault-position-card-error')).not.toBeNull();
     expect(screen.queryByTestId('vault-position-card-skeleton')).toBeNull();
+  });
+
+  // The reads' own retries are spent by now; the card asks again by itself.
+  it('retries the failed read while the error card shows', () => {
+    vi.useFakeTimers();
+    h.refetchVault.mockClear();
+    h.vaultUnresolved = true;
+    h.positionReadFailed = true;
+    renderCard();
+    expect(h.refetchVault).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(POSITION_RETRY_MS);
+    expect(h.refetchVault).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });
 

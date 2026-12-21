@@ -13,6 +13,7 @@ const SPK_FARM = '0x173e314C7635B45322cd8Cb14f44b312e079F3af' as const;
 const SKY_FARM = '0x0650CAF159C5A49f711e8169D4336ECB9b950275' as const;
 const WAD = 10n ** 18n;
 
+import { POSITION_RETRY_MS } from '@/components/product/PositionCardSkeleton';
 const h = vi.hoisted(() => ({
   connected: true,
   connect: vi.fn(),
@@ -21,6 +22,8 @@ const h = vi.hoisted(() => ({
   earned: 0n as bigint | undefined,
   earnedError: null as Error | null,
   regionLoading: false,
+  refetchStaked: vi.fn(),
+  refetchEarned: vi.fn(),
   openClaim: vi.fn(),
   openSupply: vi.fn()
 }));
@@ -42,8 +45,8 @@ vi.mock('@/hooks', async importOriginal => {
   return {
     ...actual,
     getTokenDecimals: () => 18,
-    useRewardsSuppliedBalance: () => ({ data: h.staked, error: h.stakedError, mutate: () => {} }),
-    useRewardsRewardsBalance: () => ({ data: h.earned, error: h.earnedError, mutate: () => {} }),
+    useRewardsSuppliedBalance: () => ({ data: h.staked, error: h.stakedError, mutate: h.refetchStaked }),
+    useRewardsRewardsBalance: () => ({ data: h.earned, error: h.earnedError, mutate: h.refetchEarned }),
     useUserRewardsBalance: () => ({ data: undefined }),
     useTokenBalance: () => ({ data: { value: 0n } })
   };
@@ -268,6 +271,22 @@ describe('RewardsPositionCard when the staked balance read fails', () => {
     expect(screen.queryByTestId('rewards-position-card-skeleton')).toBeNull();
   });
 
+  // The reads' own retries are spent by now; the card asks again by itself.
+  it('retries the failed read while the error card shows', () => {
+    vi.useFakeTimers();
+    h.refetchStaked.mockClear();
+    h.refetchEarned.mockClear();
+    h.staked = undefined;
+    h.stakedError = new Error('read failed');
+    renderCard(farm(SPK_FARM, 'SPK'), false, 'full');
+    expect(h.refetchStaked).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(POSITION_RETRY_MS);
+    expect(h.refetchStaked).toHaveBeenCalledTimes(1);
+    expect(h.refetchEarned).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it('keeps the position when only a refetch failed', () => {
     h.staked = 1000n * WAD;
     h.stakedError = new Error('read failed');
@@ -296,6 +315,21 @@ describe('RewardsPositionCard when the rewards read fails', () => {
 
     expect(screen.getByTestId('rewards-position-card-error')).toBeTruthy();
     expect(screen.queryByTestId('rewards-position-card-skeleton')).toBeNull();
+  });
+
+  // The reads' own retries are spent by now; the card asks again by itself.
+  it('retries the failed read while the error card shows', () => {
+    vi.useFakeTimers();
+    h.refetchEarned.mockClear();
+    h.refetchStaked.mockClear();
+
+    renderCard(farm(SPK_FARM, 'SPK'), false, 'loading');
+    expect(h.refetchEarned).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(POSITION_RETRY_MS);
+    expect(h.refetchEarned).toHaveBeenCalledTimes(1);
+    expect(h.refetchStaked).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 
   it('keeps the skeleton while the region itself is still loading', () => {

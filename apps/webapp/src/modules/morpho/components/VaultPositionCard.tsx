@@ -102,7 +102,7 @@ export function VaultPositionCard({
 
   // A failed read is not an empty position, and must not pulse forever either.
   if (isConnected && positionReadFailed) {
-    return <PositionCardError testId="vault-position-card-error" />;
+    return <PositionCardError onRetry={mutateVault} testId="vault-position-card-error" />;
   }
 
   // Hold the card slot until the position read resolves — deciding on the 0n

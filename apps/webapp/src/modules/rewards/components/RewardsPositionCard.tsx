@@ -130,7 +130,7 @@ export function RewardsPositionCard({
 
   // A failed read is not an empty position, and must not pulse forever either.
   if (isConnected && suppliedBalance === undefined && suppliedError) {
-    return <PositionCardError testId="rewards-position-card-error" />;
+    return <PositionCardError onRetry={refresh} testId="rewards-position-card-error" />;
   }
   // Nor is a failed rewards read "nothing to claim": in a restricted region the
   // page can't tell view only from withdraw only without it, and stays `loading`.
@@ -142,7 +142,7 @@ export function RewardsPositionCard({
     rewardsBalance === undefined &&
     rewardsError
   ) {
-    return <PositionCardError testId="rewards-position-card-error" />;
+    return <PositionCardError onRetry={refresh} testId="rewards-position-card-error" />;
   }
 
   // Hold the card slot until the position read resolves — deciding on the 0n

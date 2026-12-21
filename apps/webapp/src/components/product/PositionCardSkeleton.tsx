@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -10,12 +11,48 @@ export function PositionCardSkeleton({ testId = 'position-card-skeleton' }: { te
   return <Skeleton className="h-72 w-full rounded-2xl" data-testid={testId} />;
 }
 
+/** How often a failed position read is tried again while its error card shows. */
+export const POSITION_RETRY_MS = 12_000;
+
 /**
  * Failed-state stand-in for the same slot: the position read errored, so the
  * skeleton would otherwise pulse forever. Same copy convention as the
  * transactions table's error state.
+ *
+ * The reads' own retries have run out by the time this shows, and nothing else
+ * would ask again short of a reload. So while the card is up it calls `onRetry`
+ * (the card's refetch) at a slow, fixed pace; the first read that succeeds
+ * replaces the card, which ends the retries. A hidden tab waits, and retries as
+ * soon as it is shown again.
+ *
+ * A card may show its skeleton while a retry is in flight (a query with no data
+ * goes back to pending); a retry that fails brings this card back, and with it
+ * the next retry.
  */
-export function PositionCardError({ testId = 'position-card-error' }: { testId?: string }) {
+export function PositionCardError({
+  onRetry,
+  testId = 'position-card-error'
+}: {
+  onRetry: () => void;
+  testId?: string;
+}) {
+  const retry = useRef(onRetry);
+  useEffect(() => {
+    retry.current = onRetry;
+  }, [onRetry]);
+
+  useEffect(() => {
+    const retryIfVisible = () => {
+      if (!document.hidden) retry.current();
+    };
+    const interval = setInterval(retryIfVisible, POSITION_RETRY_MS);
+    document.addEventListener('visibilitychange', retryIfVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', retryIfVisible);
+    };
+  }, []);
+
   return (
     <div
       className="bg-bgSecondary text-fgSecondary font-graphik flex h-72 w-full items-center justify-center rounded-2xl p-5 text-center text-sm"

@@ -6,12 +6,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 i18n.load('en', {});
 i18n.activate('en');
 
+import { POSITION_RETRY_MS } from '@/components/product/PositionCardSkeleton';
 const h = vi.hoisted(() => ({
   connected: true,
   connect: vi.fn(),
   suppliedUsds: 0n as bigint,
   unread: false,
-  error: null as Error | null
+  error: null as Error | null,
+  refetch: vi.fn()
 }));
 
 const openSupply = vi.fn();
@@ -55,7 +57,7 @@ vi.mock('@/hooks', async importOriginal => {
             // Per-second RAY rate ≈ 5% APY.
             moduleRate: 1000000001547125957863212448n
           },
-      mutate: () => undefined
+      mutate: h.refetch
     })
   };
 });
@@ -206,6 +208,20 @@ describe('StUsdsPositionCard when the position read fails', () => {
 
     expect(screen.getByTestId('stusds-position-card-error')).toBeTruthy();
     expect(screen.queryByTestId('stusds-position-card-skeleton')).toBeNull();
+  });
+
+  // The reads' own retries are spent by now; the card asks again by itself.
+  it('retries the failed read while the error card shows', () => {
+    vi.useFakeTimers();
+    h.refetch.mockClear();
+    h.unread = true;
+    h.error = new Error('read failed');
+    render(wrap('full'));
+    expect(h.refetch).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(POSITION_RETRY_MS);
+    expect(h.refetch).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 
   it('keeps the position when only a refetch failed', () => {

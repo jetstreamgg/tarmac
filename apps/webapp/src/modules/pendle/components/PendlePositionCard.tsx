@@ -439,7 +439,7 @@ export function PendlePositionCard({
 
   // A failed read is not an empty position: say so on live and matured markets.
   if (isConnected && unreadMarkets.includes(market.marketAddress)) {
-    return <PositionCardError testId="pendle-position-card-error" />;
+    return <PositionCardError onRetry={refresh} testId="pendle-position-card-error" />;
   }
 
   // Hold the card slot until the position read resolves — deciding on the 0n

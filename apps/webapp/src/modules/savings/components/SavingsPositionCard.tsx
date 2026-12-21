@@ -84,7 +84,7 @@ export function SavingsPositionCard({ access }: { access: ProductAccess }) {
 
   // A failed read is not an empty position, and must not pulse forever either.
   if (isConnected && (positionReadFailed || (savingsData === undefined && savingsError))) {
-    return <PositionCardError testId="savings-position-card-error" />;
+    return <PositionCardError onRetry={refreshPosition} testId="savings-position-card-error" />;
   }
 
   // Hold the card slot until the position read resolves — deciding on the 0n

@@ -224,6 +224,9 @@ export function useSavingsData(address?: `0x${string}`): DsrHook {
     refetchUserNstBalance();
     refetchMaxWithdraw();
     refetchSUsdsBalance();
+    // The L2 position is the sUSDS balance converted to USDS: a failed
+    // conversion fails the position read, so a retry has to ask it again.
+    if (isL2ChainId(connectedChainId)) convertedBalance.refetch();
   };
 
   const data = useMemo<SavingsHookData | undefined>(() => {
