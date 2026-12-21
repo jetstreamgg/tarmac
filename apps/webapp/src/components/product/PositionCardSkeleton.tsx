@@ -25,15 +25,18 @@ export const POSITION_RETRY_MS = 12_000;
  * replaces the card, which ends the retries. A hidden tab waits, and retries as
  * soon as it is shown again.
  *
- * A card may show its skeleton while a retry is in flight (a query with no data
- * goes back to pending); a retry that fails brings this card back, and with it
- * the next retry.
+ * Some cards keep this card up while the retry is in flight (their read keeps
+ * its last data); others go back to their skeleton (a query with no data returns
+ * to pending) and remount this card, and with it the next retry, if it failed.
+ * A refetch cancels the one before it, so when `onRetry` returns its promise a
+ * tick is skipped while that retry is still in flight: a slow read is left to
+ * finish instead of being restarted every round.
  */
 export function PositionCardError({
   onRetry,
   testId = 'position-card-error'
 }: {
-  onRetry: () => void;
+  onRetry: () => unknown;
   testId?: string;
 }) {
   const retry = useRef(onRetry);
@@ -42,8 +45,17 @@ export function PositionCardError({
   }, [onRetry]);
 
   useEffect(() => {
+    let inFlight = false;
     const retryIfVisible = () => {
-      if (!document.hidden) retry.current();
+      if (document.hidden || inFlight) return;
+      const pending = retry.current();
+      if (pending instanceof Promise) {
+        inFlight = true;
+        const done = () => {
+          inFlight = false;
+        };
+        pending.then(done, done);
+      }
     };
     const interval = setInterval(retryIfVisible, POSITION_RETRY_MS);
     document.addEventListener('visibilitychange', retryIfVisible);

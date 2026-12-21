@@ -70,7 +70,12 @@ export function VaultPositionCard({
     riskProfile !== undefined &&
     withdrawalsUnavailableFor(riskProfile, marketData?.liquidity, marketData?.totalAssets);
 
-  const { data: vaultData, positionReadFailed, mutate: mutateVault } = useErc4626VaultData({ vaultAddress });
+  const {
+    data: vaultData,
+    hasPosition: holdsVault,
+    positionReadFailed,
+    mutate: mutateVault
+  } = useErc4626VaultData({ vaultAddress });
 
   // Rewards read through the same claim adapter the "Claim rewards" modal uses,
   // so the amount on this card is by construction the amount the modal quotes
@@ -106,8 +111,10 @@ export function VaultPositionCard({
   }
 
   // Hold the card slot until the position read resolves — deciding on the 0n
-  // fallback flashes the supply pitch at users who hold a position.
-  if (access === 'loading' || (isConnected && vaultData === undefined)) {
+  // fallback flashes the supply pitch at users who hold a position. `vaultData`
+  // is defined from the vault's own reads, with the wallet's shares at 0n, while
+  // the wallet's read is pending (as it is on every retry of one that rejected).
+  if (access === 'loading' || (isConnected && (vaultData === undefined || holdsVault === undefined))) {
     return <PositionCardSkeleton testId="vault-position-card-skeleton" />;
   }
 

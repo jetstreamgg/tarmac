@@ -29,6 +29,8 @@ import { POSITION_RETRY_MS } from '@/components/product/PositionCardSkeleton';
 const h = vi.hoisted(() => ({
   vaultUnresolved: false,
   positionReadFailed: false,
+  // The wallet's own shares read is pending (a retry of one that rejected).
+  sharesUnread: false,
   refetchVault: vi.fn(),
   // 8.24 USDS supplied: enough of a position to render the "My position" card.
   userAssets: 8_240_000_000_000_000_000n
@@ -88,6 +90,7 @@ vi.mock('@/hooks', async importOriginal => {
     getTokenDecimals: () => 18,
     useErc4626VaultData: () => ({
       data: h.vaultUnresolved ? undefined : { userAssets: h.userAssets },
+      hasPosition: h.vaultUnresolved || h.sharesUnread ? undefined : h.userAssets > 0n,
       positionReadFailed: h.positionReadFailed,
       mutate: h.refetchVault
     }),
@@ -272,6 +275,18 @@ describe('VaultPositionCard held slot (APP-491)', () => {
     vi.advanceTimersByTime(POSITION_RETRY_MS);
     expect(h.refetchVault).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
+  });
+  // The vault's own reads keep `data` defined, with the wallet's shares at 0n.
+  it('holds the skeleton, not the supply card, while the wallet read is retried', () => {
+    const held = h.userAssets;
+    h.sharesUnread = true;
+    h.userAssets = 0n;
+    renderCard();
+    h.sharesUnread = false;
+    h.userAssets = held;
+
+    expect(screen.queryByTestId('vault-position-card-skeleton')).not.toBeNull();
+    expect(screen.queryByTestId('vault-supply-card-stub')).toBeNull();
   });
 });
 

@@ -72,6 +72,28 @@ describe('PositionCardError', () => {
     expect(second).toHaveBeenCalledTimes(1);
   });
 
+  // A refetch cancels the one before it: a slow read must be left to finish.
+  it('skips a tick while the retry it started is still in flight', async () => {
+    let finish = () => {};
+    const onRetry = vi.fn(() => new Promise<void>(resolve => (finish = resolve)));
+    renderError(onRetry);
+
+    vi.advanceTimersByTime(POSITION_RETRY_MS * 3);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    finish();
+    await vi.advanceTimersByTimeAsync(POSITION_RETRY_MS);
+    expect(onRetry).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries again after a retry that rejected', async () => {
+    const onRetry = vi.fn(() => Promise.reject(new Error('read failed')));
+    renderError(onRetry);
+
+    await vi.advanceTimersByTimeAsync(POSITION_RETRY_MS * 2);
+    expect(onRetry).toHaveBeenCalledTimes(2);
+  });
+
   it('waits while the tab is hidden, and retries when it is shown again', () => {
     const onRetry = vi.fn();
     renderError(onRetry);

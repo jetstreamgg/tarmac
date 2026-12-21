@@ -426,9 +426,7 @@ export function PendlePositionCard({
   const remainingDays = remainingDaysToMaturity(expirySec, nowMs);
   const claimDateLabel = formatMaturity(expirySec);
 
-  const refresh = useCallback(() => {
-    mutateBalances();
-  }, [mutateBalances]);
+  const refresh = useCallback(() => mutateBalances(), [mutateBalances]);
 
   const { openSupply, openWithdraw } = usePendleModal({ onSuccess: refresh });
 

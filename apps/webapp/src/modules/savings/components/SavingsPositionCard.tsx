@@ -53,6 +53,7 @@ export function SavingsPositionCard({ access }: { access: ProductAccess }) {
   const { address, isConnected } = useConnection();
   const {
     data: savingsData,
+    hasPosition: holdsSavings,
     positionReadFailed,
     error: savingsError,
     mutate: mutateSavings
@@ -88,16 +89,22 @@ export function SavingsPositionCard({ access }: { access: ProductAccess }) {
   }
 
   // Hold the card slot until the position read resolves — deciding on the 0n
-  // fallback flashes the supply pitch at users who hold a position.
-  if (access === 'loading' || (isConnected && savingsData === undefined)) {
+  // fallback flashes the supply pitch at users who hold a position. `savingsData`
+  // alone does not say so: it is defined from the rate reads, with the balance
+  // at 0n, while the wallet's own read is pending (as it is on every retry of a
+  // failed one).
+  if (access === 'loading' || (isConnected && (savingsData === undefined || holdsSavings === undefined))) {
     return <PositionCardSkeleton testId="savings-position-card-skeleton" />;
   }
 
   const hasPosition = (savingsData?.userSavingsBalance ?? 0n) > 0n;
   if (!hasPosition) {
-    // The L2 balance is known before its USDS value is: hold the slot rather than
-    // offer the supply card to a holder who can only withdraw.
-    if (access === 'withdraw-only') return <PositionCardSkeleton testId="savings-position-card-skeleton" />;
+    // The L2 balance is known before its USDS value is (and again while a failed
+    // conversion is retried): hold the slot rather than offer the supply card to
+    // a holder.
+    if (access === 'withdraw-only' || (isConnected && holdsSavings)) {
+      return <PositionCardSkeleton testId="savings-position-card-skeleton" />;
+    }
     return <SavingsSupplyCard viewOnly={isSupplyCardViewOnly(access)} onSupply={() => openSupply()} />;
   }
   const withdrawOnly = access === 'withdraw-only';
