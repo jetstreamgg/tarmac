@@ -115,11 +115,11 @@ const loadPage = (
   };
 };
 const learnMore = () => screen.getByRole('button', { name: 'Learn more' });
-const understand = () => screen.queryByRole('button', { name: 'I understand' });
+const understand = () => screen.queryByRole('button', { name: 'I confirm' });
 /** Dismisses the automatic modal, as a returning user has. */
 const seen = (countryCode: string) => {
   load(region(countryCode));
-  fireEvent.click(screen.getByRole('button', { name: 'I understand' }));
+  fireEvent.click(screen.getByRole('button', { name: 'I confirm' }));
   settle();
   cleanup();
 };
@@ -171,7 +171,7 @@ describe('LimitedAccessModal', () => {
   });
 
   describe('opened from Learn more', () => {
-    it('opens without "I understand" for a user who has already seen it', () => {
+    it('opens without "I confirm" for a user who has already seen it', () => {
       seen('US');
       loadPage(region('US'));
       expect(modal()).toBeNull();
@@ -322,7 +322,7 @@ describe('LimitedAccessModal', () => {
   });
 
   it.each([
-    ['I understand', () => fireEvent.click(screen.getByRole('button', { name: 'I understand' }))],
+    ['I confirm', () => fireEvent.click(screen.getByRole('button', { name: 'I confirm' }))],
     ['the close button', () => fireEvent.click(screen.getByTestId('limited-access-modal-close'))],
     ['Escape', () => fireEvent.keyDown(document.activeElement!, { key: 'Escape' })]
   ])('is dismissed by %s and stays away after a reload', (_name, dismiss) => {
@@ -345,7 +345,7 @@ describe('LimitedAccessModal', () => {
 
   it('shows again in another restricted country', () => {
     load(region('US'));
-    fireEvent.click(screen.getByRole('button', { name: 'I understand' }));
+    fireEvent.click(screen.getByRole('button', { name: 'I confirm' }));
     cleanup();
 
     load(region('CA'));
@@ -388,7 +388,7 @@ describe('LimitedAccessModal', () => {
   it('keeps Tab inside the modal', () => {
     load(region('US'));
     const close = screen.getByTestId('limited-access-modal-close');
-    const understand = screen.getByRole('button', { name: 'I understand' });
+    const understand = screen.getByRole('button', { name: 'I confirm' });
 
     understand.focus();
     fireEvent.keyDown(understand, { key: 'Tab' });
@@ -411,7 +411,7 @@ describe('LimitedAccessModal', () => {
     const { update } = load(geo);
     expect(modal()).not.toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'I understand' }));
+    fireEvent.click(screen.getByRole('button', { name: 'I confirm' }));
     settle();
     expect(modal()).toBeNull();
     update(geo);

@@ -114,7 +114,7 @@ export class RestrictedRegionPage {
   async expectLearnMoreOpensModal() {
     await this.learnMore().click();
     await expect(this.modal()).toBeVisible();
-    // The only buttons are the modal's close control: no "I understand".
+    // The only buttons are the modal's close control: no "I confirm".
     await expect(this.modal().getByRole('button')).toHaveCount(1);
     await this.modalClose().click();
     await expect(this.modal()).toHaveCount(0);

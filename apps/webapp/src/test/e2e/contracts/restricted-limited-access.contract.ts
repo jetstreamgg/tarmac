@@ -16,5 +16,5 @@ export const restrictedLimitedAccessContract: TestContract = {
     { action: 'reopen from a Learn more', locator: { testId: 'restriction-learn-more' } }
   ],
   oracle:
-    'modal closes, and stays away on the next page, on connecting a wallet and on reload; a Learn more reopens it without "I understand"'
+    'modal closes, and stays away on the next page, on connecting a wallet and on reload; a Learn more reopens it without "I confirm"'
 };

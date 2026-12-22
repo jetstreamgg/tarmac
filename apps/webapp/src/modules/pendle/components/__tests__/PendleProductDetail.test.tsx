@@ -240,9 +240,11 @@ describe('PendleProductDetail', () => {
     expect(screen.getByRole('link', { name: 'Pendle site' }).getAttribute('href')).toBe(
       'https://pendle.finance/'
     );
-    expect(
-      screen.getByRole('link', { name: 'Learn more in the User Risk Documentation.' }).getAttribute('href')
-    ).toBe('https://docs.sky.money/user-risks');
+    expect(screen.getByRole('link', { name: 'User Risks' }).getAttribute('href')).toBe(
+      'https://docs.sky.money/user-risks'
+    );
+    expect(screen.getByRole('button', { name: 'Eligibility' })).toBeTruthy();
+    expect(about.textContent).not.toContain('Learn more in the User Risk Documentation');
   });
 
   it('says "one day" rather than "1 days" on the last full day', () => {
