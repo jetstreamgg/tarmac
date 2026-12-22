@@ -430,6 +430,19 @@ describe('PendlePositionCard', () => {
       expect(openWithdraw).toHaveBeenCalledTimes(1);
     });
 
+    // Withdraw is the card's main action once Supply is gone, as on the other four products.
+    it.each([
+      ['withdraw-only', true],
+      ['full', false]
+    ] as const)('styles Withdraw as the primary action only when %s', (access, isPrimary) => {
+      h.ptBalance = 100_000n * 10n ** 18n;
+      renderCard(MARKET, access);
+
+      const primary = 'from-button-gradient-start';
+      expect(screen.getByTestId('pendle-position-withdraw').className.includes(primary)).toBe(isPrimary);
+      if (!isPrimary) expect(screen.getByTestId('pendle-position-supply').className).toContain(primary);
+    });
+
     it('keeps the rewards claim beside Withdraw', () => {
       h.ptBalance = 100_000n * 10n ** 18n;
       h.rewards = [{ tokenSymbol: 'USDS', amount: 12.34, formattedAmount: '12.34' }];

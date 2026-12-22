@@ -16,8 +16,10 @@ import {
   useProductNetworks,
   useRewardContractInfo,
   useRewardsChartInfo,
+  useRewardsRewardsBalance,
   useRewardsSuppliedBalance
 } from '@/hooks';
+import { anyPosition } from '@/hooks/shared/anyPosition';
 import { formatDecimalPercentage, formatNumber, formatWholeUsd } from '@/utils';
 import { parseBannerContent } from '@/utils/bannerContentParser';
 import { getBannerById } from '@/data/banners/banners';
@@ -91,9 +93,19 @@ export function RewardsProductDetail({ contract }: { contract: RewardContract })
     address,
     chainId: contract.chainId
   });
+  // A full withdrawal leaves the accrued rewards behind, and they stay
+  // claimable: that wallet is "withdraw only", not "view only" (same query as
+  // the position card's).
+  const { data: rewardsBalance } = useRewardsRewardsBalance({
+    contractAddress: contract.contractAddress as `0x${string}`,
+    address,
+    chainId: contract.chainId
+  });
   const access = usePositionAccess(
     'rewards',
-    suppliedBalance === undefined ? undefined : suppliedBalance > 0n
+    anyPosition(
+      [suppliedBalance, rewardsBalance].map(amount => (amount === undefined ? undefined : amount > 0n))
+    )
   );
 
   const isPointsFarm = contract.rewardToken.symbol === TOKENS.cle.symbol;

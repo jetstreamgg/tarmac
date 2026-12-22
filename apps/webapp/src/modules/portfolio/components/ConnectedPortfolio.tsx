@@ -155,10 +155,15 @@ export function ConnectedPortfolio() {
     writePortfolioDecision(address, portfolioDecision(depositedUsd, idleTotalUsd));
   }, [address, calloutLoading, isPositionsError, balancesError, depositedUsd, idleTotalUsd]);
 
+  // A restricted holder's banner says "Your existing positions are listed
+  // below", so the default is the tab that lists them, whatever their size or
+  // the remembered tab.
   const tab =
     userTab ??
-    cachedDecision?.tab ??
-    (!isLoading && depositedUsd <= SIGNIFICANT_BALANCE_USD ? 'idle' : 'supplied');
+    (restrictionBanner === 'withdraw-only'
+      ? 'supplied'
+      : (cachedDecision?.tab ??
+        (!isLoading && depositedUsd <= SIGNIFICANT_BALANCE_USD ? 'idle' : 'supplied')));
 
   const goToSavings = () => {
     setPendingNavIntent('card', ROUTES.EARN_SAVINGS);
@@ -244,6 +249,7 @@ export function ConnectedPortfolio() {
           idleView={idleView}
           idleSupplyInfo={idleSupplyInfo}
           idleLoading={balancesLoading}
+          hasEarnPosition={hasPosition}
           earnings={earnings}
           positionActions={positionActions}
           tab={tab}

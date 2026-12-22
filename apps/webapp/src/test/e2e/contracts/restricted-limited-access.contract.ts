@@ -12,7 +12,9 @@ export const restrictedLimitedAccessContract: TestContract = {
   preconditions: ['restricted region', 'modal never dismissed in this browser'],
   steps: [
     { action: 'modal opens on page load', locator: { testId: 'limited-access-modal' } },
-    { action: 'dismiss', locator: { testId: 'limited-access-modal-close' } }
+    { action: 'dismiss', locator: { testId: 'limited-access-modal-close' } },
+    { action: 'reopen from a Learn more', locator: { testId: 'restriction-learn-more' } }
   ],
-  oracle: 'modal closes, and stays away on the next page, on connecting a wallet and on reload'
+  oracle:
+    'modal closes, and stays away on the next page, on connecting a wallet and on reload; a Learn more reopens it without "I understand"'
 };

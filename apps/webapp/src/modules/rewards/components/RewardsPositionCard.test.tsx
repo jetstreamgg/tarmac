@@ -19,12 +19,17 @@ const h = vi.hoisted(() => ({
   staked: 0n as bigint | undefined,
   stakedError: null as Error | null,
   earned: 0n as bigint | undefined,
+  earnedError: null as Error | null,
+  regionLoading: false,
   openClaim: vi.fn(),
   openSupply: vi.fn()
 }));
 
 vi.mock('@/modules/geo-config/hooks/useJurisdictionLabel', () => ({
   useJurisdictionLabel: () => 'your jurisdiction'
+}));
+vi.mock('@/modules/geo-config/hooks/useGeoConfig', () => ({
+  useGeoConfig: () => ({ isLoading: h.regionLoading })
 }));
 
 vi.mock('wagmi', async importOriginal => {
@@ -38,7 +43,7 @@ vi.mock('@/hooks', async importOriginal => {
     ...actual,
     getTokenDecimals: () => 18,
     useRewardsSuppliedBalance: () => ({ data: h.staked, error: h.stakedError, mutate: () => {} }),
-    useRewardsRewardsBalance: () => ({ data: h.earned, mutate: () => {} }),
+    useRewardsRewardsBalance: () => ({ data: h.earned, error: h.earnedError, mutate: () => {} }),
     useUserRewardsBalance: () => ({ data: undefined }),
     useTokenBalance: () => ({ data: { value: 0n } })
   };
@@ -217,6 +222,21 @@ describe('RewardsPositionCard in a restricted region', () => {
     expect(h.openClaim).toHaveBeenCalledWith({ kind: 'reward-contract', address: SPK_FARM });
   });
 
+  // The page calls this wallet withdraw only: rewards left to claim count as a
+  // position. The card still has nothing to withdraw and no Supply to offer.
+  it('offers Claim, and no Supply, to a wallet with only rewards left to claim', () => {
+    h.earned = WAD / 4n;
+    renderCard(farm(SPK_FARM, 'SPK'), false, 'withdraw-only');
+
+    expect(screen.getByTestId('rewards-supply-card')).toBeTruthy();
+    expect(screen.getByTestId('product-availability')).toBeTruthy();
+    expect(screen.queryByTestId('rewards-supply-cta')).toBeNull();
+    expect(screen.queryByText('Idle balance')).toBeNull();
+    expect(screen.getByTestId('rewards-supply-claimable').textContent).toBe('0.25');
+    fireEvent.click(screen.getByTestId('rewards-supply-claim'));
+    expect(h.openClaim).toHaveBeenCalledWith({ kind: 'reward-contract', address: SPK_FARM });
+  });
+
   it('drops the notice that points a deprecated farm at the others', () => {
     renderCard(farm(SKY_FARM, 'SKY'), false, 'view-only');
 
@@ -254,5 +274,42 @@ describe('RewardsPositionCard when the staked balance read fails', () => {
     renderCard(farm(SPK_FARM, 'SPK'), false, 'withdraw-only');
 
     expect(screen.getByTestId('rewards-position-withdraw')).toBeTruthy();
+  });
+});
+
+describe('RewardsPositionCard when the rewards read fails', () => {
+  beforeEach(() => {
+    h.staked = 0n;
+    h.earned = undefined;
+    h.earnedError = new Error('read failed');
+  });
+  afterEach(() => {
+    cleanup();
+    h.earned = 0n;
+    h.earnedError = null;
+    h.regionLoading = false;
+  });
+
+  // The page can't tell view only from withdraw only, and stays `loading`.
+  it('shows the error card in a restricted region, not an endless skeleton', () => {
+    renderCard(farm(SPK_FARM, 'SPK'), false, 'loading');
+
+    expect(screen.getByTestId('rewards-position-card-error')).toBeTruthy();
+    expect(screen.queryByTestId('rewards-position-card-skeleton')).toBeNull();
+  });
+
+  it('keeps the skeleton while the region itself is still loading', () => {
+    h.regionLoading = true;
+    renderCard(farm(SPK_FARM, 'SPK'), false, 'loading');
+
+    expect(screen.getByTestId('rewards-position-card-skeleton')).toBeTruthy();
+    expect(screen.queryByTestId('rewards-position-card-error')).toBeNull();
+  });
+
+  it('leaves an unrestricted region with its supply card', () => {
+    renderCard(farm(SPK_FARM, 'SPK'), false, 'full');
+
+    expect(screen.getByTestId('rewards-supply-cta')).toBeTruthy();
+    expect(screen.queryByTestId('rewards-position-card-error')).toBeNull();
   });
 });

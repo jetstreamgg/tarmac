@@ -205,6 +205,7 @@ function renderSection(positions: SuppliedPosition[], earnings: WalletEarnings =
             idleView={{ tokens: [] } as unknown as IdleView}
             idleSupplyInfo={new Map()}
             idleLoading={false}
+            hasEarnPosition
             earnings={earnings}
             tab="supplied"
             onTabChange={() => undefined}

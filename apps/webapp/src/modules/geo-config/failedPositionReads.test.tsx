@@ -236,6 +236,16 @@ describe('Earn marketplace positions', () => {
     const { result } = await renderConnected(useEarnMarketplace);
     await waitFor(() => expect(result.current.hasPosition).toBe(true));
   });
+
+  // `hasPosition` means "something to withdraw" to Portfolio and the wallet
+  // drawer. Rewards a full withdrawal left behind are only claimable, on the
+  // farm's own page. Every unlisted read here, `earned` included, answers WAD.
+  it('does not count farm rewards left to claim as a position', async () => {
+    vi.stubGlobal('fetch', async () => new Response('[]'));
+    balance = 0n;
+    const { result } = await renderConnected(useEarnMarketplace);
+    await waitFor(() => expect(result.current.hasPosition).toBe(false));
+  });
 });
 
 describe('savings positions across chains', () => {

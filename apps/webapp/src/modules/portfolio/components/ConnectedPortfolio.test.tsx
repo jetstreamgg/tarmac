@@ -177,6 +177,7 @@ vi.mock('./StablecoinEarningsCard', () => ({
       data-figures={JSON.stringify({ suppliedView, earnings, products })}
     >
       <button data-testid="pick-supplied-tab" onClick={() => onTabChange('supplied')} />
+      <button data-testid="pick-idle-tab" onClick={() => onTabChange('idle')} />
     </div>
   )
 }));
@@ -339,6 +340,63 @@ describe('ConnectedPortfolio in a restricted region', () => {
     h.geo.restricted = true;
     renderPage();
     expect(blocked()).toBe('false');
+  });
+
+  describe('default tab (the banner says "Your existing positions are listed below")', () => {
+    const tab = () => screen.getByTestId('positions-section').getAttribute('data-tab');
+
+    it('opens a holder on Supplied, however small the position', () => {
+      setSettled({ depositedUsd: 0.5, idleUsd: 5000 });
+      h.geo.restricted = true;
+      renderPage();
+      expect(banner()).toBe('withdraw-only');
+      expect(tab()).toBe('supplied');
+      expect(screen.getByTestId('earnings-card').getAttribute('data-tab')).toBe('supplied');
+    });
+
+    it('opens a holder on Supplied over a remembered Idle tab', () => {
+      writePortfolioDecision(ADDRESS_A, { outcome: 'allocate', tab: 'idle' });
+      setSettled({ depositedUsd: 0.5, idleUsd: 5000 });
+      h.geo.restricted = true;
+      renderPage();
+      expect(tab()).toBe('supplied');
+    });
+
+    it('lets the tab the holder picks in this visit win', () => {
+      setSettled({ depositedUsd: 0.5, idleUsd: 5000 });
+      h.geo.restricted = true;
+      renderPage();
+      fireEvent.click(screen.getByTestId('pick-idle-tab'));
+      expect(tab()).toBe('idle');
+    });
+
+    it('keeps Idle for a restricted wallet with no listed position', () => {
+      setSettled({ depositedUsd: 0, idleUsd: 5000 });
+      h.geo.restricted = true;
+      renderPage();
+      expect(banner()).toBe('view-only');
+      expect(tab()).toBe('idle');
+    });
+
+    it.each([
+      ['a small position', () => {}, 'idle'],
+      [
+        'a remembered Idle tab',
+        () => writePortfolioDecision(ADDRESS_A, { outcome: 'allocate', tab: 'idle' }),
+        'idle'
+      ],
+      [
+        'a remembered Supplied tab',
+        () => writePortfolioDecision(ADDRESS_A, { outcome: 'none', tab: 'supplied' }),
+        'supplied'
+      ]
+    ])('leaves an unrestricted wallet as it was: %s', (_name, remember, expected) => {
+      remember();
+      setSettled({ depositedUsd: 0.5, idleUsd: 5000 });
+      renderPage();
+      expect(banner()).toBeNull();
+      expect(tab()).toBe(expected);
+    });
   });
 
   it('says view only without a position', () => {
