@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { i18n } from '@lingui/core';
+import { I18nProvider } from '@lingui/react';
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
+import type { ReactElement, ReactNode } from 'react';
 import {
   custom,
   decodeFunctionData,
@@ -26,6 +28,11 @@ import {
 import { PENDLE_MARKETS } from '@/hooks/pendle/constants';
 import { useAllPendleUserAssets } from '@/hooks/pendle/useAllPendleUserAssets';
 import { useMultiChainSavingsBalances } from '@/hooks/savings/useMultiChainSavingsBalances';
+import {
+  POSITION_RETRY_MS,
+  PositionCardError,
+  PositionCardSkeleton
+} from '@/components/product/PositionCardSkeleton';
 
 // What each product's position read reports when the RPC fails. wagmi, viem and
 // the hooks are real; only the node behind them is fake, because how a failed
@@ -49,6 +56,8 @@ let failing: Hex[] = [];
 /** Contracts whose own call fails while the rest of its batch succeeds. */
 let revertingTargets: string[] = [];
 let balance = WAD;
+/** Requests the node has received. */
+let requests = 0;
 
 const selectorOf = (data: Hex) => data.slice(0, 10) as Hex;
 
@@ -61,6 +70,7 @@ const answer = (data: Hex): Hex => {
 
 const request = async ({ method, params }: { method: string; params?: unknown }) => {
   if (method !== 'eth_call') throw new Error(`unexpected ${method}`);
+  requests += 1;
   const { data } = (params as [{ data: Hex }])[0];
   if (selectorOf(data) !== AGGREGATE3) {
     if (failing.includes(selectorOf(data))) throw new Error('RPC down');
@@ -80,7 +90,7 @@ const request = async ({ method, params }: { method: string; params?: unknown })
   });
 };
 
-async function renderConnected<T>(hook: () => T, chainId: 1 | 8453 = mainnet.id) {
+async function connectedWrapper(chainId: 1 | 8453 = mainnet.id) {
   const transport = custom({ request }, { retryCount: 0 });
   const config = createConfig({
     chains: [mainnet, base, arbitrum, optimism, unichain],
@@ -101,19 +111,31 @@ async function renderConnected<T>(hook: () => T, chainId: 1 | 8453 = mainnet.id)
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     </WagmiProvider>
   );
+  return { wrapper, client };
+}
+
+async function renderConnected<T>(hook: () => T, chainId: 1 | 8453 = mainnet.id) {
+  const { wrapper, client } = await connectedWrapper(chainId);
   const { result } = renderHook(hook, { wrapper });
   const refetch = () => act(() => client.refetchQueries());
   return { result, refetch };
+}
+
+async function renderUiConnected(ui: ReactElement) {
+  const { wrapper } = await connectedWrapper();
+  return render(<I18nProvider i18n={i18n}>{ui}</I18nProvider>, { wrapper });
 }
 
 beforeEach(() => {
   failing = [];
   revertingTargets = [];
   balance = WAD;
+  requests = 0;
 });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe('Pendle position read', () => {
@@ -367,5 +389,80 @@ describe('rewards and stUSDS position reads', () => {
     await refetch();
     await waitFor(() => expect(result.current.error).toBeTruthy());
     expect(result.current.data).toBeDefined();
+  });
+});
+
+// The error card asks again on its own, so a read that comes back replaces it
+// without a reload. The slot below is a product card's own three-way choice.
+describe('a failed position read behind the error card', () => {
+  i18n.load('en', {});
+  i18n.activate('en');
+
+  function FarmSlot() {
+    const { data, error, mutate } = useRewardsSuppliedBalance({
+      contractAddress: FARM,
+      address: USER,
+      chainId: 1
+    });
+    if (data === undefined && error) return <PositionCardError onRetry={mutate} />;
+    if (data === undefined) return <PositionCardSkeleton />;
+    return <span data-testid="position">{String(data)}</span>;
+  }
+
+  const pass = (intervals = 1) => act(() => vi.advanceTimersByTime(POSITION_RETRY_MS * intervals));
+  /** Lets a request that was just sent, if any, reach the node. */
+  const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 50)));
+
+  beforeEach(() => {
+    // Only the card's pace is faked: wagmi and react-query run on real time.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  });
+
+  it('retries while the read keeps failing, then shows the position and stops', async () => {
+    failing = [BALANCE_OF];
+    await renderUiConnected(<FarmSlot />);
+    await waitFor(() => expect(screen.getByTestId('position-card-error')).toBeTruthy());
+    await settle();
+    const failed = requests;
+
+    // Still down: asked again, once, and the card stays.
+    await pass();
+    await waitFor(() => expect(requests).toBe(failed + 1));
+    await settle();
+    expect(screen.getByTestId('position-card-error')).toBeTruthy();
+
+    failing = [];
+    await pass();
+    await waitFor(() => expect(screen.getByTestId('position').textContent).toBe(String(WAD)));
+    expect(screen.queryByTestId('position-card-error')).toBeNull();
+
+    const recovered = requests;
+    await pass(5);
+    await settle();
+    expect(requests).toBe(recovered);
+  });
+
+  it('stops retrying when the card unmounts', async () => {
+    failing = [BALANCE_OF];
+    const { unmount } = await renderUiConnected(<FarmSlot />);
+    await waitFor(() => expect(screen.getByTestId('position-card-error')).toBeTruthy());
+    await settle();
+    const failed = requests;
+
+    unmount();
+    await pass(5);
+    await settle();
+    expect(requests).toBe(failed);
+  });
+
+  it('adds no request when nothing failed', async () => {
+    await renderUiConnected(<FarmSlot />);
+    await waitFor(() => expect(screen.getByTestId('position')).toBeTruthy());
+    await settle();
+    const loaded = requests;
+
+    await pass(5);
+    await settle();
+    expect(requests).toBe(loaded);
   });
 });

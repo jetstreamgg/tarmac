@@ -200,7 +200,7 @@ export function StUsdsPositionCard({ access }: { access: ProductAccess }) {
 
   // A failed read is not an empty position, and must not pulse forever either.
   if (isConnected && stUsdsData === undefined && stUsdsError) {
-    return <PositionCardError testId="stusds-position-card-error" />;
+    return <PositionCardError onRetry={refresh} testId="stusds-position-card-error" />;
   }
 
   // Hold the card slot until the position read resolves — deciding on the 0n

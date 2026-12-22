@@ -23,6 +23,7 @@ const MARKET: PendleMarketConfig = {
   usdsEquivalence: 'pegged'
 };
 
+import { POSITION_RETRY_MS } from '@/components/product/PositionCardSkeleton';
 const h = vi.hoisted(() => ({
   chainId: 1,
   balanceChainIds: [] as (number | undefined)[],
@@ -30,6 +31,7 @@ const h = vi.hoisted(() => ({
   connect: vi.fn(),
   ptBalance: 0n as bigint,
   unread: false,
+  refetchBalances: vi.fn(),
   walletBalance: 0n as bigint,
   // The API's expiry stat — display-only (dates, progress). The matured
   // branch keys on the registry's market.expiry, so these specs reach it by
@@ -77,7 +79,7 @@ vi.mock('@/hooks', async importOriginal => {
       unreadMarkets: h.unread ? [MARKET.marketAddress] : [],
       isLoading: false,
       error: undefined,
-      mutate: () => undefined,
+      mutate: h.refetchBalances,
       dataSources: []
     }),
     usePendleClaimableRewards: () => ({
@@ -415,6 +417,19 @@ describe('PendlePositionCard', () => {
       expect(screen.queryByTestId('pendle-matured-closed-card')).toBeNull();
       cleanup();
     }
+  });
+
+  // The reads' own retries are spent by now; the card asks again by itself.
+  it('retries the failed read while the error card shows', () => {
+    vi.useFakeTimers();
+    h.refetchBalances.mockClear();
+    h.unread = true;
+    renderCard(MARKET, 'full');
+    expect(h.refetchBalances).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(POSITION_RETRY_MS);
+    expect(h.refetchBalances).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 
   describe('in a restricted region', () => {
