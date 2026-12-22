@@ -15,7 +15,7 @@ const NOT_AVAILABLE: AccessItem[] = ['browse', 'supply', 'stake', 'convert'];
 
 function Region({ children, lists }: { children: ReactNode; lists: ReactNode }) {
   return (
-    <div className="flex flex-col gap-6 px-5 pt-6 pb-5 sm:px-8 sm:pb-8">
+    <div className="flex flex-col gap-6 px-5 pt-6 sm:px-8">
       <p className="text-fgSecondary text-xs leading-[18px]">{children}</p>
       {lists}
     </div>
@@ -50,7 +50,7 @@ const TABS = [
             </Trans>
           </p>
         </div>
-        <div className="px-5 pt-3 pb-5 sm:px-8 sm:pb-8">
+        <div className="px-5 pt-3 sm:px-8">
           <Button asChild variant="secondary" size="xl" className="w-full">
             <a href={TERMS_OF_USE_ELIGIBILITY_URL} target="_blank" rel="noopener noreferrer">
               <span>
@@ -126,8 +126,13 @@ function EligibilityTabs() {
         </TabsList>
       </div>
       {/* One panel that follows the tab, so the carrier can ease the card
-          between the tabs' heights as the transaction modal does its steps. */}
-      <TabsContent value={tab.id} data-testid="eligibility-modal-panel">
+          between the tabs' heights as the transaction modal does its steps.
+          The card's bottom padding is the panel's, not the tabs' own: the
+          carrier lets a leaving tab show 4px past its edge (its
+          overflow-clip-margin), and flush against the card's bottom that made
+          the card scrollable for the length of the switch, flashing a
+          scrollbar that pushed the content aside. */}
+      <TabsContent value={tab.id} className="pb-5 sm:pb-8" data-testid="eligibility-modal-panel">
         <ModalStepCarrier activeKey={tab.id} layers={[{ key: tab.id, content: tab.content }]} />
       </TabsContent>
     </Tabs>

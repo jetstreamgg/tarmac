@@ -191,6 +191,22 @@ describe('EligibilityModal', () => {
     expect(items(region.getByTestId('access-list-unavailable'))).toEqual(ALL_UNAVAILABLE);
   });
 
+  // The carrier's 4px clip margin counts as scrollable overflow while a tab
+  // leaves. Flush against the card's bottom it flashed a scrollbar on every
+  // switch, so the bottom padding has to sit outside it, on the panel.
+  it('keeps the bottom padding outside the height carrier', async () => {
+    loadPage();
+    openModal();
+    await panel();
+
+    const tabPanel = screen.getByTestId('eligibility-modal-panel');
+    expect(tabPanel.className).toContain('pb-5');
+    expect(tabPanel.className).toContain('sm:pb-8');
+    const carrier = tabPanel.firstElementChild as HTMLElement;
+    expect(carrier.className).toContain('overflow-clip');
+    expect(carrier.outerHTML).not.toMatch(/\bpb-/);
+  });
+
   it('closes from the close button and reopens on General', async () => {
     loadPage();
     openModal();
