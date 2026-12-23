@@ -63,6 +63,8 @@ export interface UsePsmConversionResult {
   prepared: boolean;
   isLoading: boolean;
   error: Error | null;
+  /** The engine's prepare failure alone, without a past write's error. */
+  prepareError: Error | null;
   execute: () => void;
   currentCallIndex: number;
   reset: (onCleared?: () => void) => void;
@@ -266,6 +268,7 @@ export function usePsmConversion({
     prepared: activeHook.prepared,
     isLoading: activeHook.isLoading,
     error: activeHook.error,
+    prepareError: activeHook.prepareError,
     execute: activeHook.execute,
     currentCallIndex: activeHook.currentCallIndex,
     reset: activeHook.reset,

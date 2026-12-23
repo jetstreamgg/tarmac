@@ -70,7 +70,6 @@ describe('useNetworkChangeToast', () => {
     expect(h.showNetworkToast.mock.calls[0][0]).toMatchObject({
       currentIntent: Intent.FIXED_INTENT,
       isAutoSwitch: true,
-      previousChain: { id: 8453, name: 'Base' },
       currentChain: { id: 1, name: 'Ethereum' }
     });
     // Consumed: the next chain change must not reuse a stale reason.

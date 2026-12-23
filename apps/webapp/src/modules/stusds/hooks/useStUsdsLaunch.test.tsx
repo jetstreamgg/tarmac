@@ -15,7 +15,6 @@ const TEST_ADDRESS = '0xc12f7C1F2DCE119e2d0b77D65eC479Bfc32b0327' as const;
 // `vi.mock` factories so they can close over it.
 const h = vi.hoisted(() => ({
   capturedCalls: [] as RawCall[],
-  capturedWrite: null as CapturedWrite | null,
   nativeAllowance: 0n as bigint | undefined,
   curveHasAllowance: { USDS: false, stUSDS: false } as Record<string, boolean>
 }));
@@ -26,13 +25,6 @@ type RawCall = {
   functionName: string;
   args: readonly unknown[];
   value?: bigint;
-};
-
-type CapturedWrite = {
-  address: `0x${string}`;
-  functionName: string;
-  args: readonly unknown[];
-  enabled: boolean;
 };
 
 vi.mock('wagmi', async importOriginal => {
@@ -69,23 +61,6 @@ vi.mock('@/hooks/shared/useTransactionFlow', () => ({
       execute: () => undefined,
       currentCallIndex: 0,
       reset: () => undefined
-    };
-  }
-}));
-
-// The native withdraw is a plain write — capture its params at the
-// useWriteContractFlow seam (the D6 pattern for non-batch engines).
-vi.mock('@/hooks/shared/useWriteContractFlow', () => ({
-  useWriteContractFlow: (params: CapturedWrite) => {
-    if (params.enabled) h.capturedWrite = params;
-    return {
-      error: null,
-      prepareError: null,
-      isLoading: false,
-      prepared: !!params.enabled,
-      execute: () => undefined,
-      data: undefined,
-      retryPrepare: () => undefined
     };
   }
 }));
@@ -191,7 +166,6 @@ function captureOrchestratorCalls(params: StUsdsEngineParams): RawCall[] {
 describe('useStUsdsLaunch — native supply calldata parity', () => {
   beforeEach(() => {
     h.capturedCalls = [];
-    h.capturedWrite = null;
     h.nativeAllowance = 0n;
     h.curveHasAllowance = { USDS: false, stUSDS: false };
   });
@@ -219,8 +193,18 @@ describe('useStUsdsLaunch — native supply calldata parity', () => {
     // Byte-for-byte: target, selector + encoded args, value.
     expect(orch.map(normalize)).toEqual(engineCalls.map(normalize));
     expect(orch.map(c => c.functionName)).toEqual(['approve', 'deposit']);
-    // deposit(amount, receiver[, referral]) — referral appended only when > 0.
-    expect(orch[1].args.slice(0, 2)).toEqual([AMOUNT, TEST_ADDRESS]);
+    // deposit(amount, receiver, referral) — the referral is always passed (APP-322).
+    expect(orch[1].args).toEqual([AMOUNT, TEST_ADDRESS, REFERRAL_CODE]);
+  });
+
+  it('passes the referral even when the configured code is 0', () => {
+    h.capturedCalls = [];
+    h.nativeAllowance = HAS_ALLOWANCE;
+    const engine = renderHook(() => useBatchStUsdsDeposit({ amount: AMOUNT, referral: 0, enabled: true }));
+    const deposit = h.capturedCalls.find(c => c.functionName === 'deposit');
+    engine.unmount();
+
+    expect(deposit?.args).toEqual([AMOUNT, TEST_ADDRESS, 0]);
   });
 
   it('elides the approve WITH an existing allowance (deposit only)', () => {
@@ -383,10 +367,9 @@ describe('useStUsdsLaunch — Curve withdraw slippage baseline', () => {
   });
 });
 
-describe('useStUsdsLaunch — native withdraw params parity (useWriteContractFlow seam)', () => {
+describe('useStUsdsLaunch — native withdraw params parity', () => {
   beforeEach(() => {
     h.capturedCalls = [];
-    h.capturedWrite = null;
     h.nativeAllowance = HAS_ALLOWANCE;
     h.curveHasAllowance = { USDS: false, stUSDS: false };
   });
@@ -402,8 +385,9 @@ describe('useStUsdsLaunch — native withdraw params parity (useWriteContractFlo
         expectedOutput: AMOUNT
       })
     );
-    expect(h.capturedWrite?.functionName).toBe('withdraw');
-    expect(h.capturedWrite?.args).toEqual([AMOUNT, TEST_ADDRESS, TEST_ADDRESS]);
+    expect(h.capturedCalls).toHaveLength(1);
+    expect(h.capturedCalls[0].functionName).toBe('withdraw');
+    expect(h.capturedCalls[0].args).toEqual([AMOUNT, TEST_ADDRESS, TEST_ADDRESS]);
     unmount();
   });
 
@@ -417,9 +401,10 @@ describe('useStUsdsLaunch — native withdraw params parity (useWriteContractFlo
         expectedOutput: AMOUNT
       })
     );
-    expect(h.capturedWrite?.functionName).toBe('redeem');
+    expect(h.capturedCalls).toHaveLength(1);
+    expect(h.capturedCalls[0].functionName).toBe('redeem');
     // Shares from the mocked position (42 stUSDS), not the entered USDS amount.
-    expect(h.capturedWrite?.args).toEqual([parseUnits('42', 18), TEST_ADDRESS, TEST_ADDRESS]);
+    expect(h.capturedCalls[0].args).toEqual([parseUnits('42', 18), TEST_ADDRESS, TEST_ADDRESS]);
     expect(result.current.steps).toEqual(['Withdraw USDS']);
     unmount();
   });

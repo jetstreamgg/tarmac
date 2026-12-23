@@ -127,6 +127,8 @@ function renderFailedFlow(error: Error, hash = ''): ReturnType<typeof useTransac
   );
   fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
   expect(screen.getAllByText('Confirm in the wallet').length).toBeGreaterThan(0);
+  // An engine reports a hash only for a write the wallet accepted (onStart).
+  if (hash) act(() => cb.onStart(hash));
   act(() => cb.onError(error, hash));
   return cb;
 }

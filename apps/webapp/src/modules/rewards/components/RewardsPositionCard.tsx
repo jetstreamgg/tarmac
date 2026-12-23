@@ -15,7 +15,7 @@ import {
 import { formatNumber, projectAnnualEarnings } from '@/utils';
 import { Button } from '@/components/ui/button';
 import { PositionHero } from '@/components/product/PositionHero';
-import { PositionCardSkeleton } from '@/components/product/PositionCardSkeleton';
+import { PositionCardError, PositionCardSkeleton } from '@/components/product/PositionCardSkeleton';
 import {
   ProductActions,
   ProductFigure,
@@ -32,11 +32,17 @@ import { useRewardsModal, type RewardsModalArgs } from '../hooks/useRewardsModal
 import { rewardContractDisplayName } from '../helpers/rewardContractDisplayName';
 import { RewardsSupplyCard } from './RewardsSupplyCard';
 import { NO_VALUE } from '@/lib/constants';
+import { WithdrawOnlyNote } from '@/modules/geo-config/components/ProductRestriction';
+import { useGeoConfig } from '@/modules/geo-config/hooks/useGeoConfig';
+import { isSupplyCardViewOnly, type ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
 /**
  * Position-aware action card for the rewards product page (ProductDetailTemplate
  * `position` slot). The staked balance picks the card:
  *  - no position (incl. disconnected) → the no-position "Supply" entry card.
+ *    A full withdrawal calls `withdraw()`, not `exit()`, so it leaves the
+ *    accrued rewards behind: with `earned > 0` that card also carries the
+ *    unclaimed amount and a Claim button (APP-689).
  *  - has position → the "My position" summary below, with Supply / Claim rewards
  *    / Withdraw buttons that each open their shared modal. Claim goes through
  *    the D5 claim panel scoped to this contract (`{kind: 'reward-contract'}`).
@@ -49,28 +55,43 @@ import { NO_VALUE } from '@/lib/constants';
 export function RewardsPositionCard({
   contract,
   isPointsFarm,
-  rate
+  rate,
+  access
 }: {
   contract: RewardContract;
   /** Farms rewarding off-chain points (Chronicle). */
   isPointsFarm: boolean;
   /** Reward rate as a decimal fraction; undefined/0 renders "–". */
   rate?: number;
+  /**
+   * What the user's region allows: a restricted one drops Supply from both
+   * cards, and holds the slot until the state is known.
+   */
+  access: ProductAccess;
 }) {
   const { address, isConnected } = useConnection();
+  const { isLoading: isRegionLoading } = useGeoConfig();
   const contractAddress = contract.contractAddress as `0x${string}`;
   const chainId = contract.chainId;
   const decimals = getTokenDecimals(contract.supplyToken, chainId);
   const isDeprecated = isDeprecatedRewardContract(contractAddress, chainId);
 
-  const { data: suppliedBalance, mutate: mutateSupplied } = useRewardsSuppliedBalance({
+  const {
+    data: suppliedBalance,
+    error: suppliedError,
+    mutate: mutateSupplied
+  } = useRewardsSuppliedBalance({
     contractAddress,
     address,
     chainId
   });
   // On-chain accrued rewards (earned) — drives the Claim gate. Zero forever on
   // points farms, so the Claim button never shows there.
-  const { data: rewardsBalance, mutate: mutateRewards } = useRewardsRewardsBalance({
+  const {
+    data: rewardsBalance,
+    error: rewardsError,
+    mutate: mutateRewards
+  } = useRewardsRewardsBalance({
     contractAddress,
     address,
     chainId
@@ -107,30 +128,28 @@ export function RewardsPositionCard({
     rate
   };
 
+  // A failed read is not an empty position, and must not pulse forever either.
+  if (isConnected && suppliedBalance === undefined && suppliedError) {
+    return <PositionCardError onRetry={refresh} testId="rewards-position-card-error" />;
+  }
+  // Nor is a failed rewards read "nothing to claim": in a restricted region the
+  // page can't tell view only from withdraw only without it, and stays `loading`.
+  if (
+    isConnected &&
+    !isRegionLoading &&
+    access === 'loading' &&
+    suppliedBalance !== undefined &&
+    rewardsBalance === undefined &&
+    rewardsError
+  ) {
+    return <PositionCardError onRetry={refresh} testId="rewards-position-card-error" />;
+  }
+
   // Hold the card slot until the position read resolves — deciding on the 0n
   // fallback flashes the supply pitch at users who hold a position.
-  if (isConnected && suppliedBalance === undefined) {
+  if (access === 'loading' || (isConnected && suppliedBalance === undefined)) {
     return <PositionCardSkeleton testId="rewards-position-card-skeleton" />;
   }
-
-  const staked = suppliedBalance ?? 0n;
-  const hasPosition = staked > 0n;
-  if (!hasPosition) {
-    return (
-      <RewardsSupplyCard
-        contract={contract}
-        isPointsFarm={isPointsFarm}
-        rate={rate}
-        // Deprecated farms are withdraw/claim-only; no supply entry point.
-        onSupply={isDeprecated ? undefined : () => openSupply(modalArgs)}
-      />
-    );
-  }
-
-  // Position value in supply-token units (USDS is $1-pegged, so it doubles as
-  // the USD value used for the projection).
-  const positionValue = parseFloat(formatUnits(staked, decimals));
-  const projectedEarnings = projectAnnualEarnings(positionValue, rate);
 
   const rewardSymbol = contract.rewardToken.symbol;
   const accruedRewards =
@@ -142,10 +161,41 @@ export function RewardsPositionCard({
           }
         )
       : NO_VALUE;
+  const hasClaimable = (rewardsBalance ?? 0n) > 0n;
+  const onClaim = () => openClaim({ kind: 'reward-contract', address: contractAddress });
+
+  const staked = suppliedBalance ?? 0n;
+  const hasPosition = staked > 0n;
+  const withdrawOnly = access === 'withdraw-only';
+  // With nothing staked, "withdraw only" means rewards left to claim: the card
+  // still has no Supply to offer.
+  const viewOnly = isSupplyCardViewOnly(access) || (withdrawOnly && !hasPosition);
+  if (!hasPosition) {
+    return (
+      <RewardsSupplyCard
+        contract={contract}
+        isPointsFarm={isPointsFarm}
+        rate={rate}
+        // Deprecated farms are withdraw/claim-only; no supply entry point.
+        onSupply={isDeprecated ? undefined : () => openSupply(modalArgs)}
+        // Rewards a full withdrawal left behind stay claimable from here.
+        unclaimed={hasClaimable ? { amount: accruedRewards, onClaim } : undefined}
+        // With no Supply the card would otherwise read as a pitch with no way to act on it.
+        // It points at the other farms, which a restricted region can't supply to either.
+        showDeprecatedNotice={isDeprecated && !viewOnly}
+        viewOnly={viewOnly}
+      />
+    );
+  }
+
+  // Position value in supply-token units (USDS is $1-pegged, so it doubles as
+  // the USD value used for the projection).
+  const positionValue = parseFloat(formatUnits(staked, decimals));
+  const projectedEarnings = projectAnnualEarnings(positionValue, rate);
+
   const accruedPoints = pointsData?.rewardBalance
     ? formatNumber(parseFloat(pointsData.rewardBalance), { maxDecimals: 2, compact: true })
     : NO_VALUE;
-  const hasClaimable = (rewardsBalance ?? 0n) > 0n;
 
   const supplyIcon = (
     <TokenIcon
@@ -218,12 +268,12 @@ export function RewardsPositionCard({
       actions={
         /* Supply / Claim rewards / Withdraw — each opens its shared modal. */
         <div className="flex flex-col gap-3">
-          {isDeprecated && (
+          {isDeprecated && !withdrawOnly && (
             <p className="text-fgSecondary text-xs leading-[18px]" data-testid="rewards-position-deprecated">
               <Trans>SKY Rewards have been disabled and other reward options are available.</Trans>
             </p>
           )}
-          {!isDeprecated && (
+          {!isDeprecated && !withdrawOnly && (
             <ProductActions>
               <Button
                 variant="primary"
@@ -238,17 +288,12 @@ export function RewardsPositionCard({
           )}
           <ProductActions>
             {hasClaimable && (
-              <Button
-                variant="secondary"
-                size="l"
-                onClick={() => openClaim({ kind: 'reward-contract', address: contractAddress })}
-                data-testid="rewards-position-claim"
-              >
+              <Button variant="secondary" size="l" onClick={onClaim} data-testid="rewards-position-claim">
                 <Trans>Claim rewards</Trans>
               </Button>
             )}
             <Button
-              variant="secondary"
+              variant={withdrawOnly ? 'primary' : 'secondary'}
               size="l"
               onClick={() => openWithdraw(modalArgs)}
               disabled={!isConnected}
@@ -259,6 +304,7 @@ export function RewardsPositionCard({
           </ProductActions>
         </div>
       }
+      note={withdrawOnly && <WithdrawOnlyNote />}
     />
   );
 }

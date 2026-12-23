@@ -5,6 +5,7 @@ import { Info, X } from 'lucide-react';
 import { ToastSuccessIcon } from '@/components/toast/ToastSuccessIcon';
 import { cn } from '@/lib/cn';
 import { useCookieConsent } from '@/modules/analytics/context/CookieConsentContext';
+import { useToastsExpanded } from './toastStack';
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
@@ -23,6 +24,8 @@ export const BANNER_TOAST_GAP = 12;
 
 const Toaster = ({ className, toastOptions, ...props }: ToasterProps) => {
   const { bannerHeight } = useCookieConsent();
+  // On only while two status toasts are up together (statusToastQueue).
+  const expand = useToastsExpanded();
   const bottomOffset =
     bannerHeight > 0 ? BANNER_BOTTOM_MARGIN + bannerHeight + BANNER_TOAST_GAP : SONNER_DEFAULT_OFFSET;
   const defaultClassNames: ToastClassnames = {
@@ -83,6 +86,7 @@ const Toaster = ({ className, toastOptions, ...props }: ToasterProps) => {
       className={cn('vt-shell-toaster !z-40', className)}
       position="bottom-right"
       visibleToasts={5}
+      expand={expand}
       gap={14}
       // The toaster hangs off the viewport's right edge, which under a scroll
       // lock is the released scrollbar column's outer edge (globals.css);

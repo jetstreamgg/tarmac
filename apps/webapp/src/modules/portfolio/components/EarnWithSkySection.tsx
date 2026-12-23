@@ -19,11 +19,15 @@ const ITEM_BASIS = 'basis-full sm:basis-1/2 desktop:basis-1/3';
  */
 export function EarnWithSkySection({
   products,
-  isLoading
+  isLoading,
+  viewOnly
 }: {
   products: EarnWithSkyProduct[];
   isLoading: boolean;
+  /** The region takes no new supply to Earn products. */
+  viewOnly: boolean;
 }) {
+  const title = viewOnly ? <Trans>Sky products</Trans> : <Trans>Earn with Sky</Trans>;
   const navigate = useNavigate();
   const goToProduct = ({ path, search, hash }: EarnWithSkyDestination) => {
     setPendingNavIntent('card', path);
@@ -38,7 +42,7 @@ export function EarnWithSkySection({
     return (
       <section data-testid="earn-with-sky-section">
         <Heading tag="h2" variant="medium" className="mb-6">
-          <Trans>Earn with Sky</Trans>
+          {title}
         </Heading>
         <CarouselSkeleton />
       </section>
@@ -50,7 +54,7 @@ export function EarnWithSkySection({
       <Carousel opts={{ align: 'start', slidesToScroll: 'auto', containScroll: 'trimSnaps' }}>
         <div className="mb-6 flex items-center justify-between gap-4">
           <Heading tag="h2" variant="medium">
-            <Trans>Earn with Sky</Trans>
+            {title}
           </Heading>
           {/* Only while the cards overflow — on desktop all three fit and the
               comp (2376:225231) draws no arrows. */}

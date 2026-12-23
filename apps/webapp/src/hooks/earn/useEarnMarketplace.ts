@@ -12,6 +12,7 @@ import { ZERO_ADDRESS } from '../constants';
 import { usdsSkyRewardAbi } from '../generated';
 import { usePrices } from '../prices/usePrices';
 import { useOverallSkyData } from '../shared/useOverallSkyData';
+import { anyPosition } from '../shared/anyPosition';
 import { trailingAverageRate, type DailyRatePoint } from '../shared/trailingRate';
 import { useMultiChainSavingsBalances } from '../savings/useMultiChainSavingsBalances';
 import { useSkySavingsRateHistoricData } from '../savings/useSkySavingsRateHistoricData';
@@ -85,6 +86,7 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
   const { data: overallSkyData, isLoading: overallLoading, error: overallError } = useOverallSkyData();
   const {
     data: savingsBalances,
+    hasPosition: holdsSavings,
     isLoading: savingsBalancesLoading,
     error: savingsBalancesError
   } = useMultiChainSavingsBalances({ chainIds: familyChainIds, address });
@@ -204,6 +206,8 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
   } = usePendleMarketsApiData();
   const {
     data: pendleUserAssets,
+    unreadMarkets: unreadPendleMarkets,
+    hasPosition: holdsPendle,
     isLoading: pendleUserAssetsLoading,
     error: pendleUserAssetsError
   } = useAllPendleUserAssets();
@@ -381,10 +385,12 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
               ),
               tvl: stats?.tvl !== undefined ? singleChainAmount(familyMainnetId, stats.tvl) : undefined,
               // The pendle breakdown only lists markets with a non-zero PT
-              // balance — connected users with none still get an explicit 0.
-              position: connected
-                ? singleChainAmount(familyMainnetId, userMarket?.valuationUsd ?? 0)
-                : undefined,
+              // balance — connected users with none still get an explicit 0,
+              // but not when the balance couldn't be read.
+              position:
+                connected && product.address && !unreadPendleMarkets.includes(product.address)
+                  ? singleChainAmount(familyMainnetId, userMarket?.valuationUsd ?? 0)
+                  : undefined,
               isLoading:
                 pendleMarketsLoading ||
                 pendleUserAssetsLoading ||
@@ -456,6 +462,7 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
     pendleUserAssets,
     pendleUserAssetsLoading,
     pendleUserAssetsError,
+    unreadPendleMarkets,
     livePendleMarkets,
     pendleChartResults,
     stUsdsData,
@@ -484,20 +491,50 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
           status: 'matured' as const,
           rate: toRate(undefined),
           rate30d: toRate(undefined),
-          position: connected ? singleChainAmount(familyMainnetId, valueUsd) : undefined,
+          position:
+            connected && product.address && !unreadPendleMarkets.includes(product.address)
+              ? singleChainAmount(familyMainnetId, valueUsd)
+              : undefined,
           claimable: connected && (userMarket?.ptBalance ?? 0n) > 0n,
           isLoading: pendleUserAssetsLoading,
           error: pendleUserAssetsError || null
         };
       });
-  }, [products, address, pendleUserAssets, pendleUserAssetsLoading, pendleUserAssetsError, familyMainnetId]);
+  }, [
+    products,
+    address,
+    pendleUserAssets,
+    unreadPendleMarkets,
+    pendleUserAssetsLoading,
+    pendleUserAssetsError,
+    familyMainnetId
+  ]);
   const positionRows = useMemo(() => [...rows, ...maturedRows], [rows, maturedRows]);
+
+  // From the raw balances, not the rows' USD values: those also read zero when
+  // a price is missing, and drop a farm once it has ended.
+  const hasPosition = address
+    ? anyPosition([
+        holdsSavings,
+        holdsPendle,
+        stUsdsData && stUsdsData.userStUsdsBalance > 0n,
+        ...allRewardContracts.map((_, index) => {
+          const supplied = rewardsBalances?.[index]?.result as bigint | undefined;
+          return supplied === undefined ? undefined : supplied > 0n;
+        }),
+        ...morphoVaultAddressesForHistory.map(vaultAddress => {
+          const userVault = vaultUserAssets.vaults.find(v => v.vaultAddress === vaultAddress);
+          return userVault && userVault.balance > 0n;
+        })
+      ])
+    : undefined;
 
   return {
     rows,
     endedRewardPositions,
     maturedRows,
     positionRows,
+    hasPosition,
     isLoading: rows.some(row => row.isLoading) || maturedRows.some(row => row.isLoading),
     // Every source a row's `position` reads from — balances plus the prices
     // that turn them into USD. Rate/TVL/chart sources (the slow external
@@ -515,6 +552,9 @@ export function useEarnMarketplace(): EarnMarketplaceResult {
       !!rewardsBalancesError ||
       !!vaultUserAssetsError ||
       !!pendleUserAssetsError ||
+      // A failed batch resolves without an error. One unreadable market is
+      // tolerated: it would otherwise block the landing decision for everyone.
+      (unreadPendleMarkets.length > 0 && unreadPendleMarkets.length === PENDLE_MARKETS.length) ||
       !!stUsdsError
   };
 }

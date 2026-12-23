@@ -123,7 +123,7 @@ function StakeChangeSelectionPanel({
     ]
   );
 
-  const { execute, steps, prepared, isLoading, error, usdValue } = useStakeManageLaunch({
+  const { execute, steps, prepared, isLoading, prepareError, usdValue } = useStakeManageLaunch({
     urnIndex: BigInt(urnIndex),
     urnAddress: detail.urnAddress,
     skyToLock: 0n,
@@ -155,7 +155,7 @@ function StakeChangeSelectionPanel({
   }, [updateModalContent, sessionId, urnIndex, kind, steps, execute]);
 
   const confirmDisabled = !changed || !prepared || isLoading;
-  const errorMessage = enginePrepareErrorMessage(prepared, changed && !isLoading ? error : null);
+  const errorMessage = enginePrepareErrorMessage(prepared, changed && !isLoading ? prepareError : null);
 
   useEffect(() => {
     if (txStatus !== TxStatus.IDLE) return;

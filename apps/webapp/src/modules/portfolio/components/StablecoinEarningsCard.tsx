@@ -85,6 +85,7 @@ export function StablecoinEarningsCard({
   idleView,
   idleLoading,
   savingsRate,
+  savingsRestricted,
   earnings,
   products,
   tab,
@@ -94,13 +95,14 @@ export function StablecoinEarningsCard({
   suppliedLoading: boolean;
   idleView: IdleView;
   idleLoading: boolean;
-  /** Current Sky Savings Rate as a decimal fraction (0.0375 = 3.75%), or
-   * undefined when Savings is geo-restricted — the Idle footer then drops the
-   * rate and projection stats instead of pitching a blocked product. */
+  /** Current Sky Savings Rate as a decimal fraction (0.0375 = 3.75%); undefined
+   * until it loads, and the Idle footer then holds back the rate stats. */
   savingsRate?: number;
+  /** The region can't supply to Savings: the Idle footer is dimmed and projects nothing. */
+  savingsRestricted: boolean;
   /** APP-450 wallet earnings driving the Total earned / Earned this month stats. */
   earnings: WalletEarnings;
-  /** Every visible marketplace product: names the rows of the earnings breakdown popup (APP-589). */
+  /** Every marketplace product: names the rows of the earnings breakdown popup (APP-589). */
   products: BreakdownProduct[];
   tab: PortfolioTab;
   onTabChange: (tab: PortfolioTab) => void;
@@ -110,7 +112,12 @@ export function StablecoinEarningsCard({
       <PortfolioTabs tab={tab} onTabChange={onTabChange} />
 
       {tab === 'idle' ? (
-        <IdleContent view={idleView} savingsRate={savingsRate} isLoading={idleLoading} />
+        <IdleContent
+          view={idleView}
+          savingsRate={savingsRate}
+          savingsRestricted={savingsRestricted}
+          isLoading={idleLoading}
+        />
       ) : (
         <SuppliedContent
           view={suppliedView}
@@ -389,10 +396,12 @@ function SuppliedContent({
 function IdleContent({
   view,
   savingsRate,
+  savingsRestricted,
   isLoading
 }: {
   view: IdleView;
   savingsRate?: number;
+  savingsRestricted: boolean;
   isLoading: boolean;
 }) {
   // Hovering a token focuses the card on it (mirrors the Supplied tab).
@@ -476,7 +485,7 @@ function IdleContent({
           <Stat
             key="rate"
             label={<Trans>Sky Savings Rate</Trans>}
-            value={<StatValue>{formatDecimalPercentage(savingsRate)}</StatValue>}
+            value={<StatValue dimmed={savingsRestricted}>{formatDecimalPercentage(savingsRate)}</StatValue>}
           />
         )}
         {displayProjected !== undefined && (
@@ -484,22 +493,26 @@ function IdleContent({
             key="projected"
             label={<Trans>Projected 1Y yield</Trans>}
             value={
-              <span className={STAT_ROW}>
-                <GainValue value={displayProjected} className={LABEL_4} rolling />
-                <StatInfoGlyph testId="projected-yield-info">
-                  <Trans>
-                    Projections assume the current Sky Savings Rate remains constant. They do not guarantee
-                    future results. The Sky Savings Rate is variable and can change over time.
-                  </Trans>
-                </StatInfoGlyph>
-              </span>
+              savingsRestricted ? (
+                <StatValue dimmed>{formatUsd(0)}</StatValue>
+              ) : (
+                <span className={STAT_ROW}>
+                  <GainValue value={displayProjected} className={LABEL_4} rolling />
+                  <StatInfoGlyph testId="projected-yield-info">
+                    <Trans>
+                      Projections assume the current Sky Savings Rate remains constant. They do not guarantee
+                      future results. The Sky Savings Rate is variable and can change over time.
+                    </Trans>
+                  </StatInfoGlyph>
+                </span>
+              )
             }
           />
         )}
         <Stat
           key="count"
           label={<Trans>Idle stablecoins</Trans>}
-          value={<StatValue>{view.idleCount}</StatValue>}
+          value={<StatValue dimmed={savingsRestricted}>{view.idleCount}</StatValue>}
         />
       </FooterStats>
     </>
@@ -555,6 +568,8 @@ function EarningsHeadline({
               width={iconSize}
               showChainIcon={false}
               className="h-full w-full"
+              // The headline's only mention of which tokens it sums.
+              alt={symbol}
             />
           ))}
         </IconStack>
@@ -691,9 +706,9 @@ function Stat({ label, value }: { label: ReactNode; value: ReactNode }) {
 }
 
 /** A footer figure; rolls over when it changes (hover focus). */
-function StatValue({ children }: { children: string | number }) {
+function StatValue({ children, dimmed = false }: { children: string | number; dimmed?: boolean }) {
   return (
-    <span className={cn(LABEL_4, 'text-text')}>
+    <span className={cn(LABEL_4, dimmed ? 'text-fgTertiary' : 'text-text')}>
       <RollingValue value={children} speed="stat" />
     </span>
   );

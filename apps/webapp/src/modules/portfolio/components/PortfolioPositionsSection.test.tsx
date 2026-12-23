@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
 import { AnalyticsFlowProvider } from '@/modules/analytics/context/AnalyticsFlowContext';
@@ -6,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Intent } from '@/lib/enums';
 import { PENDLE_MARKETS } from '@/hooks/pendle/constants';
 import { PortfolioPositionsSection } from './PortfolioPositionsSection';
+import { usePortfolioPositionActions } from '../hooks/usePortfolioPositionActions';
 import type { SuppliedPosition, SuppliedView } from '../helpers/suppliedView';
 import type { IdleView } from '../helpers/idleView';
 import { combineWalletEarnings } from '../earnings/combineWalletEarnings';
@@ -19,10 +21,12 @@ const h = vi.hoisted(() => ({
   openSupply: vi.fn(),
   openWithdraw: vi.fn(),
   chainId: 1,
+  canSwitchChain: true,
   switchChainAsync: vi.fn(),
   setIsAutoSwitching: vi.fn(),
   setAutoSwitchIntent: vi.fn(),
-  ptBalances: {} as Record<string, bigint>
+  ptBalances: {} as Record<string, bigint>,
+  geo: { isLoading: false, restricted: false }
 }));
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => h.navigate }));
@@ -69,14 +73,17 @@ vi.mock('@/modules/ui/context/NetworkSwitchContext', () => ({
   useNetworkSwitch: () => ({
     setIsAutoSwitching: h.setIsAutoSwitching,
     setAutoSwitchIntent: h.setAutoSwitchIntent,
-    canSwitchChain: true
+    canSwitchChain: h.canSwitchChain
   })
 }));
 
 // Unrestricted region: the context's provider-less default answers false for
 // every module, which would resolve all in-place modals to navigation.
 vi.mock('@/modules/geo-config/hooks/useGeoConfig', () => ({
-  useGeoConfig: () => ({ isModuleEnabled: () => true })
+  useGeoConfig: () => ({
+    isLoading: h.geo.isLoading,
+    isModuleEnabled: () => !h.geo.isLoading && !h.geo.restricted
+  })
 }));
 
 // The savings trigger under test — capture its opener.
@@ -182,21 +189,29 @@ const EARNINGS = walletEarnings([
   proto('stusds', ['stusds'], ok({ usd: 30 }), ok({ usd: 3 }))
 ]);
 
+// The page owns the resolver; here the real one feeds the section.
+function Section(props: Omit<Parameters<typeof PortfolioPositionsSection>[0], 'positionActions'>) {
+  return <PortfolioPositionsSection {...props} positionActions={usePortfolioPositionActions()} />;
+}
+
 function renderSection(positions: SuppliedPosition[], earnings: WalletEarnings = EARNINGS) {
   return render(
     <I18nProvider i18n={i18n}>
-      <AnalyticsFlowProvider>
-        <PortfolioPositionsSection
-          suppliedView={view(positions)}
-          suppliedLoading={false}
-          idleView={{ tokens: [] } as unknown as IdleView}
-          idleSupplyInfo={new Map()}
-          idleLoading={false}
-          earnings={earnings}
-          tab="supplied"
-          onTabChange={() => undefined}
-        />
-      </AnalyticsFlowProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <AnalyticsFlowProvider>
+          <Section
+            suppliedView={view(positions)}
+            suppliedLoading={false}
+            idleView={{ tokens: [] } as unknown as IdleView}
+            idleSupplyInfo={new Map()}
+            idleLoading={false}
+            hasEarnPosition
+            earnings={earnings}
+            tab="supplied"
+            onTabChange={() => undefined}
+          />
+        </AnalyticsFlowProvider>
+      </QueryClientProvider>
     </I18nProvider>
   );
 }
@@ -411,6 +426,93 @@ describe('PositionCard — Already earned (APP-450)', () => {
     renderSection([SAVINGS], loading);
     const card = screen.getAllByTestId('position-card')[0];
     expect(within(card).getByTestId('earnings-stat-skeleton')).toBeTruthy();
+  });
+});
+
+describe('PortfolioPositionsSection — restricted region', () => {
+  beforeEach(() => {
+    h.navigate.mockClear();
+    h.openSupply.mockClear();
+    h.openWithdraw.mockClear();
+    h.chainId = 1;
+    h.geo.restricted = true;
+  });
+  afterEach(() => {
+    h.geo = { isLoading: false, restricted: false };
+    h.canSwitchChain = true;
+    cleanup();
+  });
+
+  const SAVINGS_ON_BASE = { ...SAVINGS, chainId: 8453 };
+
+  it('disables Withdraw for a Safe on another network, and says why', () => {
+    h.canSwitchChain = false;
+    renderSection([SAVINGS_ON_BASE]);
+    const button = screen.getByTestId<HTMLButtonElement>('position-card-withdraw');
+
+    expect(button.disabled).toBe(true);
+    expect(screen.getByTestId('position-card-network-hint').textContent).toBe(
+      'This position is on Base. Network switching is managed by your Safe app.'
+    );
+    fireEvent.click(button);
+    expect(h.openWithdraw).not.toHaveBeenCalled();
+    expect(h.navigate).not.toHaveBeenCalled();
+  });
+
+  it('withdraws in place for a Safe on the position network', () => {
+    h.canSwitchChain = false;
+    renderSection([SAVINGS]);
+    fireEvent.click(screen.getByTestId('position-card-withdraw'));
+
+    expect(h.openWithdraw).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('position-card-network-hint')).toBeNull();
+  });
+
+  it('switches network first for a normal wallet on another network', async () => {
+    h.switchChainAsync.mockResolvedValue(undefined);
+    renderSection([SAVINGS_ON_BASE]);
+    expect(screen.queryByTestId('position-card-network-hint')).toBeNull();
+    fireEvent.click(screen.getByTestId('position-card-withdraw'));
+
+    await waitFor(() => expect(h.openWithdraw).toHaveBeenCalledTimes(1));
+    expect(h.switchChainAsync).toHaveBeenCalledWith({ chainId: 8453 });
+  });
+
+  it('offers Withdraw alone, opening the modal in place', () => {
+    renderSection([SAVINGS]);
+    const card = screen.getByTestId('position-card');
+
+    expect(within(card).queryByTestId('position-card-supply')).toBeNull();
+    expect(within(card).queryByTestId('position-card-manage')).toBeNull();
+    fireEvent.click(within(card).getByTestId('position-card-withdraw'));
+
+    expect(h.openWithdraw).toHaveBeenCalledTimes(1);
+    expect(h.navigate).not.toHaveBeenCalled();
+  });
+
+  it('sends Withdraw to the product page when the product has no modal here', () => {
+    renderSection([VAULT]);
+    fireEvent.click(screen.getByTestId('position-card-withdraw'));
+    expect(h.navigate.mock.calls[0][0].to).toBe('/earn/vault');
+  });
+
+  it('keeps the Claim card of a matured position', () => {
+    const market = PENDLE_MARKETS[0];
+    h.ptBalances = { [market.marketAddress]: 5n };
+    renderSection([
+      position({ id: 'fixed', kind: 'fixed', address: market.marketAddress, status: 'matured' })
+    ]);
+    expect(screen.getByTestId('matured-card')).toBeTruthy();
+    expect(screen.queryByTestId('position-card-withdraw')).toBeNull();
+    h.ptBalances = {};
+  });
+
+  it('claims neither state while the region loads', () => {
+    h.geo = { isLoading: true, restricted: false };
+    renderSection([SAVINGS]);
+    expect(screen.getByTestId('position-card-actions-skeleton')).toBeTruthy();
+    expect(screen.queryByTestId('position-card-supply')).toBeNull();
+    expect(screen.queryByTestId('position-card-withdraw')).toBeNull();
   });
 });
 

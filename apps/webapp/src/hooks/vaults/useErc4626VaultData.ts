@@ -3,6 +3,7 @@ import { useReadContracts, useConnection, useChainId } from 'wagmi';
 import { usdsRiskCapitalVaultAbi } from '../generated';
 import { TRUST_LEVELS, TrustLevelEnum, ZERO_ADDRESS } from '../constants';
 import { DataSource, ReadHook } from '../hooks';
+import { keepLastSuccess } from '../shared/keepLastSuccess';
 import { sharesToAssets } from './sharesToAssets';
 import { getEtherscanLink, familyMainnetId } from '@/utils';
 
@@ -34,6 +35,13 @@ export type Erc4626VaultData = {
 
 export type Erc4626VaultDataHook = ReadHook & {
   data?: Erc4626VaultData;
+  /**
+   * Whether the user holds shares; undefined until their balance is read.
+   * `data.userAssets` can't tell: it is 0n while that read is loading or failed.
+   */
+  hasPosition?: boolean;
+  /** The user's position could not be read, and no earlier read stands in for it. */
+  positionReadFailed: boolean;
 };
 
 /**
@@ -80,7 +88,8 @@ export function useErc4626VaultData({
       { ...vaultContract, functionName: 'convertToAssets', args: [10n ** 18n] }
     ],
     query: {
-      enabled: !!vaultAddress
+      enabled: !!vaultAddress,
+      structuralSharing: keepLastSuccess
     }
   });
 
@@ -98,7 +107,8 @@ export function useErc4626VaultData({
       { ...vaultContract, functionName: 'maxRedeem', args: [userAddress || ZERO_ADDRESS] }
     ],
     query: {
-      enabled: !!vaultAddress && !!userAddress
+      enabled: !!vaultAddress && !!userAddress,
+      structuralSharing: keepLastSuccess
     }
   });
 
@@ -159,6 +169,14 @@ export function useErc4626VaultData({
     };
   }, [vaultData, userData]);
 
+  // The position is the user's shares at the vault's exchange rate, so it takes
+  // the vault batch and the user's own balance, but not their `max*` limits.
+  const userSharesRead = userData?.[0]?.status;
+  const hasPosition = parsedData && userSharesRead === 'success' ? parsedData.userAssets > 0n : undefined;
+  const vaultReadFailed = vaultData ? !parsedData : !!vaultError;
+  const userReadFailed = userData ? userSharesRead === 'failure' : !!userError;
+  const positionReadFailed = vaultReadFailed || userReadFailed;
+
   // Data sources for transparency.
   const dataSources: DataSource[] = vaultAddress
     ? [
@@ -174,6 +192,8 @@ export function useErc4626VaultData({
   return {
     isLoading,
     data: parsedData,
+    hasPosition,
+    positionReadFailed,
     error: error || null,
     mutate: refetch,
     dataSources

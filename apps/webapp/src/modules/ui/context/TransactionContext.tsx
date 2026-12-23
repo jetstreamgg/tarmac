@@ -19,7 +19,7 @@ import { toast, toastWithClose } from '@/components/ui/use-toast';
 import { MinimizedTransactionToast } from '@/modules/ui/components/MinimizedTransactionToast';
 import { TransactionNoticeToast } from '@/modules/ui/components/TransactionNoticeToast';
 import { TransactionSuccessToast } from '@/modules/ui/components/TransactionSuccessToast';
-import { useIsSafeWallet, useIsBatchSupported } from '@/hooks';
+import { useIsSafeApp, useIsSafeWallet, useIsBatchSupported } from '@/hooks';
 import { useChainId, useConnection, useChains } from 'wagmi';
 import { chainSwitchTarget } from '@/lib/chainAvailability';
 import { refreshHistoryAfterTx } from '@/lib/historyRefresh';
@@ -36,8 +36,10 @@ import {
   unconfirmedReason
 } from '@/hooks/shared/useTransactionOutcome';
 import { TransactionOutcomeUnknownError } from '@/hooks/shared/useSendBatchTransactionFlow';
+import { isInsufficientFunds } from '@/hooks/shared/isInsufficientFunds';
 import { classifyTransactionError } from '@/modules/analytics/lib/classifyTransactionError';
 import { isUnauthorizedRequestError } from '@/modules/utils/isUnauthorizedRequestError';
+import { isUnreadWalletSend } from '@/modules/utils/isUnreadWalletSend';
 import { isUserRejectedRequestError } from '@/modules/utils/isUserRejectedRequestError';
 import { revertMessage, revertReport } from '@/lib/revertMessages';
 import type {
@@ -255,7 +257,7 @@ type TransactionModalView = {
   hasMinedStep: boolean;
   /** The ERROR on screen is a wallet Reject — the modal words it as declined, not rolled back. */
   userRejected: boolean;
-  /** The ERROR on screen is a send refused before the wallet saw it: nothing of this attempt went out. */
+  /** The ERROR on screen is a send that never went out, or that the wallet never reported sending. */
   refusal: SendRefusal | null;
   /** The ERROR on screen is a send that went out with an outcome the app can't read: it may still mine. */
   unconfirmed: SendUnconfirmed | null;
@@ -341,7 +343,7 @@ export function TransactionProvider({
   const [userRejected, setUserRejected] = useState(false);
   // Same lifecycle: written on every ERROR, so a stale reason never outlives its failure.
   const [failureReason, setFailureReason] = useState<string | undefined>(undefined);
-  // Written with it: the ERROR is a send refused before the wallet saw it.
+  // Written with it: the ERROR is a send that never went out, or that the wallet never reported sending.
   const [refusal, setRefusal] = useState<SendRefusal | null>(null);
   // Written with it: the ERROR ends a send whose outcome can't be read.
   const [unconfirmed, setUnconfirmed] = useState<SendUnconfirmed | null>(null);
@@ -401,7 +403,7 @@ export function TransactionProvider({
   // redeem, the stake takeovers) keep their engine host mounted on the page,
   // so it re-renders after teardown and react-query hands the LIVE mutation
   // the newest options (MutationObserver.setOptions pushes into a pending
-  // Mutation, and useWriteContractFlow's receipt effect closes over the
+  // Mutation, and the engine's receipt effect closes over the
   // current render) — a late callback from an abandoned write would arrive
   // carrying the CURRENT generation and sail through.
   //
@@ -414,6 +416,13 @@ export function TransactionProvider({
   // Hash of the write this session is tracking, latched at onStart, so a
   // settle carrying a DIFFERENT hash is recognisable as another transaction's.
   const writeHashRef = useRef<string | undefined>(undefined);
+  // How far the current attempt's write got: 'none' until a write reaches the
+  // wallet (onMutate), 'inWallet' while it waits there, 'sent' once the wallet
+  // accepted it (onStart). Reset at launch and on Retry, so it answers for the
+  // attempt that failed, not for an earlier step. Not the hash an engine
+  // passes to onError: a sequential engine can hand back the PREVIOUS step's
+  // hash there (its mutation callback closes over the last settled data).
+  const writeStageRef = useRef<'none' | 'inWallet' | 'sent'>('none');
   // Mirrors txStatus for reads inside callbacks (avoids setState-inside-updater impurity).
   const txStatusRef = useRef<TxStatus>(TxStatus.IDLE);
   // In-flight gate latch: the generation whose verdict is currently pending,
@@ -491,6 +500,7 @@ export function TransactionProvider({
     pendingSwitch
   } = useNetworkSwitch();
   const isSafeWallet = useIsSafeWallet();
+  const isSafeApp = useIsSafeApp();
 
   // Enhanced screening for $250k+ transactions (APP-517): warmed as soon as
   // the live USD value crosses the threshold WHILE the flow's own gating
@@ -645,6 +655,7 @@ export function TransactionProvider({
       setTxStatus(TxStatus.IDLE);
       txStatusRef.current = TxStatus.IDLE;
       txHashRef.current = undefined;
+      writeStageRef.current = 'none';
       setCurrentStep(0);
       setHasMinedStep(false);
       hasMinedStepRef.current = false;
@@ -1222,6 +1233,8 @@ export function TransactionProvider({
         resetTransactionProgress();
       }
 
+      // A new attempt: nothing of it has reached the wallet yet.
+      writeStageRef.current = 'none';
       if (configRef.current?.onRetry) {
         configRef.current.onRetry();
         return;
@@ -1264,6 +1277,7 @@ export function TransactionProvider({
       // synchronously from the user's confirm, so it can trust its closure.
       writeGenRef.current = sessionGenRef.current;
       writeHashRef.current = undefined;
+      writeStageRef.current = 'inWallet';
       // The engine taking over ends the gate's turn at the copy and the
       // status: from here the flow's own narration applies (otherwise "sign
       // in your wallet" would hang over the whole transaction), and an
@@ -1304,6 +1318,7 @@ export function TransactionProvider({
     (hash?: string) => {
       if (isStaleWrite(sessionGen)) return;
       writeHashRef.current = hash;
+      writeStageRef.current = 'sent';
       setTxStatus(TxStatus.LOADING);
       txStatusRef.current = TxStatus.LOADING;
       if (hash) {
@@ -1401,6 +1416,12 @@ export function TransactionProvider({
         gatePhaseRef.current === 'signed' &&
         (error instanceof TransactionRefusedError || !isUserRejectedRequestError(error));
       const unknown = error instanceof TransactionOutcomeUnknownError;
+      const refreshAfterPossibleSend = () => {
+        void refreshHistoryAfterTx(queryClient, { chainId: sessionChainRef.current });
+        void queryClient.invalidateQueries({
+          predicate: query => query.queryKey[0] !== 'callsStatus' && query.meta?.history === undefined
+        });
+      };
       // A lost bundle was sent, even when its modal closed back to IDLE first.
       const preWriteRefusal =
         !unknown &&
@@ -1414,10 +1435,7 @@ export function TransactionProvider({
         // session guard, like onSuccess: the modal may have closed mid-send.
         // Not the batch status query itself, whose failure brought us here, nor
         // history, whose refresh lets a first load or a load more finish.
-        void refreshHistoryAfterTx(queryClient, { chainId: sessionChainRef.current });
-        void queryClient.invalidateQueries({
-          predicate: query => query.queryKey[0] !== 'callsStatus' && query.meta?.history === undefined
-        });
+        refreshAfterPossibleSend();
       }
       if (
         preWriteRefusal
@@ -1426,28 +1444,57 @@ export function TransactionProvider({
       ) {
         return;
       }
+      // The wallet never reported sending this attempt's write (APP-722).
+      // Certain when no write reached the wallet: a Retry the engine refused,
+      // or a stalled step, whose call stopped simulating before the wallet saw
+      // it. Otherwise the write sat in the wallet and failed there (its prompt
+      // expired or was closed, its gas estimate or RPC call failed), which is
+      // not proof nothing went out: a send whose response was lost, or a
+      // bundle the wallet ran as separate transactions, can land too.
+      const stalled = isStalledStep(error);
+      const neverBroadcast = writeStageRef.current !== 'sent' || stalled;
+      const surelyNotSent = writeStageRef.current === 'none' || stalled;
+      // The node refused the send: the wallet can't pay its network fee, so
+      // nothing went out, whichever engine sent it.
+      const insufficientFunds = isInsufficientFunds(error);
       setTxStatus(TxStatus.ERROR);
       txStatusRef.current = TxStatus.ERROR;
       const rejected = isUserRejectedRequestError(error);
+      const unauthorized = isUnauthorizedRequestError(error);
+      // The wallet's answer to a send couldn't be read, so it may have gone out anyway.
+      // The Safe App always answers: an error there is its final word.
+      const unread =
+        !isSafeApp && !rejected && !unauthorized && !preWriteRefusal && isUnreadWalletSend(error);
+      const inDoubt = unknown || unread;
+      if (unread) refreshAfterPossibleSend();
       setUserRejected(rejected);
-      setOutcomeUnknown(unknown);
+      setOutcomeUnknown(inDoubt);
       // A Reject has its own copy; a send the wallet didn't allow, or one that reverted, says why.
-      setFailureReason(
-        rejected || unknown
+      const reason =
+        rejected || inDoubt || insufficientFunds
           ? undefined
-          : isUnauthorizedRequestError(error)
+          : unauthorized
             ? t`Your wallet didn't allow this request. Reconnect it and try again.`
-            : revertMessage(error)
-      );
+            : revertMessage(error);
+      setFailureReason(reason);
+      const unconfirmedCopy = insufficientFunds ? undefined : unconfirmedReason(error);
       // A bridge refusal can come on a Retry too, after the first attempt failed.
+      // A write the wallet never reported sending, with nothing more specific
+      // to say, reads as not sent, not rolled back: the rollback copy is for a
+      // transaction the network saw (APP-722).
       setRefusal(
         error instanceof TransactionRefusedError
           ? { reason: error.message, final: error.final }
-          : preWriteRefusal
-            ? { final: false }
-            : null
+          : insufficientFunds
+            ? { final: false, insufficientFunds: true }
+            : preWriteRefusal
+              ? { final: false }
+              : neverBroadcast && !rejected && !inDoubt && !reason && !unconfirmedCopy
+                ? surelyNotSent
+                  ? { final: false }
+                  : { final: false, mayHaveSent: true }
+                : null
       );
-      const unconfirmedCopy = unconfirmedReason(error);
       setUnconfirmed(unconfirmedCopy ? { reason: unconfirmedCopy } : null);
       if (hash) {
         txHashRef.current = hash;
@@ -1537,6 +1584,7 @@ export function TransactionProvider({
     [
       sessionGen,
       isSafeWallet,
+      isSafeApp,
       trackTransactionCompleted,
       startNewFlow,
       isStaleWrite,

@@ -19,7 +19,6 @@ const h = vi.hoisted(() => ({
   capturedCalls: [] as RawCall[],
   activeSupplyExecute: vi.fn(),
   idleSupplyExecute: vi.fn(),
-  withdrawExecute: vi.fn(),
   // USDS -> sUSDS allowance (useSavingsAllowance) and USDC -> PSM-wrapper allowance
   // (useTokenAllowance, keyed on the spender below). Both derivations live inside
   // the engine; the test only controls the on-chain values they read.
@@ -76,19 +75,6 @@ vi.mock('@/hooks/savings/useReadSavingsUsds', async importOriginal => {
     useReadSavingsUsdsBalanceOf: () => ({ data: undefined })
   };
 });
-
-// Withdraw engine seam (mounted unconditionally by the orchestrator, disabled here).
-vi.mock('@/hooks/shared/useWriteContractFlow', () => ({
-  useWriteContractFlow: () => ({
-    error: null,
-    prepareError: null,
-    isLoading: false,
-    prepared: false,
-    execute: h.withdrawExecute,
-    data: undefined,
-    retryPrepare: () => undefined
-  })
-}));
 
 // Capture the Call[] the ACTIVE batch engine hands to the transaction flow. The
 // orchestrator mounts every supply engine (hooks rules); only the routed one is
@@ -204,7 +190,6 @@ describe('useSavingsLaunch — mainnet USDC swap-and-supply calldata parity', ()
     h.capturedCalls = [];
     h.activeSupplyExecute.mockClear();
     h.idleSupplyExecute.mockClear();
-    h.withdrawExecute.mockClear();
     h.usdsAllowance = 0n;
     h.usdcAllowance = 0n;
     h.live = 1n;
@@ -279,7 +264,6 @@ describe('useSavingsLaunch — mainnet USDC swap-and-supply routing + steps', ()
     h.capturedCalls = [];
     h.activeSupplyExecute.mockClear();
     h.idleSupplyExecute.mockClear();
-    h.withdrawExecute.mockClear();
     h.usdsAllowance = 0n;
     h.usdcAllowance = 0n;
     h.live = 1n;
@@ -321,7 +305,6 @@ describe('useSavingsLaunch — mainnet USDC swap-and-supply routing + steps', ()
     act(() => result.current.execute());
     expect(h.activeSupplyExecute).toHaveBeenCalledTimes(1);
     expect(h.idleSupplyExecute).not.toHaveBeenCalled();
-    expect(h.withdrawExecute).not.toHaveBeenCalled();
   });
 });
 

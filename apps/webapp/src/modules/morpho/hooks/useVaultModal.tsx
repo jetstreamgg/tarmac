@@ -1,6 +1,8 @@
 import { useCallback, useId } from 'react';
 import { t } from '@lingui/core/macro';
 import { type Token } from '@/hooks';
+// The leaf module, not the barrel: that re-exports the provider, which pulls in the router.
+import { useSupplyGuard } from '@/modules/geo-config/hooks/useSupplyGuard';
 import { useTransaction } from '@/modules/ui/context/TransactionContext';
 import { MAINNET_FAMILY_CHAIN_IDS } from '@/lib/chainAvailability';
 import { VaultModalForm, type VaultModalPreset } from '../components/VaultModalForm';
@@ -33,11 +35,14 @@ type UseVaultModalOptions = {
  */
 export function useVaultModal({ onSuccess }: UseVaultModalOptions = {}) {
   const { launch } = useTransaction();
+  const canSupply = useSupplyGuard('vaults');
   const supplySessionId = useId();
   const withdrawSessionId = useId();
 
   const openSupply = useCallback(
     (args: VaultModalArgs, preset?: VaultModalPreset) => {
+      // No new supply in a restricted region; withdrawing stays open.
+      if (!canSupply()) return;
       launch({
         title: t`Supply to ${args.vaultName}`,
         transactionTitle: t`Confirm in the wallet`,
@@ -66,7 +71,7 @@ export function useVaultModal({ onSuccess }: UseVaultModalOptions = {}) {
         onSuccess
       });
     },
-    [launch, supplySessionId, onSuccess]
+    [canSupply, launch, supplySessionId, onSuccess]
   );
 
   const openWithdraw = useCallback(

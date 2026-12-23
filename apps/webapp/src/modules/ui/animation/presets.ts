@@ -48,10 +48,8 @@ export const fadeAnimations: Variants = {
   [AnimationLabels.animate]: fadeInAnimate
 };
 
-/** Table filter collapse (Figma 1598:77060) — one duration for the motion and
- * for every hold that must outlive it (e.g. keeping a section mounted so its
- * exits can finish). */
-export const ROW_COLLAPSE_MS = 300;
+/** Table filter collapse (Figma 1598:77060). */
+const ROW_COLLAPSE_MS = 300;
 
 export const rowCollapseTransition: Transition = {
   duration: ROW_COLLAPSE_MS / 1000,

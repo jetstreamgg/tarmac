@@ -5,6 +5,7 @@ import { RemoveScroll } from 'react-remove-scroll';
 import { X } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
 import { Button } from '@/components/ui/button';
+import { OpenModalMarker } from '@/hooks/ui/useOpenModals';
 import { FOCUSABLE_SELECTOR, captureFocusOrigin, restoreFocus } from '@/hooks/ui/useRestoreFocusOnClose';
 
 /**
@@ -152,6 +153,7 @@ export function TakeoverShell({
   // the shell's own column.
   return createPortal(
     <RemoveScroll>
+      <OpenModalMarker />
       <motion.div
         ref={containerRef}
         role="dialog"
