@@ -29,6 +29,7 @@ import { PendleDetailChart } from './PendleDetailChart';
 import { PendlePositionCard } from './PendlePositionCard';
 import { PendleTransactionsTable } from './PendleTransactionsTable';
 import { PendleMaturityProgress } from './PendleMaturityProgress';
+import { USER_RISKS_URL } from '@/lib/constants';
 import { PendleAboutContent } from './PendleAboutContent';
 import { formatTimeLeft } from '../utils/formatTimeLeft';
 import { formatMaturity } from '@/modules/earn/helpers/formatMaturity';
@@ -212,7 +213,7 @@ export function PendleProductDetail({ market }: PendleProductDetailProps) {
       position={<PendlePositionCard market={market} access={access} />}
       details={details}
       afterDetails={{ title: <Trans>Maturity</Trans>, body: <PendleMaturityProgress market={market} /> }}
-      about={{ body: <PendleAboutContent market={market} /> }}
+      about={{ body: <PendleAboutContent market={market} />, learnMoreHref: USER_RISKS_URL }}
       transactions={<PendleTransactionsTable market={market} />}
       transactionsTitle={<Trans>All transactions</Trans>}
     />
