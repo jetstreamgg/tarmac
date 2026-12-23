@@ -341,4 +341,31 @@ describe('computePendleEarnings scenarios', () => {
     expect(result.totalEarned).toEqual({ status: 'notAvailable', reason: 'reconciliation-failed' });
     expect(result.pendleSplit).toBeUndefined();
   });
+
+  // APP-687 (Sentry WEBAPP-KG): the payloads are cast, not validated.
+  it('skips rows, positions and holdings whose market is not a string instead of throwing', () => {
+    const result = compute({
+      gainedPositions: [
+        gained({ market: undefined as unknown as string }),
+        gained({ pnl: { netGain: { usd: 5, asset: 0, eth: 0 }, totalSpent: { usd: 20, asset: 0, eth: 0 } } })
+      ],
+      dashboardPositions: [
+        dashboardChain(
+          [
+            dashboardPosition({ marketId: null as unknown as string }),
+            dashboardPosition({ pt: { valuation: 30, balance: '0' } })
+          ],
+          { open: true }
+        )
+      ],
+      pnlRows: [
+        row({ market: undefined as unknown as string, txHash: '0x1' }),
+        row({ market: 1 as unknown as string, txHash: '0x2' }),
+        row({ profit: { usd: 10 }, txHash: '0x3' })
+      ]
+    });
+    expect(result.earnedThisMonth).toEqual({ status: 'ok', value: { usd: 10 } });
+    // MTM = 30 − 20 + 5
+    expect(result.totalEarned).toEqual({ status: 'ok', value: { usd: 15 } });
+  });
 });

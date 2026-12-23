@@ -1,8 +1,9 @@
 import { ReactNode, useState } from 'react';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, File, MapPin } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
 import { cn } from '@/lib/cn';
 import { stickyRailClasses } from '@/modules/layout/components/shellLayoutClasses';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AppLink } from '@/lib/navigation';
 import { ROUTES } from '@/lib/routes';
@@ -10,6 +11,7 @@ import { recallEarnFilterSearch } from '@/lib/earnFilterMemory';
 import { IconboxStatus } from '@/components/ui/iconbox';
 import { PageHeading } from '@/components/ui/page-header';
 import { BP, useBreakpointIndex } from '@/hooks';
+import { eligibilityInfoButtonProps } from '@/hooks/ui/useEligibilityInfo';
 import { NetworkSelect, useNetworkTitleBadge } from '@/modules/ui/components/NetworkSelect';
 
 /**
@@ -75,7 +77,11 @@ export function DetailValue({ value, loading }: { value?: ReactNode; loading: bo
 
 export interface ProductDetailAbout {
   body: ReactNode;
-  /** When set, a "Learn more in the User Risk Documentation." link is appended to the body. */
+  /**
+   * The product's User Risk Documentation. When set, the action row follows the
+   * body: "User Risks", which opens it, and "Eligibility", which opens the
+   * eligibility modal.
+   */
   learnMoreHref?: string;
 }
 
@@ -221,19 +227,32 @@ function AboutSection({
           that token used to be the legacy lavender (rgba(198,194,255,.8)) and
           read as purple next to the comp's gray — APP-432 item 10. Dark has
           since been flipped onto fg-secondary too, so the two now match. */}
-      <div className="text-fgSecondary font-graphik text-sm leading-[22px]">
-        {about.body}
-        {about.learnMoreHref && (
-          <a
-            href={about.learnMoreHref}
-            target="_blank"
-            rel="noreferrer"
-            className="text-fgBrand focus-visible:outline-focusRing ml-1 rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            <Trans>Learn more in the User Risk Documentation.</Trans>
-          </a>
-        )}
-      </div>
+      <div className="text-fgSecondary font-graphik text-sm leading-[22px]">{about.body}</div>
+      {about.learnMoreHref && (
+        // Figma 5447:219269: equal thirds, 32px under the body. The third
+        // column is left for an action to come; on phones the row is two up.
+        <div
+          className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4"
+          data-testid="product-detail-about-actions"
+        >
+          <Button asChild variant="secondary" size="l">
+            <a href={about.learnMoreHref} target="_blank" rel="noreferrer">
+              <File className="text-fgSecondary" />
+              {/* In a span: as a bare text node the icon would be the button's only
+                  element child, and lose its 8px gap to the size recipe's edge margins. */}
+              <span>
+                <Trans>User Risks</Trans>
+              </span>
+            </a>
+          </Button>
+          <Button variant="secondary" size="l" {...eligibilityInfoButtonProps}>
+            <MapPin className="text-fgSecondary" />
+            <span>
+              <Trans>Eligibility</Trans>
+            </span>
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

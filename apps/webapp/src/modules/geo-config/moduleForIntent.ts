@@ -8,7 +8,7 @@ import type { ModuleId } from './types';
  * The payload's `upgrade` module has no intent of its own here — upgrading is
  * reached through Convert, which is not gated.
  */
-export const INTENT_TO_GEO_MODULE: Partial<Record<Intent, ModuleId>> = {
+const INTENT_TO_GEO_MODULE: Partial<Record<Intent, ModuleId>> = {
   [Intent.SAVINGS_INTENT]: 'savings',
   [Intent.REWARDS_INTENT]: 'rewards',
   [Intent.EXPERT_INTENT]: 'expert',

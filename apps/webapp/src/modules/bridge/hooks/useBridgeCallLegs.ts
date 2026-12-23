@@ -2,6 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useSta
 import type { Address, Call, PublicClient } from 'viem';
 import { extractErrorCode, toError } from '@/hooks/helpers';
 import type { TxMutateVariables } from '@/hooks';
+import type { MinedLeg } from '@/hooks/hooks';
 import {
   TransactionRefusedError,
   TransactionReplacedError,
@@ -83,6 +84,7 @@ export function useBridgeCallLegs({
   onLegPrompt,
   onBundlePrompt,
   onLegFailed,
+  onLegMined,
   getCallbacks
 }: {
   /** No calls while the legs can't be built yet. */
@@ -114,6 +116,8 @@ export function useBridgeCallLegs({
   onBundlePrompt?: (context?: unknown) => (() => void) | undefined;
   /** A leg sent one at a time reverted or was replaced, under `hash`; called after its run ended too. */
   onLegFailed?: (hash: string) => void;
+  /** A leg sent one at a time mined successfully, with the context its run was executed with; called for a detached run too, never for a leg signed after its run ended. */
+  onLegMined?: (leg: MinedLeg, context?: unknown) => void;
   getCallbacks: () => TxCallbacks;
 }) {
   // The sender of the run in progress: no other account may sign its later legs.
@@ -319,6 +323,11 @@ export function useBridgeCallLegs({
       if (variables && !isSend) return;
       issuer.onStart(hash);
       if (hash && variables) void followLate(hash as `0x${string}`, issuer);
+    },
+    onLegMined: (leg, variables) => {
+      const contexts = promptContextsRef.current;
+      if (variables && contexts.has(variables)) onLegMined?.(leg, contexts.get(variables));
+      else onLegMined?.(leg);
     },
     onSuccess: (hash, blockNumber) => {
       setSendRoute(null);

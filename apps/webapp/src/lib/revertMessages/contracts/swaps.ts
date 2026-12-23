@@ -12,7 +12,11 @@ export const curveStUsdsUsdsPoolRevertMessages: RevertMessageMap = {
 // Spark PSM3 on L2s: USDS/USDC to sUSDS follows the sUSDS rate, which moves every block.
 export const psm3RevertMessages: RevertMessageMap = {
   'PSM3/amountOut-too-low': priceMoved,
-  'PSM3/amountIn-too-high': msg`The rate changed, so this swap would cost more than your maximum. Review the new quote and try again.`
+  'PSM3/amountIn-too-high': msg`The rate changed, so this swap would cost more than your maximum. Review the new quote and try again.`,
+  // The PSM3 holds less USDS or sUSDS than the swap pays out (Spark's SafeERC20,
+  // on the PSM3's own `safeTransfer`). The savings and Convert forms gate this
+  // from the PSM3 balances; this covers liquidity that drains after that read.
+  'SafeERC20/transfer-failed': msg`There isn't enough liquidity on this network for this amount right now. Try a smaller amount or a different token.`
 };
 
 // UsdsPsmWrapper, mainnet 0xA188EEC8F81263234dA3622A406892F3D630f98c. `sellGem`

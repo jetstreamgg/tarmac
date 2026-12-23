@@ -3,6 +3,9 @@ import { Trans } from '@lingui/react/macro';
 import { RateInfo } from '@/components/product/RateInfo';
 import { AudioLines, Asterisk, Vault, Droplet, UsersRound } from 'lucide-react';
 import { ROUTES } from '@/lib/routes';
+import { ProductAccessBadge } from '@/modules/geo-config/components/ProductRestriction';
+import { usePositionAccess } from '@/modules/geo-config/hooks/usePositionAccess';
+import { isRestrictedAccess } from '@/modules/geo-config/hooks/useProductAccess';
 import { Intent } from '@/lib/enums';
 import {
   BP,
@@ -10,7 +13,8 @@ import {
   useOverallSkyData,
   useProductNetworks,
   useSavingsData,
-  useSkySavingsRateHistoricData
+  useSkySavingsRateHistoricData,
+  useSkySavingsTotals
 } from '@/hooks';
 import { formatDecimalPercentage, formatNumber } from '@/utils';
 import { parseBannerContent } from '@/utils/bannerContentParser';
@@ -39,8 +43,9 @@ export function SavingsProductDetail() {
   // useSavingsData() call is deduped by TanStack Query). The has-position page
   // gets the `All ▾` transactions filter (Figma 527:7204); the no-position page
   // keeps its full, unfiltered list (Figma 527:7404).
-  const { data: savingsData } = useSavingsData();
+  const { data: savingsData, hasPosition: holdsSavings } = useSavingsData();
   const hasPosition = (savingsData?.userSavingsBalance ?? 0n) > 0n;
+  const access = usePositionAccess('savings', holdsSavings);
   const [txFilter, setTxFilter] = useState<SavingsTxFilter>('all');
 
   // M6.3: the mobile comp (486:20706) keeps the transactions filter visible
@@ -50,6 +55,8 @@ export function SavingsProductDetail() {
   const showTxFilter = hasPosition || isMobile;
 
   const { data: overall, isLoading: overallLoading } = useOverallSkyData();
+  // TVL comes from the endpoint behind the TVL chart, so the two always agree.
+  const { data: totals, isLoading: totalsLoading } = useSkySavingsTotals();
   // "6M Rate" = trailing 6-month average APY. 🔶 confirm semantics with design
   // (trailing average vs forward estimate vs rate-as-of-6-months-ago).
   const { data: rateHistoric, isLoading: rateHistoricLoading } = useSkySavingsRateHistoricData({
@@ -77,11 +84,9 @@ export function SavingsProductDetail() {
   }, [rateHistoric, rateHistoricLoading]);
   const tvl = (
     <DetailValue
-      loading={overallLoading}
+      loading={totalsLoading}
       value={
-        overall?.skySavingsRateTvl
-          ? `$${formatNumber(parseFloat(overall.skySavingsRateTvl), { maxDecimals: 0 })}`
-          : undefined
+        totals?.totalSusds ? `$${formatNumber(parseFloat(totals.totalSusds), { maxDecimals: 0 })}` : undefined
       }
     />
   );
@@ -147,9 +152,10 @@ export function SavingsProductDetail() {
         )
       }}
       title={<Trans>Sky Savings</Trans>}
+      titleBadges={isRestrictedAccess(access) && <ProductAccessBadge access={access} />}
       networkChainIds={networks}
       chart={<SavingsDetailChart />}
-      position={<SavingsPositionCard />}
+      position={<SavingsPositionCard access={access} />}
       details={details}
       about={{
         body: aboutBanner ? parseBannerContent(aboutBanner) : NO_VALUE,

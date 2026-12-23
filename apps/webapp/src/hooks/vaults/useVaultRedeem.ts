@@ -1,7 +1,8 @@
 import { useConnection, useChainId } from 'wagmi';
-import { WriteHook, WriteHookParams } from '../hooks';
+import { BatchWriteHook, BatchWriteHookParams } from '../hooks';
 import { usdsRiskCapitalVaultAbi } from '../generated';
-import { useWriteContractFlow } from '../shared/useWriteContractFlow';
+import { getWriteContractCall, withGas } from '../shared/getWriteContractCall';
+import { useTransactionFlow } from '../shared/useTransactionFlow';
 
 /**
  * Hook for redeeming shares from an ERC-4626 vault.
@@ -34,28 +35,33 @@ export function useVaultRedeem({
   onError = () => null,
   onStart = () => null,
   enabled: activeTabEnabled = true
-}: WriteHookParams & {
+}: Omit<BatchWriteHookParams, 'shouldUseBatch'> & {
   shares: bigint;
   vaultAddress: `0x${string}`;
-}): WriteHook {
+}): BatchWriteHook {
   const { address: connectedAddress, isConnected } = useConnection();
   const chainId = useChainId();
 
   const enabled =
     isConnected && !!shares && shares !== 0n && activeTabEnabled && !!connectedAddress && !!vaultAddress;
 
-  return useWriteContractFlow({
-    address: vaultAddress,
+  // ERC-4626 redeem signature: redeem(uint256 shares, address receiver, address owner)
+  // shares: the amount of vault shares to burn
+  // receiver: who receives the underlying assets (the user)
+  // owner: who owns the shares being burned (the user)
+  const redeemCall = getWriteContractCall({
+    to: vaultAddress,
     abi: usdsRiskCapitalVaultAbi,
     functionName: 'redeem',
-    // ERC-4626 redeem signature: redeem(uint256 shares, address receiver, address owner)
-    // shares: the amount of vault shares to burn
-    // receiver: who receives the underlying assets (the user)
-    // owner: who owns the shares being burned (the user)
-    args: [shares, connectedAddress!, connectedAddress!],
+    args: [shares, connectedAddress!, connectedAddress!]
+  });
+
+  // A single call: it always goes out as one sequential transaction.
+  return useTransactionFlow({
+    calls: vaultAddress ? [withGas(redeemCall, gas)] : [],
     chainId,
-    gas,
     enabled,
+    shouldUseBatch: false,
     onMutate,
     onSuccess,
     onError,

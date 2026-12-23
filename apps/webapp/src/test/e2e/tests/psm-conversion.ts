@@ -307,7 +307,9 @@ export const runPsmConversionTests = async ({ networkName }: { networkName: Netw
   // ─────────────────────────────────────────────────────────────────────────
 
   test.describe('PSM Conversion — Error handling', () => {
-    test('Rejected transaction shows the error state with Back and Retry', async ({ isolatedPage }) => {
+    test('A send that never reaches the network shows the error state with Back and Retry', async ({
+      isolatedPage
+    }) => {
       await openConvert(isolatedPage, networkName);
 
       await isolatedPage.getByTestId('convert-from-amount').fill('5');
@@ -323,9 +325,10 @@ export const runPsmConversionTests = async ({ networkName }: { networkName: Netw
 
       // The failure surfaces in the step list (failed row + inline retry) and the
       // status chip — there is no status subtitle any more (Design QA, Sep 2026).
-      // The chip by testid: a bundled failure also retitles its collapsed step
-      // row "Transaction failed", so a text locator resolves to two elements.
-      await expect(isolatedPage.getByTestId('transaction-status-badge')).toHaveText(/Transaction failed/, {
+      // The wallet never reported the send, so it reads "not confirmed", not
+      // failed (APP-722). The chip by testid: the title and a bundled failure's
+      // collapsed row say "Transaction not confirmed" too.
+      await expect(isolatedPage.getByTestId('transaction-status-badge')).toHaveText(/Not confirmed/, {
         timeout: 60_000
       });
       await expect(isolatedPage.getByRole('button', { name: 'Try again' })).toBeVisible();
