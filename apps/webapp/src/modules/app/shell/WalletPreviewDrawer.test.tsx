@@ -37,7 +37,8 @@ const mocks = vi.hoisted(() => ({
         amountUsd: 1000,
         bestRate: 0.0475,
         multipleVenues: true,
-        canEarn: true
+        canEarn: true,
+        isRestricted: false
       },
       {
         symbol: 'USDC',
@@ -46,7 +47,8 @@ const mocks = vi.hoisted(() => ({
         amountUsd: 1000,
         bestRate: 0.0525,
         multipleVenues: true,
-        canEarn: true
+        canEarn: true,
+        isRestricted: false
       },
       {
         symbol: 'USDT',
@@ -55,7 +57,8 @@ const mocks = vi.hoisted(() => ({
         amountUsd: 0,
         bestRate: 0.0425,
         multipleVenues: false,
-        canEarn: true
+        canEarn: true,
+        isRestricted: false
       },
       {
         symbol: 'SKY',
@@ -64,9 +67,11 @@ const mocks = vi.hoisted(() => ({
         amountUsd: 0,
         bestRate: 0.107,
         multipleVenues: false,
-        canEarn: true
+        canEarn: true,
+        isRestricted: false
       }
     ] as WalletDrawerAsset[],
+    earnAccess: 'full',
     totalUsd: 2000,
     isLoading: false
   },

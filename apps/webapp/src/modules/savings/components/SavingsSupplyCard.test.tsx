@@ -8,7 +8,11 @@ i18n.activate('en');
 
 const TEST_ADDRESS = '0xc12f7C1F2DCE119e2d0b77D65eC479Bfc32b0327' as const;
 
-const h = vi.hoisted(() => ({ chainId: 1, connected: true }));
+const h = vi.hoisted(() => ({ chainId: 1, connected: true, connect: vi.fn() }));
+
+vi.mock('@/modules/geo-config/hooks/useJurisdictionLabel', () => ({
+  useJurisdictionLabel: () => 'your jurisdiction'
+}));
 
 vi.mock('posthog-js/react', async () => {
   const posthog = (await import('posthog-js')).default;
@@ -50,6 +54,8 @@ vi.mock('@/modules/ui/context/ConnectedContext', async importOriginal => {
   };
 });
 
+vi.mock('@/modules/ui/hooks/useCustomConnectModal', () => ({ useCustomConnectModal: () => h.connect }));
+
 vi.mock('@/modules/ui/components/ConnectModal', () => ({
   ConnectModal: () => <div data-testid="connect-modal-stub" />
 }));
@@ -60,12 +66,12 @@ import { ConnectThenActProvider, CONTINUATION_DELAY_MS } from '@/modules/ui/cont
 import { SavingsSupplyCard } from './SavingsSupplyCard';
 import { MAINNET_SUPPLY_ORIGINS, L2_SUPPLY_ORIGINS } from './SavingsOriginSelect';
 
-const wrap = (onSupply: () => void) => (
+const wrap = (onSupply: () => void, viewOnly = false) => (
   <I18nProvider i18n={i18n}>
     <AnalyticsFlowProvider>
       <ConnectModalProvider>
         <ConnectThenActProvider>
-          <SavingsSupplyCard onSupply={onSupply} />
+          <SavingsSupplyCard viewOnly={viewOnly} onSupply={onSupply} />
         </ConnectThenActProvider>
       </ConnectModalProvider>
     </AnalyticsFlowProvider>
@@ -174,5 +180,36 @@ describe('SavingsSupplyCard — no-position entry card', () => {
     view.rerender(wrap(onSupply));
     act(() => vi.advanceTimersByTime(CONTINUATION_DELAY_MS));
     expect(onSupply).toHaveBeenCalledTimes(1);
+  });
+
+  it('is view only where the region cannot supply', () => {
+    h.connected = true;
+    render(wrap(vi.fn(), true));
+
+    expect(screen.getByTestId('product-availability').textContent).toBe('Not available in your jurisdiction');
+    // A button that opens the limited access modal in place, not a link away.
+    const learnMore = screen.getByTestId('restriction-learn-more');
+    expect(learnMore.tagName).toBe('BUTTON');
+    expect(learnMore.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(screen.queryByTestId('savings-supply-cta')).toBeNull();
+    expect(screen.queryByText('Idle balance')).toBeNull();
+  });
+
+  it('asks for a wallet where the region cannot supply, without queuing a supply', () => {
+    vi.useFakeTimers();
+    h.connected = false;
+    const onSupply = vi.fn();
+    const { rerender } = render(wrap(onSupply, true));
+
+    expect(screen.getByTestId('product-availability').textContent).toBe('Not available in your jurisdiction');
+    expect(screen.queryByTestId('restriction-learn-more')).toBeNull();
+    expect(screen.queryByTestId('savings-supply-cta')).toBeNull();
+    fireEvent.click(screen.getByTestId('restriction-connect-wallet'));
+    expect(h.connect).toHaveBeenCalledTimes(1);
+
+    h.connected = true;
+    rerender(wrap(onSupply, true));
+    act(() => vi.advanceTimersByTime(CONTINUATION_DELAY_MS * 2));
+    expect(onSupply).not.toHaveBeenCalled();
   });
 });
