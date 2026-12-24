@@ -104,6 +104,11 @@ export type EarnProductRow = EarnProductDescriptor & {
    */
   rate30d: EarnRate;
   tvl?: EarnUsdAmount;
+  /**
+   * The wallet's position, 0 included. Undefined without a wallet, and for a
+   * Fixed Yield market whose balance couldn't be read. Don't rely on that for
+   * other products: a failed savings read gives 0.
+   */
   position?: EarnUsdAmount;
   /**
    * Set on a wound-down product: a matured Pendle market. Such a row carries
@@ -144,8 +149,7 @@ export type EarnMarketplaceResult = {
   rows: EarnProductRow[];
   /**
    * Deprecated farms the wallet still holds a balance in, with the farm's
-   * TVL. Empty while disconnected. NOT geo-gated (neither are `rows`) — the
-   * consumer applies the rewards module's region check.
+   * TVL. Empty while disconnected. NOT geo-gated, like `rows`.
    */
   endedRewardPositions: EndedRewardPosition[];
   /**
@@ -163,6 +167,12 @@ export type EarnMarketplaceResult = {
    * read `rows`.
    */
   positionRows: EarnProductRow[];
+  /**
+   * Whether the wallet holds any Earn position, on any chain of the family,
+   * ended farms and matured markets included. Undefined without a wallet and
+   * until every balance that could change the answer has been read.
+   */
+  hasPosition: boolean | undefined;
   /** True while any row is still loading. Rows fail independently — check per-row error. */
   isLoading: boolean;
   /**
@@ -176,7 +186,10 @@ export type EarnMarketplaceResult = {
    * True when any source feeding `row.position` has errored. A failed source
    * settles as an empty position, indistinguishable from a genuinely empty
    * wallet — consumers that persist or act on the settled totals must skip
-   * when this is set.
+   * when this is set. Fixed Yield sets it only when none of its markets could
+   * be read: a single unreadable market would otherwise block the landing
+   * decision for every wallet. To detect that one, check the row's `position`,
+   * or `hasPosition`.
    */
   isPositionsError: boolean;
 };

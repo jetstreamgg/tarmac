@@ -42,6 +42,12 @@ const ENTER_CLASSES = 'duration-200 delay-150 ease-decelerate';
  * move for ordinary reasons (the opening measurement, a fee resolving, an error
  * message arriving); those land instantly, as they did before this box existed.
  *
+ * Keep at least 4px between this box and the edge of the modal's scroll
+ * container. During a swap the outgoing layer reaches past the box and is
+ * clipped, but the clip margin below still counts as scrollable overflow:
+ * flush against the edge it makes the modal scrollable for the swap, and a
+ * classic scrollbar flashes in and narrows the content.
+ *
  * A persistent layer is animated in CSS rather than by `motion`: wrapping that
  * subtree in a motion component remounts it across re-renders, and the entry
  * body re-registers its portal slot every time it remounts, which loops.

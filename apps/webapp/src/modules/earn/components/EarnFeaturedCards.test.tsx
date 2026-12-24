@@ -68,12 +68,18 @@ const withVisibility = (visibility: Record<string, boolean>) =>
 const renderCards = (
   rows: EarnProductRow[] = [savingsRow, fixedRow],
   onSelect = vi.fn(),
-  products?: typeof HIGHLIGHTED_PRODUCTS
+  products?: typeof HIGHLIGHTED_PRODUCTS,
+  isSupplyRestricted: (row: EarnProductRow) => boolean = () => false
 ) => {
   render(
     <I18nProvider i18n={i18n}>
       <TooltipProvider>
-        <EarnFeaturedCards rows={rows} onSelect={onSelect} products={products} />
+        <EarnFeaturedCards
+          rows={rows}
+          onSelect={onSelect}
+          products={products}
+          isSupplyRestricted={isSupplyRestricted}
+        />
       </TooltipProvider>
     </I18nProvider>
   );
@@ -214,5 +220,31 @@ describe('EarnFeaturedCards — desktop (APP-395)', () => {
 
     expect(screen.queryByTestId('earn-featured-savings-wide')).toBeNull();
     expect(screen.getByTestId('earn-featured-fixed')).toBeTruthy();
+  });
+});
+
+describe('EarnFeaturedCards — supply-restricted products (APP-736)', () => {
+  afterEach(cleanup);
+
+  it('says View on a restricted card, which still opens the product', () => {
+    const onSelect = renderCards([savingsRow, fixedRow], vi.fn(), undefined, row => row.kind === 'savings');
+
+    const savings = within(screen.getByTestId('earn-featured-savings'));
+    expect(savings.queryByRole('button', { name: 'Supply' })).toBeNull();
+    fireEvent.click(savings.getAllByRole('button', { name: 'View' })[0]);
+    expect(onSelect).toHaveBeenCalledWith('savings');
+
+    // The restriction is per product.
+    const fixed = within(screen.getByTestId('earn-featured-fixed'));
+    expect(fixed.queryByRole('button', { name: 'View' })).toBeNull();
+    expect(fixed.getAllByRole('button', { name: 'Supply' })).toHaveLength(2);
+  });
+
+  it('says View on the wide card too', () => {
+    renderCards([savingsRow], vi.fn(), undefined, () => true);
+
+    expect(screen.getByTestId('earn-featured-savings-wide')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'View' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Supply' })).toBeNull();
   });
 });

@@ -11,6 +11,8 @@ import { useWalletAnalytics } from '@/modules/analytics/hooks/useWalletAnalytics
 import { TopNav } from '@/modules/app/shell/TopNav';
 import { MobileNavbar } from '@/modules/app/shell/MobileNavbar';
 import { AppLoaderOverlay, appLoaderRevealClasses, useAppLoader } from '@/modules/app/components/AppLoader';
+import { EligibilityModal } from '@/modules/geo-config/components/EligibilityModal';
+import { LimitedAccessModal } from '@/modules/geo-config/components/LimitedAccessModal';
 import { AppLink } from '@/lib/navigation';
 import { cn } from '@/lib/cn';
 import { shellHeaderClasses, shellHeaderContentClasses, shellSurfaceClasses } from './shellLayoutClasses';
@@ -140,6 +142,8 @@ export function Layout({
           </div>
         </ErrorBoundary>
         <AppLoaderOverlay phase={loaderPhase} mode={coverMode} released={released} onCoverEnd={endCover} />
+        <LimitedAccessModal loaderCovering={loaderPhase === 'cover'} />
+        <EligibilityModal loaderCovering={loaderPhase === 'cover'} />
         {/* The announcement banner joins the chrome reveal so it can't float
             over the cover's bare-background frame. */}
         <div className={appLoaderRevealClasses(loaderPhase, 'chrome', revealAnimated)}>

@@ -3,6 +3,7 @@ import { useReadContracts, useChainId, useConnection } from 'wagmi';
 import { erc20Abi } from 'viem';
 import { familyMainnetId } from '@/utils';
 import { ZERO_ADDRESS } from '../constants';
+import { keepLastSuccess } from '../shared/keepLastSuccess';
 import { PENDLE_MARKETS } from './constants';
 import { PendleUserPtBalances, PendleUserPtBalancesHook } from './pendle';
 
@@ -12,7 +13,9 @@ import { PendleUserPtBalances, PendleUserPtBalancesHook } from './pendle';
  * Returns a record keyed by `marketAddress` exactly as it appears in
  * PENDLE_MARKETS. Consumers should look up balances using the same config
  * entries (e.g. `balances[market.marketAddress]`). Markets the user does not
- * hold are present with `0n`. Drives:
+ * hold are present with `0n`, and so are those whose balance never loaded:
+ * `unreadMarkets` tells the two apart. A failed refetch keeps the last balance.
+ * Drives:
  *   - "My positions" filter on the overview list
  *   - Matured-market hide-unless-held rule
  *   - Balances widget aggregation
@@ -31,7 +34,8 @@ export function usePendleUserPtBalances(): PendleUserPtBalancesHook {
       args: [userAddress || ZERO_ADDRESS] as const
     })),
     query: {
-      enabled: !!userAddress
+      enabled: !!userAddress,
+      structuralSharing: keepLastSuccess
     }
   });
 
@@ -45,9 +49,18 @@ export function usePendleUserPtBalances(): PendleUserPtBalancesHook {
     return balances;
   }, [data]);
 
+  const unreadMarkets = useMemo(
+    () =>
+      PENDLE_MARKETS.filter((_, idx) => (data ? data[idx]?.status !== 'success' : !!error)).map(
+        market => market.marketAddress
+      ),
+    [data, error]
+  );
+
   return {
     isLoading,
     data: parsed,
+    unreadMarkets,
     error,
     mutate: refetch,
     dataSources: []

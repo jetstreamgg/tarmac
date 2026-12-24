@@ -4,7 +4,6 @@ import { FixedIntent, Intent } from '@/lib/enums';
 import { keepSearchFilteredTo } from '@/lib/navigation';
 import { getPendleMarketBySlug } from '@/hooks';
 import { PendleProductDetail } from '@/modules/pendle/components/PendleProductDetail';
-import { requireModuleEnabled } from '@/modules/geo-config/routeGuard';
 import { trackRouteRedirected } from '@/modules/analytics/lib/trackRouteRedirected';
 
 // Market details render full-width through the ProductDetailTemplate (E1).
@@ -16,7 +15,7 @@ import { trackRouteRedirected } from '@/modules/analytics/lib/trackRouteRedirect
 // fallback filters the marketplace to fixed (APP-542).
 export const Route = createFileRoute('/_shell/earn/fixed/$slug')({
   // `!preload` keeps link-hover preloads from emitting phantom redirects.
-  beforeLoad: async ({ context, params, location, search, preload }) => {
+  beforeLoad: ({ params, location, preload }) => {
     const market = getPendleMarketBySlug(params.slug);
     if (!market) {
       if (!preload) {
@@ -24,9 +23,6 @@ export const Route = createFileRoute('/_shell/earn/fixed/$slug')({
       }
       throw redirect({ to: '/earn', search: keepSearchFilteredTo(Intent.FIXED_INTENT), replace: true });
     }
-    // Slug validity resolves first, so an unknown slug still lands on the
-    // marketplace rather than implying the market exists but is restricted.
-    await requireModuleEnabled(context.queryClient, 'fixed', location.searchStr, search);
   },
   component: PendleMarketDetail,
   staticData: { fixedIntent: FixedIntent.MARKET_INTENT }

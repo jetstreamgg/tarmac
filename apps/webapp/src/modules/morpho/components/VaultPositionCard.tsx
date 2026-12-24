@@ -31,6 +31,8 @@ import { merklAdapter, useClaimRewardsModal } from '@/modules/claim';
 import { useVaultModal } from '../hooks/useVaultModal';
 import { VaultSupplyCard } from './VaultSupplyCard';
 import { NO_VALUE, USER_RISKS_VAULTS_URL } from '@/lib/constants';
+import { WithdrawOnlyNote } from '@/modules/geo-config/components/ProductRestriction';
+import { isSupplyCardViewOnly, type ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 
 /**
  * Position-aware action card for the vault product page (ProductDetailTemplate
@@ -44,11 +46,17 @@ import { NO_VALUE, USER_RISKS_VAULTS_URL } from '@/lib/constants';
 export function VaultPositionCard({
   vaultAddress,
   assetToken,
-  vaultName
+  vaultName,
+  access
 }: {
   vaultAddress: `0x${string}`;
   assetToken: Token;
   vaultName: string;
+  /**
+   * What the user's region allows: a restricted one drops Supply from both
+   * cards, and holds the slot until the state is known.
+   */
+  access: ProductAccess;
 }) {
   const chainId = useChainId();
   const { isConnected } = useConnection();
@@ -62,7 +70,12 @@ export function VaultPositionCard({
     riskProfile !== undefined &&
     withdrawalsUnavailableFor(riskProfile, marketData?.liquidity, marketData?.totalAssets);
 
-  const { data: vaultData, error: vaultError, mutate: mutateVault } = useErc4626VaultData({ vaultAddress });
+  const {
+    data: vaultData,
+    hasPosition: holdsVault,
+    positionReadFailed,
+    mutate: mutateVault
+  } = useErc4626VaultData({ vaultAddress });
 
   // Rewards read through the same claim adapter the "Claim rewards" modal uses,
   // so the amount on this card is by construction the amount the modal quotes
@@ -92,15 +105,17 @@ export function VaultPositionCard({
   // Per-vault inputs for the supply/withdraw modal (passed at open time).
   const modalArgs = { vaultAddress, assetToken, vaultName, netRate };
 
+  // A failed read is not an empty position, and must not pulse forever either.
+  if (isConnected && positionReadFailed) {
+    return <PositionCardError onRetry={mutateVault} testId="vault-position-card-error" />;
+  }
+
   // Hold the card slot until the position read resolves — deciding on the 0n
-  // fallback flashes the supply pitch at users who hold a position. A failed
-  // read settles on the error card rather than pulsing forever.
-  if (isConnected && vaultData === undefined) {
-    return vaultError ? (
-      <PositionCardError testId="vault-position-card-error" />
-    ) : (
-      <PositionCardSkeleton testId="vault-position-card-skeleton" />
-    );
+  // fallback flashes the supply pitch at users who hold a position. `vaultData`
+  // is defined from the vault's own reads, with the wallet's shares at 0n, while
+  // the wallet's read is pending (as it is on every retry of one that rejected).
+  if (access === 'loading' || (isConnected && (vaultData === undefined || holdsVault === undefined))) {
+    return <PositionCardSkeleton testId="vault-position-card-skeleton" />;
   }
 
   const userAssets = vaultData?.userAssets ?? 0n;
@@ -113,10 +128,12 @@ export function VaultPositionCard({
         netRate={netRate}
         rateData={marketData?.rate}
         withdrawalsUnavailable={withdrawalsUnavailable}
+        viewOnly={isSupplyCardViewOnly(access)}
         onSupply={() => openSupply(modalArgs)}
       />
     );
   }
+  const withdrawOnly = access === 'withdraw-only';
 
   // Position value in asset units (USDC is $1-pegged, so it doubles as the USD
   // value used for the projection).
@@ -196,17 +213,19 @@ export function VaultPositionCard({
         /* Supply / Claim rewards / Withdraw — each opens its shared modal. The
            comp (859:38037) gives Supply the full width over a secondary pair. */
         <div className="flex flex-col gap-3">
-          <ProductActions>
-            <Button
-              variant="primary"
-              size="l"
-              onClick={() => openSupply(modalArgs)}
-              disabled={!isConnected}
-              data-testid="vault-position-supply"
-            >
-              <Trans>Supply</Trans>
-            </Button>
-          </ProductActions>
+          {!withdrawOnly && (
+            <ProductActions>
+              <Button
+                variant="primary"
+                size="l"
+                onClick={() => openSupply(modalArgs)}
+                disabled={!isConnected}
+                data-testid="vault-position-supply"
+              >
+                <Trans>Supply</Trans>
+              </Button>
+            </ProductActions>
+          )}
           <ProductActions>
             {/* Nothing left to claim → no button. The adapter has already
                 dropped tokens whose campaign total is fully claimed. */}
@@ -221,7 +240,7 @@ export function VaultPositionCard({
               </Button>
             )}
             <Button
-              variant="secondary"
+              variant={withdrawOnly ? 'primary' : 'secondary'}
               size="l"
               onClick={() => openWithdraw(modalArgs)}
               disabled={!isConnected}
@@ -232,6 +251,7 @@ export function VaultPositionCard({
           </ProductActions>
         </div>
       }
+      note={withdrawOnly && <WithdrawOnlyNote />}
     />
   );
 }
