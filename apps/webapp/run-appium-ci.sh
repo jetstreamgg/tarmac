@@ -67,4 +67,4 @@ wait_for "http://127.0.0.1:4723/status" "Appium" "$root/appium-server.log"
 wait_for "http://127.0.0.1:3000" "The dev server" "$root/vite-dev.log"
 
 cd "$root/apps/device-tests"
-pnpm exec wdio run src/wdio.conf.ts --logLevel error
+pnpm test

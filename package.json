@@ -15,6 +15,8 @@
     "dev": "pnpm messages && pnpm -F webapp dev",
     "preview": "pnpm --filter='./apps/webapp' preview",
     "test": "pnpm -F webapp test && pnpm test:hooks",
+    "test:device": "pnpm -F device-tests test",
+    "appium": "pnpm -F device-tests appium",
     "test:coverage": "pnpm vnet:fork && pnpm -F webapp test:coverage && pnpm vnet:delete",
     "test:hooks": "pnpm vnet:fork && pnpm -F webapp exec vitest run -c vitest.hooks.config.ts && pnpm vnet:delete",
     "e2e": "pnpm messages && pnpm vnet:delete:all && pnpm vnet:fork && pnpm -F webapp e2e",
