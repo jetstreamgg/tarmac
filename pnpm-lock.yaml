@@ -8307,7 +8307,7 @@ snapshots:
       '@appium/types': 1.7.2(@appium/logger@2.0.12)
       async-lock: 1.4.1
       asyncbox: 6.5.0
-      axios: 1.20.0
+      axios: 1.22.0
       body-parser: 2.4.0
       express: 5.2.1
       fastest-levenshtein: 1.0.16
@@ -8377,7 +8377,7 @@ snapshots:
       '@appium/types': 1.7.2(@appium/logger@2.0.12)
       archiver: 8.0.0(bare-buffer@3.7.4)
       asyncbox: 6.5.0
-      axios: 1.20.0
+      axios: 1.22.0
       bluebird: 3.7.2
       bplist-creator: 0.3.0
       bplist-parser: 0.5.0
@@ -12786,7 +12786,7 @@ snapshots:
       ajv-formats: 3.0.1(ajv@8.20.0)
       argparse: 3.0.3
       asyncbox: 6.5.0
-      axios: 1.20.0
+      axios: 1.22.0
       lilconfig: 3.1.4
       lru-cache: 11.5.3
       ora: 5.4.1
