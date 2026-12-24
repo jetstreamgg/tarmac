@@ -47,11 +47,7 @@ export function withSourceRecording(
     onRepriced: (txHash: string, newTxHash: string) => void;
     /** Records an accepted wallet bundle and returns its card id. */
     onBundled?: () => string;
-    /**
-     * The bundle mined. `hash` is the one the wallet reported, which can be an
-     * approve; `bundleTxHashes` is every receipt when the wallet sent the calls apart.
-     */
-    onBundleMined?: (bundleId: string, hash: string | undefined, bundleTxHashes?: string[]) => void;
+    onBundleMined?: (bundleId: string, hash: string | undefined) => void;
     /** A failed bundle's receipts: true when its send mined anyway, so it isn't failed. */
     onBundleSent?: (bundleId: string, receipts: readonly BundleReceipt[]) => boolean;
   }
@@ -81,16 +77,12 @@ export function withSourceRecording(
       }
       getCallbacks().onStart(hash);
     },
-    onSuccess: (hash, blockNumber, bundleTxHashes) => {
-      // A bundle's success hash can be another call's, e.g. the approve. The
-      // burn or deposit can be a later receipt of the same bundle.
-      if (bundled && recorded) {
-        if (bundleTxHashes === undefined) onBundleMined?.(recorded, hash);
-        else onBundleMined?.(recorded, hash, bundleTxHashes);
-      } else if (hash && isSafe) onExecuted(hash, recorded);
+    onSuccess: (hash, blockNumber) => {
+      // A bundle's success hash can be another call's, e.g. the approve.
+      if (bundled && recorded) onBundleMined?.(recorded, hash);
+      else if (hash && isSafe) onExecuted(hash, recorded);
       else if (hash && !recorded) onSent(hash);
-      if (bundleTxHashes === undefined) getCallbacks().onSuccess(hash, blockNumber);
-      else getCallbacks().onSuccess(hash, blockNumber, bundleTxHashes);
+      getCallbacks().onSuccess(hash, blockNumber);
     },
     // Recorded only for the sent hash: the sequential flow can pass the previous leg's hash, and a batch its call id.
     // Any other error after the send leaves its outcome unknown: the card follows it.

@@ -38,8 +38,7 @@ pnpm -F device-tests exec appium --address 127.0.0.1 --port 4723 >"$root/appium-
 appium_pid=$!
 
 cd "$root/apps/webapp"
-# Same-origin stand-in for Circle. A path, so it stays out of .env.
-VITE_CCTP_FORK_IRIS_URL=/__fork-iris pnpm dev >"$root/vite-dev.log" 2>&1 &
+pnpm dev >"$root/vite-dev.log" 2>&1 &
 vite_pid=$!
 
 cleanup() {

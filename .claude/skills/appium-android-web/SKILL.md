@@ -45,10 +45,10 @@ adb -s <serial> shell dumpsys package com.android.chrome | grep versionName
 From the repo root, if it is not already up:
 
 ```bash
-VITE_CCTP_FORK_IRIS_URL=/__fork-iris pnpm -F webapp dev
+pnpm -F webapp dev
 ```
 
-`VITE_CCTP_FORK_IRIS_URL` is what sends the mock wallet's CCTP burns to the dev server's `/__fork-iris`. Leave it out of `.env`. Playwright's CCTP specs stub Circle and need that request.
+These specs convert on the PSM. They do not claim a CCTP bridge, so the dev server does not need the fork Iris stand-in.
 
 Vite listens on port **3000** with `--host`. Chrome on the device loads the URL, so `127.0.0.1` is the **device** loopback. Forward it before the session:
 
@@ -62,7 +62,7 @@ Read `apps/webapp/.env` before testing. Do not print secret values. The mock-wal
 
 - `VITE_USE_MOCK_WALLET=true` — confirms stay in the page. A real wallet (MetaMask, WalletConnect) is out of scope.
 - `VITE_SKIP_AUTH_CHECK=true` — skips the terms modal.
-- `VITE_RPC_PROVIDER_TENDERLY` and `VITE_TENDERLY_RPC_NAME` — the Tenderly multichain fork. CCTP attestation on that fork is the dev server's `/__fork-iris`, which exists only while `vite` is serving.
+- `VITE_RPC_PROVIDER_TENDERLY` and `VITE_TENDERLY_RPC_NAME` — the Tenderly multichain fork.
 
 If mock wallet is off, say so and stop. Do not flip `.env` unless the user asks.
 

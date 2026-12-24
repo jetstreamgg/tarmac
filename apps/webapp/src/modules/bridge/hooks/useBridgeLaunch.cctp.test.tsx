@@ -35,7 +35,6 @@ const mocks = vi.hoisted(() => ({
   depositExecute: vi.fn(),
   clients: [] as (number | undefined)[],
   receipt: undefined as unknown,
-  byHash: {} as Record<string, unknown>,
   closeReset: undefined as undefined | ((onCleared?: () => void) => void),
   depositReset: vi.fn(),
   burnReset: vi.fn(),
@@ -65,10 +64,7 @@ vi.mock('wagmi', async io => ({
   useConnection: () => ({}),
   usePublicClient: ({ chainId }: { chainId?: number }) => {
     mocks.clients.push(chainId);
-    return {
-      getTransactionReceipt: async ({ hash }: { hash?: string }) =>
-        (hash && mocks.byHash[hash]) || mocks.receipt
-    };
+    return { getTransactionReceipt: async () => mocks.receipt };
   }
 }));
 vi.mock('@/hooks', async io => ({
@@ -249,8 +245,7 @@ describe('useBridgeLaunch with a CCTP burn to Ethereum', () => {
       safe: false,
       storageWritable: true,
       clients: [],
-      receipt: undefined,
-      byHash: {}
+      receipt: undefined
     });
     Object.assign(mocks.burn, {
       ready: true,
@@ -391,32 +386,6 @@ describe('useBridgeLaunch with a CCTP burn to Ethereum', () => {
     expect(pendingBridgeStore.getSnapshot(SCOPE)).toMatchObject([{ txHash: BASE_BURN_TX.hash }]);
     // The receipt came from the burn's chain.
     expect(mocks.clients).toContain(8453);
-  });
-
-  it("reads the burn from a later receipt when the wallet's success hash is the approve", async () => {
-    const approve = `0x${'a'.repeat(64)}` as const;
-    mocks.byHash[approve] = {
-      status: 'success',
-      transactionHash: approve,
-      blockNumber: 1n,
-      logs: []
-    };
-    mocks.byHash[BASE_BURN_TX.hash] = {
-      status: 'success',
-      transactionHash: BASE_BURN_TX.hash,
-      blockNumber: 2n,
-      logs: BASE_BURN_LOGS
-    };
-    const callbacks = confirm(render());
-    act(() => {
-      callbacks.onMutate(undefined as never);
-      callbacks.onStart(undefined);
-    });
-    await act(async () => {
-      callbacks.onSuccess(approve, 2n, [approve, BASE_BURN_TX.hash]);
-      await new Promise(resolve => setTimeout(resolve, 0));
-    });
-    expect(pendingBridgeStore.getSnapshot(SCOPE)).toMatchObject([{ txHash: BASE_BURN_TX.hash }]);
   });
 
   it('leaves the burn engine off on a route from Ethereum', () => {
