@@ -34,17 +34,19 @@ const readForkIrisAttestations = forkIrisUrl ? irisAttestationReader(forkIrisUrl
 
 /**
  * The multichain fork reads Tenderly's relay, then the dev server's Iris.
- * Everywhere else the app asks Circle, unless VITE_CCTP_FORK_IRIS_URL names a
- * stand-in (the mock wallet, whose L2s keep their real ids, so it is not the
- * multichain fork). Playwright leaves that unset and stubs Circle.
+ * The mock wallet keeps the L2s' real ids, so it is not that fork: with
+ * VITE_USE_MOCK_WALLET it reads the stand-in named by VITE_CCTP_FORK_IRIS_URL.
+ * A preview can set that URL too, and a real wallet there still asks Circle.
+ * Playwright leaves the URL unset and stubs Circle.
  */
 const cctpAttestationReader = (
   context: AdapterContext,
-  forkIrisUrlOverride: string | undefined
+  forkIrisUrlOverride: string | undefined,
+  mockWallet: boolean
 ): AttestationReader =>
   context.onTenderlyFork
     ? forkAttestationReader(context, readForkIrisAttestations)
-    : forkIrisUrlOverride
+    : mockWallet && forkIrisUrlOverride
       ? irisAttestationReader(forkIrisUrlOverride)
       : readIrisAttestations;
 
@@ -54,7 +56,11 @@ const cctpAdapter: BridgeAdapter = {
   checkProgress: async (bridge, now, context) => {
     const { from } = bridge;
     if (bridge.to !== 'ethereum' || !isCctpL2Network(from)) return null;
-    const readAttestations = cctpAttestationReader(context, import.meta.env.VITE_CCTP_FORK_IRIS_URL);
+    const readAttestations = cctpAttestationReader(
+      context,
+      import.meta.env.VITE_CCTP_FORK_IRIS_URL,
+      import.meta.env.VITE_USE_MOCK_WALLET === 'true'
+    );
     return cctpProgress({ ...bridge, from }, context, now, readAttestations);
   }
 };
