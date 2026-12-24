@@ -75,6 +75,15 @@ jobs:
         env:
           TENDERLY_API_KEY: ${{ secrets.TENDERLY_NIGHTLY_API_KEY }}
 
+      # add-mask hides the URL in later lines of this job. The create step itself
+      # must not print it. Job outputs stay IDs only: GitHub drops an output that
+      # contains a masked value.
+      - name: Mask fork URLs
+        run: |
+          jq -r '.[].TENDERLY_RPC_URL' tenderlyTestnetData.json | while IFS= read -r url; do
+            echo "::add-mask::${url}"
+          done
+
       # Exported before funding so cleanup can still delete these forks if funding fails.
       - name: Export VNet IDs
         id: export-ids

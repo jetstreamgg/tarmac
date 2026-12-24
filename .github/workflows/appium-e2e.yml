@@ -99,6 +99,10 @@ jobs:
           printf '%s' "$VNET_SNAPSHOTS_B64" | base64 -d > apps/webapp/src/test/e2e/persistent-vnet-snapshots.json
           test -s tenderlyTestnetData.json
           test -s apps/webapp/src/test/e2e/persistent-vnet-snapshots.json
+          # Same job as the emulator. Mask before any later step can print a URL.
+          jq -r '.[].TENDERLY_RPC_URL' tenderlyTestnetData.json | while IFS= read -r url; do
+            echo "::add-mask::${url}"
+          done
         env:
           TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
           VNET_IDS_B64: ${{ inputs.vnet-ids }}
