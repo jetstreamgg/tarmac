@@ -2,12 +2,11 @@ name: Device E2E (Nightly)
 
 # Appium runs here, not in the pull-request pool. Fork creation and deletion
 # stay in the setup and cleanup jobs, which do not install Appium. They use
-# TENDERLY_NIGHTLY_API_KEY, a key that is not the Playwright pool key. The
-# device job receives that key in one step, only to write Admin RPC URLs on
-# the runner. Those URLs are credentials, so they are not job outputs or
-# artifacts. pnpm install, the driver, and the emulator never see the key.
-# These forks use their own display name, so they are not the pool the
-# Playwright shards revert.
+# the same TENDERLY_API_KEY as Playwright. The device job receives that key
+# in one step, only to write Admin RPC URLs on the runner. Those URLs are
+# credentials, so they are not job outputs or artifacts. pnpm install, the
+# driver, and the emulator never see the key. These forks use their own
+# display name, so they are not the pool the Playwright shards revert.
 
 permissions:
   contents: read
@@ -73,7 +72,7 @@ jobs:
       - name: Create forks
         run: pnpm vnet:fork:ci
         env:
-          TENDERLY_API_KEY: ${{ secrets.TENDERLY_NIGHTLY_API_KEY }}
+          TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
 
       # add-mask hides the URL in later lines of this job. The create step itself
       # must not print it. Job outputs stay IDs only: GitHub drops an output that
@@ -98,7 +97,7 @@ jobs:
             exit 1
           fi
         env:
-          TENDERLY_API_KEY: ${{ secrets.TENDERLY_NIGHTLY_API_KEY }}
+          TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
 
       - name: Export snapshot IDs
         id: export-snapshots
@@ -112,7 +111,7 @@ jobs:
       vnet-ids: ${{ needs.setup.outputs.vnet-ids }}
       snapshots: ${{ needs.setup.outputs.snapshots }}
     secrets:
-      TENDERLY_API_KEY: ${{ secrets.TENDERLY_NIGHTLY_API_KEY }}
+      TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
 
   # Deletes only the forks this run created, by ID. The pool is untouched.
   cleanup:
@@ -148,5 +147,5 @@ jobs:
           printf '%s' "$VNET_IDS_B64" | base64 -d > tenderlyCreatedVnets.json
           pnpm vnet:delete:created:ci
         env:
-          TENDERLY_API_KEY: ${{ secrets.TENDERLY_NIGHTLY_API_KEY }}
+          TENDERLY_API_KEY: ${{ secrets.TENDERLY_API_KEY }}
           VNET_IDS_B64: ${{ needs.setup.outputs.vnet-ids }}
