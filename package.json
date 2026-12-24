@@ -36,7 +36,7 @@
     "vnet:delete:created:ci": "node ./scripts/deleteVnet.ts ./tenderlyCreatedVnets.json",
     "vnet:fund:single": "cd apps/webapp && npx tsx --tsconfig tsconfig.json src/test/e2e/fund-single-account.ts",
     "prepare": "husky",
-    "typecheck": "pnpm -F webapp typecheck",
+    "typecheck": "pnpm -F webapp typecheck && pnpm -F device-tests typecheck",
     "messages:extract": "lingui extract --clean",
     "messages:compile": "lingui compile",
     "messages": "pnpm messages:extract && pnpm messages:compile",
