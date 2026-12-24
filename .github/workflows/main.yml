@@ -72,7 +72,8 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: 'pnpm'
       - name: Install Dependencies
-        run: pnpm i --frozen-lockfile --ignore-scripts --filter '!@jetstreamgg/device-tests'
+        # Device tests import the shared e2e helpers. Typecheck needs that package.
+        run: pnpm i --frozen-lockfile --ignore-scripts
       - name: Lint and Type Check
         run: |
           pnpm prettier:check
