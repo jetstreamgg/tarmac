@@ -26,6 +26,7 @@ vi.mock('@/hooks', async importOriginal => {
     ...actual,
     usePendleClaimableRewards: () => ({ data: undefined }),
     usePendleUserPtBalances: () => ({
+      unreadMarkets: [],
       data: Object.fromEntries(actual.PENDLE_MARKETS.map(m => [m.marketAddress, h.ptBalance])),
       mutate: vi.fn()
     }),
@@ -88,7 +89,7 @@ const pendleEarnings = (
 const renderCard = () =>
   render(
     <I18nProvider i18n={i18n}>
-      <PendlePositionCard market={MARKET} />
+      <PendlePositionCard market={MARKET} access="full" />
     </I18nProvider>
   );
 

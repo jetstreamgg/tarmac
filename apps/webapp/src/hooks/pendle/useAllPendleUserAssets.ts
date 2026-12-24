@@ -18,10 +18,14 @@ import { useNow } from '../ui/useNow';
  *   - `total`: sum of PT balances normalized to 18 decimals (WAD).
  *   - `totalUsd`: sum of per-market mark-to-market USD valuations.
  *   - `markets`: per-market breakdown with raw and normalized balance + USD.
+ *
+ * A market whose balance couldn't be read is missing from all three, so check
+ * `unreadMarkets` (or `hasPosition`) before treating it as not held.
  */
 export function useAllPendleUserAssets(): AllPendleUserAssetsHook {
   const {
     data: ptBalances,
+    unreadMarkets,
     isLoading: balancesLoading,
     error: balancesError,
     mutate: refetchBalances
@@ -44,9 +48,14 @@ export function useAllPendleUserAssets(): AllPendleUserAssetsHook {
     [ptBalances, pricesData, marketsApi, nowMs]
   );
 
+  const holdsAny = data.markets.length > 0;
+  const isEveryBalanceRead = !!ptBalances && unreadMarkets.length === 0;
+
   return {
     isLoading: balancesLoading || pricesLoading,
     data,
+    unreadMarkets,
+    hasPosition: holdsAny ? true : isEveryBalanceRead ? false : undefined,
     error: balancesError || pricesError || null,
     mutate: refetchBalances,
     dataSources: [

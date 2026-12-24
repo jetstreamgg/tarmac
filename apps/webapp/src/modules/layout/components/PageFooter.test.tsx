@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
-import { render as rtlRender, screen } from '@testing-library/react';
+import { fireEvent, render as rtlRender, renderHook, screen } from '@testing-library/react';
+import { clearEligibilityInfoRequest, useEligibilityInfoRequested } from '@/hooks/ui/useEligibilityInfo';
 import { PageFooter } from './PageFooter';
 
 i18n.load('en', {});
@@ -22,6 +23,7 @@ vi.mock('@/lib/utils', async importOriginal => {
 });
 
 beforeEach(() => {
+  clearEligibilityInfoRequest();
   mocks.footerLinks = [
     { url: 'https://docs.sky.money/legal-terms', name: 'Terms of Use' },
     { url: 'https://docs.sky.money/user-risks', name: 'User Risk Documentation' }
@@ -101,5 +103,26 @@ describe('PageFooter', () => {
 
     expect(screen.getByTestId('page-footer')).toBeTruthy();
     expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('ends with "Eligibility", which asks for the eligibility modal', () => {
+    const { result } = renderHook(() => useEligibilityInfoRequested());
+    render();
+
+    const nav = screen.getByRole('navigation');
+    const eligibility = screen.getByRole('button', { name: 'Eligibility' });
+    expect(nav.lastElementChild).toBe(eligibility);
+    expect(result.current).toBe(false);
+
+    fireEvent.click(eligibility);
+    expect(result.current).toBe(true);
+  });
+
+  it('keeps "Eligibility" when no links are configured', () => {
+    mocks.footerLinks = [];
+
+    render();
+
+    expect(screen.getByRole('button', { name: 'Eligibility' })).toBeTruthy();
   });
 });

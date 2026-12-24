@@ -1,9 +1,8 @@
 import { QueryClient } from '@tanstack/react-query';
 
 /**
- * The app's single react-query client. Exported from its own leaf module (not
- * from `pages/App`) so router `beforeLoad` guards can prime and read the same
- * cache the React tree uses — importing it from `pages/App` would pull the whole
- * provider graph into the route modules.
+ * The app's single react-query client. In its own leaf module (not `pages/App`)
+ * so code outside the React tree can use the same cache without pulling in the
+ * whole provider graph.
  */
 export const queryClient = new QueryClient();

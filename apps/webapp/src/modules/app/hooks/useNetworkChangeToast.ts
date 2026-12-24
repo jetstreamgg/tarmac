@@ -92,7 +92,6 @@ export function useNetworkChangeToast(intent: Intent) {
       const isManualSwitch = !isAutoSwitching && pendingManualSwitchChainId === to;
       if (!isManualSwitch) {
         showNetworkToast({
-          previousChain: { id: prevChain.id, name: prevChain.name },
           currentChain: { id: currChain.id, name: currChain.name },
           // An in-place action (e.g. a Portfolio card's Supply) switches the
           // chain without navigating, so the route intent can't explain the

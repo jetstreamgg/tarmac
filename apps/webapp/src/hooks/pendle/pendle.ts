@@ -242,6 +242,11 @@ export type PendleUserPtBalances = Record<`0x${string}`, bigint>;
 
 export type PendleUserPtBalancesHook = ReadHook & {
   data?: PendleUserPtBalances;
+  /**
+   * Markets whose balance could not be read, by `marketAddress`. Their `0n` in
+   * `data` means "unknown", not "none held".
+   */
+  unreadMarkets: `0x${string}`[];
 };
 
 // ---------------------------------------------------------------------------
@@ -621,4 +626,8 @@ export type AllPendleUserAssetsData = {
 
 export type AllPendleUserAssetsHook = ReadHook & {
   data: AllPendleUserAssetsData;
+  /** Markets whose balance is unknown: absent from `data.markets`, but not known to be empty. */
+  unreadMarkets: `0x${string}`[];
+  /** Whether the user holds PT in any market; undefined until that is known. */
+  hasPosition: boolean | undefined;
 };

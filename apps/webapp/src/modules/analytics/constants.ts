@@ -76,6 +76,7 @@ export type GatedActionOutcome = 'completed' | 'abandoned';
 export type NetworkSwitchSource =
   | 'chain_modal'
   | 'portfolio_supply'
+  | 'portfolio_withdraw'
   | 'pendle_claim'
   | 'transaction_modal'
   // The guard's switch taken automatically when the modal opened, rather than

@@ -58,6 +58,8 @@ export default defineConfig({
         '**/shell-mobile.spec.ts',
         '**/portfolio.spec.ts',
         '**/earn-marketplace.spec.ts',
+        '**/restricted-region.spec.ts',
+        '**/restricted-region-withdraw.spec.ts',
         '**/mainnet-psm.spec.ts',
         '**/base-psm.spec.ts',
         '**/arbitrum-psm.spec.ts',
@@ -102,8 +104,10 @@ export default defineConfig({
     // Match CI: skip auth/ip checks so WalletChip doesn't block on unmocked /ip/status.
     // The terms endpoint matches CI too. An empty value makes checkTermsWithRetry
     // return before fetch, so a forced /check (terms-check-failure) never fires.
+    // VITE_GEO_BYPASS off, over the workflow's own value: with it on the app never
+    // asks for the region, and the geo mock (restricted or not) is never read.
     command:
-      'VITE_PARALLEL_TEST=true VITE_SKIP_AUTH_CHECK=true VITE_TERMS_ENDPOINT=https://staging-api.sky.money/terms-acceptance pnpm dev:mock',
+      'VITE_GEO_BYPASS=false VITE_PARALLEL_TEST=true VITE_SKIP_AUTH_CHECK=true VITE_TERMS_ENDPOINT=https://staging-api.sky.money/terms-acceptance pnpm dev:mock',
     port: 3000,
     timeout: 120000,
     reuseExistingServer: !process.env.CI,

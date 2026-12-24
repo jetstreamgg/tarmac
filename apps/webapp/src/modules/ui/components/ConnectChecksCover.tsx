@@ -3,6 +3,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Trans } from '@lingui/react/macro';
 import { SkyLogomarkSpinner } from '@/modules/app/components/SkyLogomarkSpinner';
 import { cn } from '@/lib/cn';
+import { OpenModalMarker } from '@/hooks/ui/useOpenModals';
 import { useRestoreFocusOnClose } from '@/hooks/ui/useRestoreFocusOnClose';
 
 // APP-595: a close shorter than this is a blip between checks, not the end of them.
@@ -135,6 +136,7 @@ export function ConnectChecksCover({ open }: { open: boolean }) {
             <Trans>This only takes a moment.</Trans>
           </DialogPrimitive.Description>
           <SkyLogomarkSpinner />
+          <OpenModalMarker />
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

@@ -24,6 +24,7 @@ const h = vi.hoisted(() => ({
   },
   balances: { balances: [] as { amountUsd: number }[], isLoading: true, isFetched: false, isError: false },
   geoLoading: false,
+  geoRestricted: false,
   txModalOpen: false,
   // The mocked motion.div parks its onAnimationComplete here so tests can
   // finish the active timeline segment on demand.
@@ -58,11 +59,8 @@ vi.mock('@/hooks', () => ({
 vi.mock('@/modules/portfolio/hooks/useStablecoinBalances', () => ({
   useStablecoinBalances: () => h.balances
 }));
-vi.mock('@/modules/portfolio/hooks/useGeoVisibleRows', () => ({
-  useGeoVisibleRows: (rows: unknown[]) => rows
-}));
 vi.mock('@/modules/geo-config', () => ({
-  useGeoConfig: () => ({ isModuleEnabled: () => true, isLoading: h.geoLoading })
+  useGeoConfig: () => ({ isModuleEnabled: () => !h.geoRestricted, isLoading: h.geoLoading })
 }));
 vi.mock('motion/react', () => ({
   motion: {
@@ -133,6 +131,7 @@ beforeEach(() => {
   h.marketplace = { rows: [], isPositionsLoading: true, isPositionsError: false };
   h.balances = { balances: [], isLoading: true, isFetched: false, isError: false };
   h.geoLoading = false;
+  h.geoRestricted = false;
   h.txModalOpen = false;
   h.completeCover = undefined;
 });
@@ -280,6 +279,32 @@ describe('useAppLoader', () => {
 
     expect(h.navigate).not.toHaveBeenCalled();
     expect(readPortfolioDecision(ADDRESS)).toMatchObject({ outcome: 'none', tab: 'supplied' });
+  });
+
+  it('keeps a funded wallet on /portfolio in a restricted region too (APP-737)', () => {
+    h.geoRestricted = true;
+    const { rerender } = render(<Harness />);
+    connectManually(rerender);
+    settleFundedWallet();
+    rerenderHarness(rerender);
+    act(() => vi.advanceTimersByTime(1500));
+
+    expect(h.navigate).not.toHaveBeenCalled();
+    expect(readPortfolioDecision(ADDRESS)).toMatchObject({ outcome: 'none', tab: 'supplied' });
+  });
+
+  it('keeps the cover up until the region is known', () => {
+    h.geoLoading = true;
+    const { rerender } = render(<Harness />);
+    connectManually(rerender);
+    settleFundedWallet();
+    rerenderHarness(rerender);
+    act(() => vi.advanceTimersByTime(1500));
+    expect(readPortfolioDecision(ADDRESS)).toBeNull();
+
+    h.geoLoading = false;
+    rerenderHarness(rerender);
+    expect(readPortfolioDecision(ADDRESS)).toMatchObject({ outcome: 'none' });
   });
 
   it('never sorts away from a non-home surface', () => {

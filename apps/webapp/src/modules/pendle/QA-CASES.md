@@ -30,18 +30,23 @@ No `missing` frames in the swept section.
 
 ## 2. Behavioral QA matrix
 
-| #   | Case                                                         | Verdict  | Evidence                                                              |
-| --- | ------------------------------------------------------------ | -------- | --------------------------------------------------------------------- |
-| A-1 | PT-sUSDS detail: chart + maturity + transactions (connected) | **pass** | `pendle.spec.ts` read smoke                                           |
-| A-2 | Disconnected: supply CTA opens connect modal                 | **pass** | `PendlePositionCard.test.tsx`                                         |
-| A-3 | Legacy `/earn/fixed/market/:address` → slug route            | **pass** | `pendle.spec.ts`, route beforeLoad                                    |
-| A-4 | Unknown slug redirects to `/earn`                            | **pass** | `pendle.spec.ts`, `_shell.earn.fixed.$slug.tsx`                       |
-| A-5 | Matured market: detail shows redeem layout (not buy CTA)     | **pass** | `PendlePositionCard.test.tsx`, `PendleMaturedPositionCard.test.tsx`   |
-| A-6 | Slippage gear opens popover; custom persists per flow        | **pass** | `pendleSlippagePersistence.test.tsx`                                  |
-| B-1 | Buy modal: amount validation + insufficient balance          | **pass** | `PendleModalForm.test.tsx`                                            |
-| B-2 | Buy/sell write paths (router + quote API)                    | **n/e**  | Mainnet Pendle quote API — e2e deferred (see §3)                      |
-| B-3 | Matured redeem write on Portfolio                            | **pass** | `usePendleRedeemModal.test.tsx`; read path e2e in `portfolio.spec.ts` |
-| B-4 | Price impact / min-received rows                             | **pass** | `PendleModalForm.test.tsx`, `priceImpact.test.ts`                     |
+| #    | Case                                                                                                                                                                                             | Verdict  | Evidence                                                                                                                        |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| A-1  | PT-sUSDS detail: chart + maturity + transactions (connected)                                                                                                                                     | **pass** | `pendle.spec.ts` read smoke                                                                                                     |
+| A-2  | Disconnected: supply CTA opens connect modal                                                                                                                                                     | **pass** | `PendlePositionCard.test.tsx`                                                                                                   |
+| A-3  | Legacy `/earn/fixed/market/:address` → slug route                                                                                                                                                | **pass** | `pendle.spec.ts`, route beforeLoad                                                                                              |
+| A-4  | Unknown slug redirects to `/earn`                                                                                                                                                                | **pass** | `pendle.spec.ts`, `_shell.earn.fixed.$slug.tsx`                                                                                 |
+| A-5  | Matured market: detail shows redeem layout (not buy CTA)                                                                                                                                         | **pass** | `PendlePositionCard.test.tsx`, `PendleMaturedPositionCard.test.tsx`                                                             |
+| A-6  | Slippage gear opens popover; custom persists per flow                                                                                                                                            | **pass** | `pendleSlippagePersistence.test.tsx`                                                                                            |
+| A-7  | Restricted region, no wallet: Availability line and Connect wallet (connects only, no supply queued); no title badge                                                                             | **pass** | `PendlePositionCard.test.tsx`, `usePositionAccess.test.tsx`, `restricted-region.spec.ts`                                        |
+| A-8  | Restricted region, connected: "Withdraw only" with a position, "View only" without; a skeleton until the wallet and balance are known                                                            | **pass** | `PendleProductDetail.test.tsx`, `usePositionAccess.test.tsx`, `restricted-region.spec.ts`, `restricted-region-withdraw.spec.ts` |
+| A-9  | Restricted region, with a position: Withdraw is the primary button, as on the other four products                                                                                                | **pass** | `PendlePositionCard.test.tsx`                                                                                                   |
+| A-10 | Position read failed: "Unable to load your position" card, which retries the read every 12 s while shown (not in a hidden tab) and gives way to the real card once it succeeds, without a reload | **pass** | `PendlePositionCard.test.tsx`, `PositionCardSkeleton.test.tsx`, `failedPositionReads.test.tsx`                                  |
+| B-1  | Buy modal: amount validation + insufficient balance                                                                                                                                              | **pass** | `PendleModalForm.test.tsx`                                                                                                      |
+| B-2  | Buy/sell write paths (router + quote API)                                                                                                                                                        | **n/e**  | Mainnet Pendle quote API — e2e deferred (see §3)                                                                                |
+| B-3  | Matured redeem write on Portfolio                                                                                                                                                                | **pass** | `usePendleRedeemModal.test.tsx`; read path e2e in `portfolio.spec.ts`                                                           |
+| B-4  | Price impact / min-received rows                                                                                                                                                                 | **pass** | `PendleModalForm.test.tsx`, `priceImpact.test.ts`                                                                               |
+| B-5  | Restricted region, with a position: no supply, and an early withdrawal completes                                                                                                                 | **pass** | `restricted-region-withdraw.spec.ts`                                                                                            |
 
 ---
 
@@ -51,14 +56,21 @@ Specs: `pendle.spec.ts` · contracts `pendle-*.contract.ts` · page object `page
 
 ### Promotions
 
-| #   | Spec                       | Contract                 | Covers (§2) | Why promoted                                    |
-| --- | -------------------------- | ------------------------ | ----------- | ----------------------------------------------- |
-| 1   | read smoke: detail shell   | `pendle-product-default` | A-1         | Core destination; Pendle API read-only          |
-| 2   | slug deep-link             | `pendle-deep-link`       | A-3         | Public slug route                               |
-| 3   | legacy address redirect    | `pendle-deep-link`       | A-3         | Back-compat deep link                           |
-| 4   | unknown slug → marketplace | `pendle-deep-link`       | A-4         | G6 guard                                        |
-| 5   | supply modal opens         | `pendle-supply-flow`     | B-1         | Entry screen without quote write                |
-| 6   | buy/sell write             | `pendle-supply-flow`     | B-2         | **skipped** — Pendle quote API + router on vnet |
+| #   | Spec                                                                | Contract                                     | Covers (§2) | Why promoted                                               |
+| --- | ------------------------------------------------------------------- | -------------------------------------------- | ----------- | ---------------------------------------------------------- |
+| 1   | read smoke: detail shell                                            | `pendle-product-default`                     | A-1         | Core destination; Pendle API read-only                     |
+| 2   | slug deep-link                                                      | `pendle-deep-link`                           | A-3         | Public slug route                                          |
+| 3   | legacy address redirect                                             | `pendle-deep-link`                           | A-3         | Back-compat deep link                                      |
+| 4   | unknown slug → marketplace                                          | `pendle-deep-link`                           | A-4         | G6 guard                                                   |
+| 5   | supply modal opens                                                  | `pendle-supply-flow`                         | B-1         | Entry screen without quote write                           |
+| 6   | buy/sell write                                                      | `pendle-supply-flow`                         | B-2         | **skipped** — Pendle quote API + router on vnet            |
+| 7   | restricted: no wallet, then view only (`restricted-region.spec.ts`) | `restricted-product`                         | A-7, A-8    | Supply must be closed, and a returning holder can connect  |
+| 8   | restricted: withdraw (`restricted-region-withdraw.spec.ts`)         | `restricted-product`, `pendle-withdraw-flow` | A-8, B-5    | A restricted holder must be able to exit; checked on-chain |
+
+The early withdrawal runs on PT-sUSDS-26NOV2026, which has matured on mainnet. The spec
+rewrites the expiry on the fork (`extendPtSusdsExpiry`) and answers Pendle's `/convert` with a
+quote priced on the fork (`quotePtSusdsWithdrawalsFromFork`). The app builds, checks and sends
+the router call itself. Pendle's live quote and the live May 2027 market are not covered.
 
 ### Rejections
 

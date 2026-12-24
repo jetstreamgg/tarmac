@@ -239,12 +239,15 @@ export function ProductPositionCard({
   hero,
   stats,
   actions,
+  note,
   className,
   ...props
 }: {
   hero: ReactNode;
   stats: ReactNode;
   actions: ReactNode;
+  /** Copy under the actions, 20px clear (e.g. why a restricted product has no Supply). */
+  note?: ReactNode;
   className?: string;
 } & React.HTMLAttributes<HTMLDivElement>) {
   return (
@@ -252,7 +255,14 @@ export function ProductPositionCard({
       <div className="px-1.5 pt-1.5">{hero}</div>
       <div className="flex flex-col gap-5 p-5 md:gap-8 md:p-8">
         <div className="flex flex-col gap-5">{stats}</div>
-        {actions}
+        {note ? (
+          <div className="flex flex-col gap-5">
+            {actions}
+            {note}
+          </div>
+        ) : (
+          actions
+        )}
       </div>
     </Card>
   );

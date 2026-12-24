@@ -48,7 +48,9 @@ const mocks = vi.hoisted(() => ({
   // Ethereum's reader: every hash is in its mempool unless a test loses it, and every read answers unless it fails
   lostOnL1: new Set<string>(),
   onChain: new Map<string, { status: 'success' | 'reverted' }>(),
-  l1ReadsFail: false
+  l1ReadsFail: false,
+  // functions whose simulation fails, so their prompt never opens
+  simulationFails: new Set<string>()
 }));
 
 vi.mock('wagmi', async () => {
@@ -88,14 +90,22 @@ vi.mock('wagmi', async () => {
       data: query?.enabled ? 100_000n : undefined,
       error: null
     }),
-    useSimulateContract: (params: Request & { query?: { enabled?: boolean } }) => ({
-      data: params.query?.enabled
-        ? { request: { functionName: params.functionName, args: params.args } }
-        : undefined,
-      isLoading: false,
-      error: null,
-      refetch: () => Promise.resolve({})
-    }),
+    useSimulateContract: (params: Request & { query?: { enabled?: boolean } }) =>
+      mocks.simulationFails.has(params.functionName)
+        ? {
+            data: undefined,
+            isLoading: false,
+            error: new Error('simulation failed'),
+            refetch: () => Promise.resolve({})
+          }
+        : {
+            data: params.query?.enabled
+              ? { request: { functionName: params.functionName, args: params.args } }
+              : undefined,
+            isLoading: false,
+            error: null,
+            refetch: () => Promise.resolve({})
+          },
     useWriteContract: (options: {
       mutation: {
         onMutate?: (r: object) => void;
@@ -464,6 +474,7 @@ describe('useDestinationActionLaunch with the real replay engine', () => {
     mocks.prompts = [];
     mocks.waits = new Map();
     mocks.onChain = new Map();
+    mocks.simulationFails = new Set();
   });
 
   it('sends the replay of the card it was launched for, and reports its receipt to that session', async () => {
@@ -887,6 +898,23 @@ describe('useDestinationActionLaunch with the real replay engine', () => {
       await sign(mocks.prompts[2], '0xsell');
       await mine('0xsell');
       await waitFor(() => expect(log).toContain('A.onSuccess(0xsell)'));
+    });
+
+    // APP-665: confirmed from the receive's receipt, not from the next leg's prompt.
+    it("confirms the claim once its receive mined, though the approve's prompt never opens", async () => {
+      const log: string[] = [];
+      seedClaim('0xburnstall');
+      const page = mount();
+      await launchClaim(page, '0xburnstall', sessionFor('A', log));
+      mocks.simulationFails.add('approve');
+      await sign(mocks.prompts[0], '0xreceive');
+      await mine('0xreceive');
+      await waitFor(() => expect(log.at(-1)).toBe('A.onError(Error)'));
+
+      expect(mocks.prompts.map(({ functionName }) => functionName)).toEqual(['receiveMessage']);
+      const claim = stored('0xburnstall').actions.find(entry => entry.action === 'claim')!;
+      expect(claim).toMatchObject({ txHash: '0xreceive' });
+      expect(claim.status).toBeUndefined();
     });
 
     it('ends a claim whose receive the chain dropped, and the Retry receives again', async () => {

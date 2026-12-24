@@ -30,7 +30,7 @@ const formatFigure = (usd: number): string => `${isGainNegative(usd) ? '-' : ''}
 type EarningsBreakdownProps = {
   earnings: WalletEarnings;
   field: 'total' | 'month';
-  /** Names the rows: every visible marketplace product. */
+  /** Names the rows: every marketplace product. */
   products: BreakdownProduct[];
   heldRowIds: ReadonlySet<string>;
 };

@@ -1,6 +1,8 @@
 import { useCallback, useId } from 'react';
 import { t } from '@lingui/core/macro';
 import type { PendleMarketConfig } from '@/hooks/pendle/pendle';
+// The leaf module, not the barrel: that re-exports the provider, which pulls in the router.
+import { useSupplyGuard } from '@/modules/geo-config/hooks/useSupplyGuard';
 import { useTransaction } from '@/modules/ui/context/TransactionContext';
 import { MAINNET_FAMILY_CHAIN_IDS } from '@/lib/chainAvailability';
 import { PendleModalForm } from '../components/PendleModalForm';
@@ -27,11 +29,14 @@ export type UsePendleModalOptions = {
  */
 export function usePendleModal({ onSuccess }: UsePendleModalOptions = {}) {
   const { launch } = useTransaction();
+  const canSupply = useSupplyGuard('fixed');
   const supplySessionId = useId();
   const withdrawSessionId = useId();
 
   const openSupply = useCallback(
     (market: PendleMarketConfig) => {
+      // No new supply in a restricted region; withdrawing stays open.
+      if (!canSupply()) return;
       // Figma titles the modals by the PT naming convention ("Supply to
       // PT-sUSDS", 859:41120), not the market's marketing name ("Fixed Yield").
       const ptName = `PT-${market.underlyingSymbol}`;
@@ -53,7 +58,7 @@ export function usePendleModal({ onSuccess }: UsePendleModalOptions = {}) {
         onSuccess
       });
     },
-    [launch, supplySessionId, onSuccess]
+    [canSupply, launch, supplySessionId, onSuccess]
   );
 
   const openWithdraw = useCallback(

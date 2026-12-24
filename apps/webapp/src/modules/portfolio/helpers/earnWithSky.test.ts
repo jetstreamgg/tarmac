@@ -42,19 +42,20 @@ const rewards = row({ id: 'rewards-spk', kind: 'rewards', riskProfile: 'rewards-
 
 const stake: StakeSummary = {
   rate: { value: 0.105, formatted: '10.50%' },
-  isLoading: false,
-  isAvailable: true
+  isLoading: false
 };
+
+const open = () => 'open' as const;
 
 describe('buildEarnWithSkyProducts', () => {
   it('builds the three groups in design order from the matching rows', () => {
-    const products = buildEarnWithSkyProducts([rewards, flagship, savings, riskCapital], stake);
+    const products = buildEarnWithSkyProducts([rewards, flagship, savings, riskCapital], stake, open);
 
     expect(products.map(p => p.id)).toEqual(['savings', 'vaults', 'stake']);
   });
 
   it('maps the savings row straight through', () => {
-    const [product] = buildEarnWithSkyProducts([savings], stake);
+    const [product] = buildEarnWithSkyProducts([savings], stake, open);
 
     expect(product).toMatchObject({
       id: 'savings',
@@ -67,7 +68,7 @@ describe('buildEarnWithSkyProducts', () => {
   });
 
   it('advertises the best vault rate with that vault’s risk, over the union of supply tokens', () => {
-    const [product] = buildEarnWithSkyProducts([riskCapital, flagship], { ...stake, isAvailable: false });
+    const [product] = buildEarnWithSkyProducts([riskCapital, flagship], stake, open);
 
     expect(product).toMatchObject({
       id: 'vaults',
@@ -80,19 +81,19 @@ describe('buildEarnWithSkyProducts', () => {
   });
 
   it('does not say "up to" for a single vault', () => {
-    const [product] = buildEarnWithSkyProducts([flagship], { ...stake, isAvailable: false });
+    const [product] = buildEarnWithSkyProducts([flagship], stake, open);
 
     expect(product.isBestOf).toBe(false);
   });
 
   it('is loading while any vault is', () => {
-    const [product] = buildEarnWithSkyProducts([flagship, { ...riskCapital, isLoading: true }], stake);
+    const [product] = buildEarnWithSkyProducts([flagship, { ...riskCapital, isLoading: true }], stake, open);
 
     expect(product.isLoading).toBe(true);
   });
 
   it('routes Stake to the Stake page with SKY as its supply token', () => {
-    const [product] = buildEarnWithSkyProducts([], stake);
+    const [product] = buildEarnWithSkyProducts([], stake, open);
 
     expect(product).toMatchObject({
       id: 'stake',
@@ -103,10 +104,18 @@ describe('buildEarnWithSkyProducts', () => {
     });
   });
 
-  it('omits groups with nothing behind them', () => {
-    expect(buildEarnWithSkyProducts([rewards], { ...stake, isAvailable: false })).toEqual([]);
-    expect(buildEarnWithSkyProducts([savings], { ...stake, isAvailable: false }).map(p => p.id)).toEqual([
-      'savings'
+  it('omits groups with no product listed', () => {
+    expect(buildEarnWithSkyProducts([rewards], stake, open).map(p => p.id)).toEqual(['stake']);
+    expect(buildEarnWithSkyProducts([savings], stake, open).map(p => p.id)).toEqual(['savings', 'stake']);
+  });
+
+  it('keeps every group in a restricted region, with Stake still open', () => {
+    const products = buildEarnWithSkyProducts([savings, flagship], stake, () => 'restricted');
+
+    expect(products.map(p => [p.id, p.supplyAccess])).toEqual([
+      ['savings', 'restricted'],
+      ['vaults', 'restricted'],
+      ['stake', 'open']
     ]);
   });
 });

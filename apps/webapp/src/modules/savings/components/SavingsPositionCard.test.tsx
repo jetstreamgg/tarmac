@@ -11,12 +11,24 @@ const TEST_ADDRESS = '0xc12f7C1F2DCE119e2d0b77D65eC479Bfc32b0327' as const;
 // Mutable savings balance — drives which card the router renders. An unresolved
 // read (data undefined) holds the slot: skeleton while in flight, error card if
 // the read failed.
+import { POSITION_RETRY_MS } from '@/components/product/PositionCardSkeleton';
 const h = vi.hoisted(() => ({
   savingsBalance: 0n as bigint,
   savingsUnresolved: false,
   savingsError: null as Error | null,
+  positionReadFailed: false,
+  // What the wallet's own balance read says; 'auto' follows `savingsBalance`.
+  holds: 'auto' as boolean | undefined | 'auto',
+  refetchSavings: vi.fn(),
   launch: vi.fn()
 }));
+
+vi.mock('@/modules/geo-config/hooks/useJurisdictionLabel', () => ({
+  useJurisdictionLabel: () => 'your jurisdiction'
+}));
+
+// Geo access has its own suite (supplyLaunch.test.tsx); supply is open here.
+vi.mock('@/modules/geo-config/hooks/useSupplyGuard', () => ({ useSupplyGuard: () => () => true }));
 
 vi.mock('wagmi', async importOriginal => {
   const actual = await importOriginal<typeof import('wagmi')>();
@@ -35,9 +47,11 @@ vi.mock('@/hooks', async importOriginal => {
       data: h.savingsUnresolved
         ? undefined
         : { userSavingsBalance: h.savingsBalance, userNstBalance: 0n, savingsRate: 0n, savingsTvl: 0n },
+      hasPosition: h.savingsUnresolved ? undefined : h.holds === 'auto' ? h.savingsBalance > 0n : h.holds,
+      positionReadFailed: h.positionReadFailed,
       error: h.savingsError,
       isLoading: h.savingsUnresolved && !h.savingsError,
-      mutate: vi.fn(),
+      mutate: h.refetchSavings,
       dataSources: []
     }),
     useTokenBalance: () => ({ data: { value: 0n }, refetch: vi.fn() }),
@@ -53,7 +67,9 @@ vi.mock('../hooks/useSavingsAccrualRate', () => ({
 
 // Stub the leaf cards/bodies — routing is the unit under test, not their internals.
 vi.mock('./SavingsSupplyCard', () => ({
-  SavingsSupplyCard: () => <div data-testid="savings-supply-card" />
+  SavingsSupplyCard: ({ viewOnly }: { viewOnly: boolean }) => (
+    <div data-testid="savings-supply-card" data-view-only={viewOnly} />
+  )
 }));
 vi.mock('./SavingsModalForm', () => ({
   SavingsModalForm: ({ flow }: { flow: string }) => <div data-testid={`mock-modal-form-${flow}`} />
@@ -82,6 +98,7 @@ vi.mock('@/modules/portfolio/hooks/useWalletEarnings', () => ({
 }));
 
 import { SavingsPositionCard } from './SavingsPositionCard';
+import type { ProductAccess } from '@/modules/geo-config/hooks/useProductAccess';
 import { combineWalletEarnings } from '@/modules/portfolio/earnings/combineWalletEarnings';
 import {
   notAvailable,
@@ -110,10 +127,10 @@ const savingsEarnings = (totalEarned: ProtocolEarnings['totalEarned']): WalletEa
   };
 };
 
-const renderCard = () =>
+const renderCard = (access: ProductAccess = 'full') =>
   render(
     <I18nProvider i18n={i18n}>
-      <SavingsPositionCard />
+      <SavingsPositionCard access={access} />
     </I18nProvider>
   );
 
@@ -122,6 +139,8 @@ describe('SavingsPositionCard — position routing', () => {
     h.savingsBalance = 0n;
     h.savingsUnresolved = false;
     h.savingsError = null;
+    h.positionReadFailed = false;
+    h.holds = 'auto';
     h.launch.mockClear();
     earningsHolder.value = savingsEarnings(ok({ usd: 46.4 }));
   });
@@ -145,6 +164,62 @@ describe('SavingsPositionCard — position routing', () => {
     expect(screen.queryByTestId('savings-position-card-skeleton')).toBeNull();
     expect(screen.queryByTestId('savings-supply-card')).toBeNull();
   });
+
+  // The reads' own retries are spent by now; the card asks again by itself.
+  it('retries the failed read while the error card shows', () => {
+    vi.useFakeTimers();
+    h.refetchSavings.mockClear();
+    h.positionReadFailed = true;
+    renderCard();
+    expect(h.refetchSavings).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(POSITION_RETRY_MS);
+    expect(h.refetchSavings).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  // A retry puts the wallet's balance read back to pending with no error, while
+  // the rate reads keep `data` defined with the balance at its 0n fallback.
+  it.each(['full', 'view-only'] as const)(
+    'holds the skeleton, not the supply card, while the balance read is retried (%s)',
+    access => {
+      h.holds = undefined;
+      renderCard(access);
+
+      expect(screen.getByTestId('savings-position-card-skeleton')).toBeTruthy();
+      expect(screen.queryByTestId('savings-supply-card')).toBeNull();
+    }
+  );
+
+  // On an L2 the sUSDS balance is known while its USDS value is being asked again.
+  it('holds the skeleton for an L2 holder while the conversion is retried', () => {
+    h.holds = true;
+    renderCard('full');
+
+    expect(screen.getByTestId('savings-position-card-skeleton')).toBeTruthy();
+    expect(screen.queryByTestId('savings-supply-card')).toBeNull();
+  });
+
+  it('shows the supply card once the balance is known to be empty', () => {
+    h.holds = false;
+    renderCard('full');
+
+    expect(screen.getByTestId('savings-supply-card')).toBeTruthy();
+  });
+
+  // The 0n fallback must not read as an empty position, and an L2
+  // holder whose balance has no USDS value must not be left on the skeleton.
+  it.each(['loading', 'withdraw-only', 'full'] as const)(
+    'shows the error card when the position read failed (%s)',
+    access => {
+      h.positionReadFailed = true;
+      renderCard(access);
+
+      expect(screen.getByTestId('savings-position-card-error')).toBeTruthy();
+      expect(screen.queryByTestId('savings-position-card-skeleton')).toBeNull();
+      expect(screen.queryByTestId('savings-supply-card')).toBeNull();
+    }
+  );
 
   it('renders the no-position "Supply" card when the savings balance is zero', () => {
     h.savingsBalance = 0n;
@@ -236,5 +311,47 @@ describe('SavingsPositionCard — position routing', () => {
     expect(config.entry.content).toBeUndefined();
     expect(config.backgroundContent).toBeDefined();
     expect(config.backgroundContent.props.flow).toBe('withdraw');
+  });
+
+  describe('in a restricted region', () => {
+    it('offers Withdraw alone, with the reason, on a position', () => {
+      h.savingsBalance = 100n * 10n ** 18n;
+      renderCard('withdraw-only');
+
+      expect(screen.queryByTestId('savings-position-supply')).toBeNull();
+      expect(screen.getByTestId('withdraw-only-note').textContent).toContain(
+        "Supplying isn't available in your jurisdiction. You can still withdraw your assets."
+      );
+
+      fireEvent.click(screen.getByTestId('savings-position-withdraw'));
+      expect(h.launch.mock.calls[0][0].title).toBe('Withdraw from Sky Savings');
+    });
+
+    it.each(['view-only', 'connect-wallet'] as const)('shows the view-only supply card when %s', access => {
+      renderCard(access);
+      expect(screen.getByTestId('savings-supply-card').dataset.viewOnly).toBe('true');
+    });
+
+    it('holds the slot until the state is known, position or not', () => {
+      h.savingsBalance = 100n * 10n ** 18n;
+      renderCard('loading');
+
+      expect(screen.getByTestId('savings-position-card-skeleton')).toBeTruthy();
+      expect(screen.queryByTestId('savings-position-card')).toBeNull();
+    });
+
+    // L2: the sUSDS balance lands before its USDS value.
+    it('holds the slot for a holder whose position value is still loading', () => {
+      renderCard('withdraw-only');
+
+      expect(screen.getByTestId('savings-position-card-skeleton')).toBeTruthy();
+      expect(screen.queryByTestId('savings-supply-card')).toBeNull();
+    });
+  });
+
+  it('shows no restriction note where the region can supply', () => {
+    h.savingsBalance = 100n * 10n ** 18n;
+    renderCard();
+    expect(screen.queryByTestId('withdraw-only-note')).toBeNull();
   });
 });

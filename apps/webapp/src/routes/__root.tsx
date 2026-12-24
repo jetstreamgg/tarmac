@@ -1,19 +1,8 @@
-import { createRootRouteWithContext, Outlet, redirect } from '@tanstack/react-router';
-import type { QueryClient } from '@tanstack/react-query';
+import { createRootRoute, Outlet, redirect } from '@tanstack/react-router';
 import { legacySearchToLocation } from '@/lib/legacyRedirects';
 import { usePageScrollbarGutter } from '@/modules/layout/hooks/usePageScrollbarGutter';
 
 export type AppSearchParams = Record<string, string>;
-
-/**
- * Dependencies the router hands to route lifecycle callbacks. `beforeLoad` runs
- * outside the React tree, so hooks like `useQueryClient` are unavailable there —
- * routes that need the cache (the geo gate) receive the client through context
- * instead of importing the module instance.
- */
-export type AppRouterContext = {
-  queryClient: QueryClient;
-};
 
 /**
  * The one component above every route, Layout or not (the design-system page
@@ -26,7 +15,7 @@ function RootComponent() {
   return <Outlet />;
 }
 
-export const Route = createRootRouteWithContext<AppRouterContext>()({
+export const Route = createRootRoute({
   component: RootComponent,
   // Permissive passthrough: the router's parseSearch already guarantees string values.
   validateSearch: (search): AppSearchParams => search as AppSearchParams,

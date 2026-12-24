@@ -130,6 +130,7 @@ const renderCard = (over: Partial<Parameters<typeof StablecoinEarningsCard>[0]> 
         idleView={IDLE}
         idleLoading={false}
         savingsRate={0.0375}
+        savingsRestricted={false}
         earnings={EARNINGS}
         products={PRODUCTS}
         tab="supplied"
@@ -197,6 +198,7 @@ describe('StablecoinEarningsCard responsive behavior (M6.1)', () => {
           idleView={IDLE}
           idleLoading={false}
           savingsRate={0.0375}
+          savingsRestricted={false}
           earnings={EARNINGS}
           products={PRODUCTS}
           tab="supplied"
@@ -230,11 +232,18 @@ describe('StablecoinEarningsCard responsive behavior (M6.1)', () => {
     expect(screen.getByText('Idle stablecoins')).toBeTruthy();
   });
 
-  it('drops the savings rate and projection stats when savings is geo-restricted (no rate)', () => {
+  it('holds back the rate stats until the savings rate loads', () => {
     renderCard({ tab: 'idle', savingsRate: undefined });
     expect(screen.queryByText('Sky Savings Rate')).toBeNull();
     expect(screen.queryByText('Projected 1Y yield')).toBeNull();
     expect(screen.getByText('Idle stablecoins')).toBeTruthy();
+  });
+
+  it('projects nothing on the idle tab where Savings takes no supply', () => {
+    renderCard({ tab: 'idle', savingsRestricted: true });
+    const stat = (label: string) => screen.getByText(label).parentElement?.textContent;
+    expect(stat('Sky Savings Rate')).toContain('%');
+    expect(stat('Projected 1Y yield')).toContain('$0.00');
   });
 
   it('keeps the skeleton donut and order in step with the loaded card', () => {
@@ -586,6 +595,7 @@ describe('StablecoinEarningsCard Others bucket (Figma 3356:52120)', () => {
           idleView={IDLE}
           idleLoading={false}
           savingsRate={0.0375}
+          savingsRestricted={false}
           earnings={EARNINGS}
           products={PRODUCTS}
           tab="supplied"

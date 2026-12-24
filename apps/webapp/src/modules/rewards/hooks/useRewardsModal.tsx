@@ -1,6 +1,8 @@
 import { useCallback, useId } from 'react';
 import { t } from '@lingui/core/macro';
 import { type Token } from '@/hooks';
+// The leaf module, not the barrel: that re-exports the provider, which pulls in the router.
+import { useSupplyGuard } from '@/modules/geo-config/hooks/useSupplyGuard';
 import { useTransaction } from '@/modules/ui/context/TransactionContext';
 import { MAINNET_FAMILY_CHAIN_IDS } from '@/lib/chainAvailability';
 import { RewardsModalForm, type RewardsModalPreset } from '../components/RewardsModalForm';
@@ -38,11 +40,14 @@ type UseRewardsModalOptions = {
  */
 export function useRewardsModal({ onSuccess }: UseRewardsModalOptions = {}) {
   const { launch } = useTransaction();
+  const canSupply = useSupplyGuard('rewards');
   const supplySessionId = useId();
   const withdrawSessionId = useId();
 
   const openSupply = useCallback(
     (args: RewardsModalArgs, preset?: RewardsModalPreset) => {
+      // No new supply in a restricted region; withdrawing stays open.
+      if (!canSupply()) return;
       launch({
         title: t`Supply to ${args.displayName}`,
         reviewTitle: t`Review supply`,
@@ -76,7 +81,7 @@ export function useRewardsModal({ onSuccess }: UseRewardsModalOptions = {}) {
         onSuccess
       });
     },
-    [launch, supplySessionId, onSuccess]
+    [canSupply, launch, supplySessionId, onSuccess]
   );
 
   const openWithdraw = useCallback(

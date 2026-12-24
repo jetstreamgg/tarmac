@@ -63,10 +63,6 @@ export const IntentMapping = {
   [Intent.FIXED_INTENT]: 'fixed'
 };
 
-// Moved to a Lingui-free module so the engine layer can import them; re-exported
-// here so existing import sites keep working.
-export { COMING_SOON_MAP } from './chainAvailability';
-
 export const ALLOWED_EXTERNAL_DOMAINS = [
   'sky.money',
   'app.sky.money',
@@ -98,9 +94,11 @@ export const BATCH_TX_LEGAL_NOTICE_URL = 'https://docs.sky.money/legal-terms';
 // The current legal documents (APP-500). The T&C modal and the transaction
 // signature step both link them.
 export const TERMS_OF_USE_URL = 'https://docs.sky.money/legal/skybase-international/terms-of-use';
+/** The Terms of Use section listing who may use the app, linked from the eligibility modal. */
+export const TERMS_OF_USE_ELIGIBILITY_URL = `${TERMS_OF_USE_URL}#eligibility`;
 export const PRIVACY_POLICY_URL = 'https://docs.sky.money/legal/skybase-international/privacy-policy';
 
-/** The "Learn more in the User Risk Documentation." target shared by every product About section. */
+/** The "User Risks" target shared by every product About section. */
 export const USER_RISKS_URL = 'https://docs.sky.money/user-risks';
 /** Section 5.2 of the user risks doc: Vaults (built on Morpho). */
 export const USER_RISKS_VAULTS_URL = `${USER_RISKS_URL}#id-5.2-vaults-built-on-morpho`;

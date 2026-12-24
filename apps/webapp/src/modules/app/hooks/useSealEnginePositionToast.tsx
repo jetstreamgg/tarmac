@@ -1,10 +1,11 @@
 import { useCallback, useEffect } from 'react';
 import { useAppNavigate } from '@/lib/navigation';
-import { toast, toastWithClose } from '@/components/ui/use-toast';
+import { toast } from '@/components/ui/use-toast';
 import { Text } from '@/modules/layout/components/Typography';
 import { VStack } from '@/modules/layout/components/VStack';
 import { Button } from '@/components/ui/button';
 import { SEAL_ENGINE_NOTIFICATION_KEY } from '@/lib/constants';
+import { toastOncePerPageLoad } from './toastOncePerPageLoad';
 
 /**
  * Notifies a connected wallet that still has MKR locked in the deprecated Seal Engine, linking to the
@@ -26,7 +27,7 @@ export const useSealEnginePositionToast = (isAuthorized: boolean) => {
 
     // Add a small delay to ensure smooth UX
     const timer = setTimeout(() => {
-      toastWithClose(
+      toastOncePerPageLoad(
         toastId => (
           <div>
             <Text variant="medium" className="text-selectActive light:text-text">

@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { formatUnits, type Hex } from 'viem';
+import type { MinedLeg } from '@/hooks/hooks';
 import { useChains, useConfig, useConnection } from 'wagmi';
 import { getPublicClient } from 'wagmi/actions';
 import { t } from '@lingui/core/macro';
@@ -108,7 +109,13 @@ type Recovery =
     };
 
 /** The card a claim run was confirmed for: its later legs are kept on it (not a Safe's), even once the modal closed. */
-type ClaimRun = { scope: string; bridgeId: string; safe?: boolean };
+type ClaimRun = {
+  scope: string;
+  bridgeId: string;
+  safe?: boolean;
+  /** Records each leg of this run from its receipt (not a Safe's). */
+  onLegMined?: (leg: MinedLeg) => void;
+};
 const isClaimRun = (context: unknown): context is ClaimRun =>
   typeof context === 'object' && context !== null && 'bridgeId' in context;
 
@@ -362,6 +369,10 @@ export function useDestinationActionLaunch() {
       variables.functionName === CCTP_CONVERT_FUNCTION && isClaimRun(context)
         ? openClaimedSale(context.scope, context.bridgeId)
         : undefined,
+    // Each mined leg goes to the run that prompted it, which confirms the claim from its receive's receipt.
+    onLegMined: (leg, context) => {
+      if (isClaimRun(context)) context.onLegMined?.(leg);
+    },
     onCallsSent: recordBundleSent('claim'),
     getCallbacks: () => legCallbacksRef.current
   });
@@ -698,7 +709,7 @@ export function useDestinationActionLaunch() {
             (change: (current: PendingBridge, txHash: string) => PendingBridge) => (txHash: string) =>
               pendingBridgeStore.update(scope, bridge.id, current => change(current, txHash));
           // Once another Confirm took over or the modal closed, a late prompt is recorded on the card but leaves the modal alone.
-          const recorded: TxCallbacks = withActionRecording(
+          const recorded = withActionRecording(
             () => (!nextRecovery || modalOwnerRef.current === callbacks ? callbacksRef.current : DETACHED),
             {
               // A Safe reports its Safe tx hash here; the tracker settles it if this flow can't.
@@ -729,7 +740,6 @@ export function useDestinationActionLaunch() {
                   : nextRecovery?.kind === 'cctp-convert'
                     ? CCTP_CONVERT_FUNCTION
                     : undefined,
-              confirmOnNextLeg: !isSafe,
               readBundle
             }
           );
@@ -737,31 +747,23 @@ export function useDestinationActionLaunch() {
           let soldUsdc = nextRecovery?.kind === 'cctp-convert';
           const deliversUsds = nextRecovery?.kind === 'cctp-claim' || nextRecovery?.kind === 'cctp-convert';
           let claimedToast = false;
+          // The receive mined with legs left (only a Safe's run gets no receipts): a failure from here leaves the USDC claimed.
+          const onClaimLegMined = (leg: MinedLeg) => {
+            recorded.onLegMined(leg);
+            if (claimedToast || leg.isLast || leg.functionName !== CCTP_CLAIM_FUNCTION) return;
+            if (modalOwnerRef.current !== callbacks) return;
+            claimedToast = true;
+            updateModalContent(sessionId, {
+              toast: { ...launchedToastRef.current!, error: t`USDC claimed, not converted to USDS` }
+            });
+          };
           const tracked: TxCallbacks = tracker.wrap(
             deliversUsds
               ? {
                   ...recorded,
                   onMutate: variables => {
-                    if (nextRecovery.kind === 'cctp-claim') {
-                      const functionName = variables?.functionName;
-                      soldUsdc = functionName !== CCTP_CLAIM_FUNCTION;
-                      // A leg after the claim goes out once the claim mined (not a Safe's): a failure from here leaves the USDC claimed.
-                      if (
-                        !isSafe &&
-                        !claimedToast &&
-                        functionName !== undefined &&
-                        functionName !== CCTP_CLAIM_FUNCTION &&
-                        modalOwnerRef.current === callbacks
-                      ) {
-                        claimedToast = true;
-                        updateModalContent(sessionId, {
-                          toast: {
-                            ...launchedToastRef.current!,
-                            error: t`USDC claimed, not converted to USDS`
-                          }
-                        });
-                      }
-                    }
+                    if (nextRecovery.kind === 'cctp-claim')
+                      soldUsdc = variables?.functionName !== CCTP_CLAIM_FUNCTION;
                     recorded.onMutate(variables);
                   },
                   onSuccess: (...settled) => {
@@ -917,7 +919,11 @@ export function useDestinationActionLaunch() {
           // A Safe's legs report Safe tx hashes, and its claim confirms only with its last leg.
           claimRunRef.current =
             nextRecovery?.kind === 'cctp-claim'
-              ? { scope, bridgeId: bridge.id, ...(isSafe && { safe: true }) }
+              ? {
+                  scope,
+                  bridgeId: bridge.id,
+                  ...(isSafe ? { safe: true } : { onLegMined: onClaimLegMined })
+                }
               : undefined;
           sendWhenPrepared();
         },

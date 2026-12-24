@@ -46,11 +46,12 @@ component pages referenced inline in source.
 
 ### Wallet preview drawer
 
-| Frame (node)                               | Surface                   | Status      | Notes                                                                               |
-| ------------------------------------------ | ------------------------- | ----------- | ----------------------------------------------------------------------------------- |
-| Wallet preview (`1030:138710`)             | Desktop sidebar drawer    | implemented | No scrim overlay (by design). Assets + Activity tabs.                               |
-| Mobile wallet panel (`536:26681`)          | Full-width sheet below md | partial     | Shipped; close button replaces collapse rail — verify spacing in design review.     |
-| Network selector in header (`1030:138802`) | Chain dropdown in drawer  | implemented | `wallet-drawer-network`; also used from product pages via shared `NetworkSelector`. |
+| Frame (node)                                                 | Surface                              | Status      | Notes                                                                               |
+| ------------------------------------------------------------ | ------------------------------------ | ----------- | ----------------------------------------------------------------------------------- |
+| Wallet preview (`1030:138710`)                               | Desktop sidebar drawer               | implemented | No scrim overlay (by design). Assets + Activity tabs.                               |
+| Mobile wallet panel (`536:26681`)                            | Full-width sheet below md            | partial     | Shipped; close button replaces collapse rail — verify spacing in design review.     |
+| Restricted region (`5068:96171`, `5068:96331`, `5068:97160`) | "Available" / "Not available" groups | implemented | Badge, muted stablecoins and footer note (APP-736). Tabs and header are unchanged.  |
+| Network selector in header (`1030:138802`)                   | Chain dropdown in drawer             | implemented | `wallet-drawer-network`; also used from product pages via shared `NetworkSelector`. |
 
 ### App Loader
 
@@ -69,11 +70,12 @@ component pages referenced inline in source.
 
 ### Network switching (shell feedback)
 
-| Surface                              | Status      | Notes                                                                    |
-| ------------------------------------ | ----------- | ------------------------------------------------------------------------ |
-| Auto-switch toast (mainnet-only nav) | implemented | E2e: `network-switching.spec.ts` matrix.                                 |
-| Manual switch toast                  | implemented | `landing.spec.ts` wallet drawer; network-switching clears before matrix. |
-| L2 unsupported fallback to Portfolio | implemented | Covered in network-switching spec cases.                                 |
+| Surface                                                                              | Status      | Notes                                                               |
+| ------------------------------------------------------------------------------------ | ----------- | ------------------------------------------------------------------- |
+| Auto-switch toast (mainnet-only nav)                                                 | implemented | E2e: `network-switching.spec.ts` matrix.                            |
+| Network toast: one line, "Network changed to X" with the network icon (`5388:21187`) | implemented | `useEnhancedNetworkToast.test.tsx`; e2e `network-switching.spec.ts` |
+| Restricted connect toast (`5388:21124` withdraw only, `5388:21158` view only)        | implemented | `ConnectToast.tsx`, `toasts/statusToastQueue.ts` (APP-742)          |
+| L2 unsupported fallback to Portfolio                                                 | implemented | Covered in network-switching spec cases.                            |
 
 ### Retired / out of scope
 
@@ -110,14 +112,26 @@ Verdicts from existing e2e + component tests unless marked **pending** (needs ma
 
 ### C — Wallet chip & drawer
 
-| #   | Case                                          | Verdict  | Evidence                                           |
-| --- | --------------------------------------------- | -------- | -------------------------------------------------- |
-| C-1 | Connect opens terms when checks forced        | **pass** | `landing.spec.ts`                                  |
-| C-2 | Connected chip opens drawer                   | **pass** | `landing.spec.ts` + `WalletPreviewDrawer.test.tsx` |
-| C-3 | Network switch via drawer updates URL + label | **pass** | `landing.spec.ts`                                  |
-| C-4 | Assets / Activity tabs swap content           | **pass** | `WalletPreviewDrawer.test.tsx`                     |
-| C-5 | Earn shortcut on asset row navigates          | **pass** | `WalletPreviewDrawer.test.tsx`                     |
-| C-6 | Disconnect / switch account                   | **pass** | `WalletPreviewDrawer.test.tsx`                     |
+| #    | Case                                                                                                                                                                                                                                                                                                    | Verdict  | Evidence                                                                                                                 |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| C-1  | Connect opens terms when checks forced                                                                                                                                                                                                                                                                  | **pass** | `landing.spec.ts`                                                                                                        |
+| C-2  | Connected chip opens drawer                                                                                                                                                                                                                                                                             | **pass** | `landing.spec.ts` + `WalletPreviewDrawer.test.tsx`                                                                       |
+| C-3  | Network switch via drawer updates URL + label                                                                                                                                                                                                                                                           | **pass** | `landing.spec.ts`                                                                                                        |
+| C-4  | Assets / Activity tabs swap content                                                                                                                                                                                                                                                                     | **pass** | `WalletPreviewDrawer.test.tsx`                                                                                           |
+| C-5  | Earn shortcut on asset row navigates                                                                                                                                                                                                                                                                    | **pass** | `WalletPreviewDrawer.test.tsx`                                                                                           |
+| C-6  | Disconnect / switch account                                                                                                                                                                                                                                                                             | **pass** | `WalletPreviewDrawer.test.tsx`                                                                                           |
+| C-7  | Restricted region: SKY available, stablecoins not, no Earn shortcut on them                                                                                                                                                                                                                             | **pass** | `WalletDrawerAssets.test.tsx`, `restricted-region.spec.ts`                                                               |
+| C-8  | Restricted badge: "Withdraw only" with any Earn position (L2 included), else "View only" (unclaimed farm rewards alone are not a position here)                                                                                                                                                         | **pass** | `useWalletDrawerAssets.test.tsx`, `WalletDrawerAssets.test.tsx`, `restricted-region.spec.ts` (mainnet position and none) |
+| C-9  | Failed balance read: no badge, neutral note                                                                                                                                                                                                                                                             | **pass** | same + `failedPositionReads.test.tsx`                                                                                    |
+| C-10 | Restricted region: limited access modal shows once, not on the next page, connect or reload                                                                                                                                                                                                             | **pass** | `restricted-region.spec.ts`                                                                                              |
+| C-11 | Limited access modal waits behind any other open modal, sheet or drawer (e.g. a bridge claim link's "Find your bridge transaction"), and steps aside unspent if one opens over it                                                                                                                       | **pass** | `LimitedAccessModal.test.tsx`                                                                                            |
+| C-12 | A restriction's Learn more (product cards and notes, Portfolio banner) opens the limited access modal without "I confirm"; close button, Escape or an outside click close it; focus returns to the Learn more; closing counts as seen; a failed region lookup names no jurisdiction and records nothing | **pass** | `LimitedAccessModal.test.tsx`, `ProductRestriction.test.tsx`                                                             |
+| C-13 | The drawer note's Learn more closes the drawer first, then the modal opens; focus returns to the wallet chip                                                                                                                                                                                            | **pass** | `WalletDrawerAssets.test.tsx`, `LimitedAccessModal.test.tsx`                                                             |
+| C-14 | Restricted region, user connects: "Wallet connected. Earn is withdraw only" with any Earn position, else "…view only"; a failed region lookup gets the same                                                                                                                                             | **pass** | `ConnectToast.test.tsx`                                                                                                  |
+| C-15 | No connect toast on a reload with the wallet connected, outside a restricted region, before the positions are read, or when they cannot be read (never "view only" on a guess)                                                                                                                          | **pass** | `ConnectToast.test.tsx`                                                                                                  |
+| C-16 | Eligibility modal (any region): opened from the footer's "Eligibility" or a product page's About row; tabs General, US, UK, Sanctioned, opening on General; "Terms of Use" (Terms eligibility section, new tab) on General only; no title or confirm button; the card eases between tab heights         | **pass** | `EligibilityModal.test.tsx`, `PageFooter.test.tsx`, `ProductDetailTemplate.about.test.tsx`                               |
+| C-17 | Eligibility modal never stacks: it does not open over the loader, the connect modal, a transaction or another modal, steps aside if one opens over it, and the limited access modal waits for it to close                                                                                               | **pass** | `EligibilityModal.test.tsx`                                                                                              |
+| C-18 | Limited access modal: "Available" / "Unavailable" lists, "I confirm" on the automatic one                                                                                                                                                                                                               | **pass** | `LimitedAccessModal.test.tsx`                                                                                            |
 
 ### D — App loader
 
@@ -130,11 +144,14 @@ Verdicts from existing e2e + component tests unless marked **pending** (needs ma
 
 ### E — Network switching matrix
 
-| #   | Case                                             | Verdict  | Evidence                    |
-| --- | ------------------------------------------------ | -------- | --------------------------- |
-| E-1 | TopNav Stake from Base → mainnet + toast         | **pass** | `network-switching.spec.ts` |
-| E-2 | Earn marketplace stays on L2; Fixed row switches | **pass** | same                        |
-| E-3 | stUSDS / Savings / Convert edge cases            | **pass** | same (full matrix)          |
+| #   | Case                                                                                                                                                                                                                          | Verdict  | Evidence                                                        |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------- |
+| E-1 | TopNav Stake from Base → mainnet + toast                                                                                                                                                                                      | **pass** | `network-switching.spec.ts`                                     |
+| E-2 | Earn marketplace stays on L2; Fixed row switches                                                                                                                                                                              | **pass** | same                                                            |
+| E-3 | stUSDS / Savings / Convert edge cases                                                                                                                                                                                         | **pass** | same (full matrix)                                              |
+| E-4 | A network change shows one toast, "Network changed to X"; a newer change replaces it; the automatic switch to mainnet keeps its explanation, wrapped                                                                          | **pass** | `useEnhancedNetworkToast.test.tsx`, `network-switching.spec.ts` |
+| E-5 | Restricted user connects from another network: connect toast first at the bottom, network toast above it 600ms later, both fully visible, leaving in that order; the network toast never waits more than 3s for the positions | **pass** | `statusToastQueue.test.ts`                                      |
+| E-6 | Both toasts wait for the app loader cover to lift                                                                                                                                                                             | **pass** | `statusToastQueue.test.ts`                                      |
 
 ---
 
@@ -145,13 +162,14 @@ Curated shell specs live under `src/test/e2e/tests/` and use contracts in
 
 ### Promotions
 
-| #   | Spec                           | Contract                             | Covers (§2)           | Why promoted                                             |
-| --- | ------------------------------ | ------------------------------------ | --------------------- | -------------------------------------------------------- |
-| 1   | `app-loader.spec.ts`           | `shell-app-loader`                   | D-1–D-4               | Public routing contract for `/` and first connect        |
-| 2   | `landing.spec.ts`              | `shell-wallet-drawer`, `shell-terms` | C-1–C-3, terms frames | Connect gate + drawer network switch                     |
-| 3   | `network-switching.spec.ts`    | `shell-navigation`                   | E-1–E-3, A-3          | Cross-route auto-switch matrix                           |
-| 4   | `shell-mobile.spec.ts`         | `shell-mobile-nav`                   | B-1–B-3               | **G3** replacement for retired `pane-visibility.spec.ts` |
-| 5   | `terms-signature-gate.spec.ts` | — (Savings module entry)             | Phase B signature     | Shell gate exercised via product modal; stays in place   |
+| #   | Spec                           | Contract                                                | Covers (§2)           | Why promoted                                                                |
+| --- | ------------------------------ | ------------------------------------------------------- | --------------------- | --------------------------------------------------------------------------- |
+| 1   | `app-loader.spec.ts`           | `shell-app-loader`                                      | D-1–D-4               | Public routing contract for `/` and first connect                           |
+| 2   | `landing.spec.ts`              | `shell-wallet-drawer`, `shell-terms`                    | C-1–C-3, terms frames | Connect gate + drawer network switch                                        |
+| 3   | `network-switching.spec.ts`    | `shell-navigation`                                      | E-1–E-3, A-3          | Cross-route auto-switch matrix                                              |
+| 4   | `shell-mobile.spec.ts`         | `shell-mobile-nav`                                      | B-1–B-3               | **G3** replacement for retired `pane-visibility.spec.ts`                    |
+| 5   | `terms-signature-gate.spec.ts` | — (Savings module entry)                                | Phase B signature     | Shell gate exercised via product modal; stays in place                      |
+| 6   | `restricted-region.spec.ts`    | `restricted-limited-access`, `restricted-wallet-drawer` | C-7, C-8, C-10        | What a restricted user meets first; no other spec mocks a restricted region |
 
 ### Rejections
 

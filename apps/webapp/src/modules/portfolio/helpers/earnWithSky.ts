@@ -1,6 +1,7 @@
 import type { EarnProductRow, EarnRate, EarnRiskProfileId } from '@/hooks';
 import { Intent } from '@/lib/enums';
 import { QueryParams } from '@/lib/constants';
+import type { SupplyAccess } from '../hooks/useSupplyAccess';
 import { EARN_OPPORTUNITIES_HASH, ROUTES, intentToPath } from '@/lib/routes';
 
 export type EarnWithSkyProductId = 'savings' | 'vaults' | 'stake';
@@ -25,6 +26,7 @@ export type EarnWithSkyProduct = {
   supplyTokens: string[];
   riskProfile: EarnRiskProfileId;
   to: EarnWithSkyDestination;
+  supplyAccess: SupplyAccess;
   isLoading: boolean;
 };
 
@@ -33,17 +35,18 @@ export type StakeSummary = {
   /** Highest stake reward rate. */
   rate: EarnRate;
   isLoading: boolean;
-  /** Geo-gated like the marketplace rows: an unavailable module gets no card. */
-  isAvailable: boolean;
 };
 
 /**
- * Builds the section's cards from the (geo-visible) marketplace rows and the
- * Stake summary, in design order: sUSDS, Vaults, Stake SKY. A group with
- * nothing behind it — the savings row geo-hidden, no vault listed, Stake
- * restricted — is left out rather than rendered empty.
+ * Builds the section's cards from the marketplace rows and the Stake summary, in
+ * design order: sUSDS, Vaults, Stake SKY. A group with no product listed is left
+ * out rather than rendered empty.
  */
-export function buildEarnWithSkyProducts(rows: EarnProductRow[], stake: StakeSummary): EarnWithSkyProduct[] {
+export function buildEarnWithSkyProducts(
+  rows: EarnProductRow[],
+  stake: StakeSummary,
+  supplyAccessFor: (intent: Intent) => SupplyAccess
+): EarnWithSkyProduct[] {
   const products: EarnWithSkyProduct[] = [];
 
   const savings = rows.find(row => row.kind === 'savings');
@@ -55,6 +58,7 @@ export function buildEarnWithSkyProducts(rows: EarnProductRow[], stake: StakeSum
       supplyTokens: savings.supplyTokens,
       riskProfile: savings.riskProfile,
       to: { path: savings.detailPath },
+      supplyAccess: supplyAccessFor(savings.intent),
       isLoading: savings.isLoading
     });
   }
@@ -76,21 +80,22 @@ export function buildEarnWithSkyProducts(rows: EarnProductRow[], stake: StakeSum
         search: { [QueryParams.Product]: 'vault' },
         hash: EARN_OPPORTUNITIES_HASH
       },
+      supplyAccess: supplyAccessFor(best.intent),
       isLoading: vaults.some(row => row.isLoading)
     });
   }
 
-  if (stake.isAvailable) {
-    products.push({
-      id: 'stake',
-      rate: stake.rate,
-      isBestOf: false,
-      supplyTokens: ['SKY'],
-      riskProfile: 'stake',
-      to: { path: intentToPath(Intent.STAKE_INTENT) },
-      isLoading: stake.isLoading
-    });
-  }
+  products.push({
+    id: 'stake',
+    rate: stake.rate,
+    isBestOf: false,
+    supplyTokens: ['SKY'],
+    riskProfile: 'stake',
+    to: { path: intentToPath(Intent.STAKE_INTENT) },
+    // Staking is never restricted.
+    supplyAccess: 'open',
+    isLoading: stake.isLoading
+  });
 
   return products;
 }

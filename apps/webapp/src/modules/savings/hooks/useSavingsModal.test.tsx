@@ -11,6 +11,9 @@ i18n.activate('en');
 
 const h = vi.hoisted(() => ({ launchMock: vi.fn() }));
 
+// Geo access has its own suite (supplyLaunch.test.tsx); supply is open here.
+vi.mock('@/modules/geo-config/hooks/useSupplyGuard', () => ({ useSupplyGuard: () => () => true }));
+
 // Capture the config handed to launch() — the only channel the trigger speaks through.
 vi.mock('@/modules/ui/context/TransactionContext', () => ({
   useTransaction: () => ({ launch: h.launchMock })

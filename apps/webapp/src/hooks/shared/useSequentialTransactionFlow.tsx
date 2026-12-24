@@ -30,6 +30,7 @@ export function useSequentialTransactionFlow(
     onStart = () => null,
     onSuccess = () => null,
     onReceipt,
+    onLegMined,
     onError = () => null,
     chainId,
     failOnReplaced = false
@@ -289,6 +290,25 @@ export function useSequentialTransactionFlow(
     onSuccess(hash, receipt?.blockNumber);
   });
   const emitError = useEffectEvent((err: Error, hash: string) => onError(err, hash));
+  // Reads the step that just mined; an observer, so a throwing callback can't stall the run.
+  const emitLegMined = useEffectEvent((index: number, hash: string, isLast: boolean) => {
+    if (!onLegMined || receipt?.status !== 'success') return;
+    try {
+      onLegMined(
+        {
+          index,
+          isLast,
+          hash: receipt.transactionHash ?? minedHash(hash),
+          sentHash: mutationHash ?? hash,
+          functionName: currentTransaction?.functionName,
+          receipt
+        },
+        writeVariables
+      );
+    } catch (error) {
+      console.error('onLegMined threw', error);
+    }
+  });
 
   // A later step is only sent once its simulation succeeds, so a step that
   // stops simulating after an earlier one mined (e.g. a repay whose debt
@@ -341,7 +361,9 @@ export function useSequentialTransactionFlow(
       setTransactionHashes(newHashes);
 
       // Done only when every expected call has produced a hash, not merely when the index reaches the count.
-      if (newHashes.filter(Boolean).length >= totalCallsRef.current) {
+      const isLast = newHashes.filter(Boolean).length >= totalCallsRef.current;
+      emitLegMined(currentIndex, txHash, isLast);
+      if (isLast) {
         // All transactions completed
         emitSuccess(minedHash(txHash), receipt);
         setIsExecuting(false);

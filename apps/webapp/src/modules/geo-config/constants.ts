@@ -19,8 +19,8 @@ export const FALLBACK_CONFIG: GeoConfig = {
     trade: { enabled: true }, // Trade is not restricted
     upgrade: { enabled: true },
     stake: { enabled: true },
-    vaults: { enabled: true },
-    fixed: { enabled: true }
+    vaults: { enabled: false, restrictionReason: 'Unable to verify region' },
+    fixed: { enabled: false, restrictionReason: 'Unable to verify region' }
   },
   isCookiesBannerRequired: true
 };

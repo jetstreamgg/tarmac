@@ -5,6 +5,8 @@ import { act, renderHook as renderHookIn, waitFor } from '@testing-library/react
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { i18n } from '@lingui/core';
 import { createElement, type ReactNode } from 'react';
+import type { TransactionReceipt } from 'viem';
+import type { MinedLeg } from '@/hooks/hooks';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TransactionRefusedError, TransactionRevertedError } from '@/hooks/shared/useTransactionOutcome';
 import type { TransactionConfig, TxCallbacks } from '@/modules/ui/context/transactionContract';
@@ -30,6 +32,7 @@ type LegsParams = {
   onLegSent?: (hash: string, variables: { functionName: string }, context?: unknown) => void;
   onLegFailed?: (hash: string) => void;
   onLegPrompt?: (variables: { functionName: string }, context?: unknown) => (() => void) | undefined;
+  onLegMined?: (leg: MinedLeg, context?: unknown) => void;
 };
 type LegsMock = {
   params?: LegsParams;
@@ -179,6 +182,19 @@ const leg = (callbacks: TxCallbacks, functionName: string, hash: string) => {
   callbacks.onMutate({ functionName });
   callbacks.onStart(hash);
 };
+/** As the engine does: a claim leg's receipt reaches `onLegMined` with its run's context, before the next prompt. */
+const mined = (functionName: string, hash: string, index = 0) =>
+  mocks.claim.params!.onLegMined!(
+    {
+      index,
+      isLast: false,
+      hash,
+      sentHash: hash,
+      functionName,
+      receipt: { status: 'success', transactionHash: hash } as unknown as TransactionReceipt
+    },
+    vi.mocked(mocks.claim.execute).mock.calls.at(-1)?.[0]
+  );
 
 describe('useDestinationActionLaunch: the legs around a CCTP action', () => {
   beforeAll(() => {
@@ -268,6 +284,7 @@ describe('useDestinationActionLaunch: the legs around a CCTP action', () => {
       confirm();
       const callbacks = mocks.claim.params!.getCallbacks();
       leg(callbacks, 'receiveMessage', '0xreceive');
+      mined('receiveMessage', '0xreceive');
       leg(callbacks, 'approve', '0xapprove');
       leg(callbacks, 'sellGem', '0xsell');
       callbacks.onError(new TransactionRevertedError(), '0xsell');
@@ -296,6 +313,7 @@ describe('useDestinationActionLaunch: the legs around a CCTP action', () => {
         const callbacks = mocks.claim.params!.getCallbacks();
         act(() => {
           sentLeg('receiveMessage', '0xreceive', callbacks);
+          mined('receiveMessage', '0xreceive');
           sentLeg('approve', '0xapprove', callbacks);
         });
         return callbacks;
@@ -368,6 +386,32 @@ describe('useDestinationActionLaunch: the legs around a CCTP action', () => {
       }
     );
 
+    // APP-665: only a receipt confirms the claim; a later prompt is no proof the receive mined.
+    it("keeps the claim sent until its receive's receipt, though a later leg's prompt opened", () => {
+      const card = seed({ claimed: false });
+      const { result } = renderHook(() => useDestinationActionLaunch());
+      act(() => result.current.launch(card, 'claim'));
+      confirm();
+      const callbacks = mocks.claim.params!.getCallbacks();
+      leg(callbacks, 'receiveMessage', '0xreceive');
+      leg(callbacks, 'approve', '0xapprove');
+      expect(actionsOf('claim')).toMatchObject([{ txHash: '0xreceive', status: 'sent' }]);
+      act(() => mined('receiveMessage', '0xreceive'));
+      expect(actionsOf('claim')).toEqual([{ action: 'claim', txHash: '0xreceive', at: expect.any(Number) }]);
+    });
+
+    it("leaves a Safe's claim sent at its receive's receipt, for the tracker to settle", () => {
+      mocks.isSafe = true;
+      const card = seed({ claimed: false });
+      const { result } = renderHook(() => useDestinationActionLaunch());
+      act(() => result.current.launch(card, 'claim'));
+      confirm();
+      const callbacks = mocks.claim.params!.getCallbacks();
+      leg(callbacks, 'receiveMessage', '0xsafe-receive');
+      act(() => mined('receiveMessage', '0xreceive-on-chain'));
+      expect(actionsOf('claim')).toMatchObject([{ txHash: '0xsafe-receive', status: 'sent', safe: true }]);
+    });
+
     // A wallet that runs the bundle as separate transactions (APP-637): its sale must stay readable.
     it('keeps every transaction of a claim bundle run apart, under one claim', () => {
       const card = seed({ claimed: false });
@@ -422,6 +466,7 @@ describe('useDestinationActionLaunch: the legs around a CCTP action', () => {
       confirm();
       const callbacks = mocks.claim.params!.getCallbacks();
       leg(callbacks, 'receiveMessage', '0xreceive');
+      mined('receiveMessage', '0xreceive');
       leg(callbacks, 'approve', '0xapprove');
       leg(callbacks, 'sellGem', '0xsell');
       callbacks.onError(new TransactionRevertedError(), '0xsell');

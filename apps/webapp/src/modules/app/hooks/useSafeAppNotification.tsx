@@ -1,23 +1,24 @@
 import { Button } from '@/components/ui/button';
-import { toastWithClose } from '@/components/ui/use-toast';
 import { ExternalLink } from '@/modules/layout/components/ExternalLink';
 import { Text } from '@/modules/layout/components/Typography';
 import { VStack } from '@/modules/layout/components/VStack';
 import { useIsSafeWallet } from '@/hooks';
 import { useEffect } from 'react';
 import { useConnection } from 'wagmi';
+import { toastOncePerPageLoad } from './toastOncePerPageLoad';
 
 const WALLET_CONNECT_CONNECTOR_ID = 'walletConnect';
 
-export const useSafeAppNotification = () => {
+export const useSafeAppNotification = (enabled: boolean) => {
   const { connector } = useConnection();
   const isSafeWallet = useIsSafeWallet();
 
   useEffect(() => {
+    if (!enabled) return;
     const toastDismissed = window.localStorage.getItem('safe-wallet-toast-dismissed');
 
     if (isSafeWallet && connector?.id === WALLET_CONNECT_CONNECTOR_ID && toastDismissed !== 'true') {
-      toastWithClose(
+      toastOncePerPageLoad(
         <div>
           <Text variant="medium" className="text-selectActive light:text-text">
             {'Sky.money is a Safe{Wallet} Safe App'}
@@ -38,6 +39,7 @@ export const useSafeAppNotification = () => {
           </VStack>
         </div>,
         {
+          id: 'safe-app-toast',
           duration: Infinity,
           dismissible: true,
           onDismiss: () => {
@@ -46,5 +48,5 @@ export const useSafeAppNotification = () => {
         }
       );
     }
-  }, [connector?.id, isSafeWallet]);
+  }, [enabled, connector?.id, isSafeWallet]);
 };

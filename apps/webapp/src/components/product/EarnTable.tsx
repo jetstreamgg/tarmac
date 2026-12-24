@@ -63,6 +63,8 @@ export type EarnTableRowItem = {
   riskProfile?: EarnRiskProfileId;
   /** Mobile expanded-card primary CTA label; defaults to "Supply". */
   ctaLabel?: ReactNode;
+  /** The region can't supply to the product: its mobile card offers a single "View". */
+  isSupplyRestricted?: boolean;
   rate: string;
   rate30d: string;
   tvl: string;
@@ -123,21 +125,6 @@ export type EarnTableProps = {
   onSortChange?: (column: EarnTableColumn) => void;
   onRowSelect?: (id: string) => void;
   /**
-   * Fires when a batch of filtered-out rows finishes its exit animation
-   * (AnimatePresence's onExitComplete, both tiers). Lets the caller hold a
-   * wrapper mounted through the collapse — correct at any animation speed,
-   * including prefers-reduced-motion's duration 0.
-   */
-  onRowsExitComplete?: () => void;
-  /**
-   * The "Products unavailable in the US" treatment (1036:201476): logos,
-   * network/supply stacks and the risk pill drop to 50% opacity, the product
-   * name falls to fg-secondary and the values to fg-tertiary, and the row
-   * stops responding to hover or selection. Rows in this state have nowhere to
-   * go — their module's route redirects to /portfolio.
-   */
-  dimmed?: boolean;
-  /**
    * Namespaces every test id in the table (`{prefix}-row-…`, `{prefix}-sort-…`)
    * so a second table can coexist on the page without colliding with the
    * marketplace's. The default keeps the original ids.
@@ -147,17 +134,11 @@ export type EarnTableProps = {
 
 const DEFAULT_TEST_ID_PREFIX = 'earn';
 
-/** 50%-opacity wrapper for the icon slots of a dimmed row. */
-function Dim({ dimmed, children }: { dimmed?: boolean; children: ReactNode }) {
-  if (!dimmed) return <>{children}</>;
-  return <span className="flex opacity-50">{children}</span>;
-}
-
 /** The Type=Token cell / accordion-card header: iconbox, name, Supply: subline. */
-function TokenCell({ row, dimmed }: { row: EarnTableRowItem; dimmed?: boolean }) {
+function TokenCell({ row }: { row: EarnTableRowItem }) {
   return (
     <CellToken
-      icon={<Dim dimmed={dimmed}>{row.icon}</Dim>}
+      icon={row.icon}
       status={row.status}
       title={row.name}
       titleSuffix={
@@ -175,14 +156,11 @@ function TokenCell({ row, dimmed }: { row: EarnTableRowItem; dimmed?: boolean })
       }
       // Comp 486:22051: the accordion header title is Label 5; the desktop
       // table cell keeps Label 4 from md up.
-      titleClassName={cn(
-        'text-sm leading-4 tracking-[-0.28px] md:text-base md:leading-[18px] md:tracking-[-0.32px]',
-        dimmed && 'text-fgSecondary'
-      )}
+      titleClassName="text-sm leading-4 tracking-[-0.28px] md:text-base md:leading-[18px] md:tracking-[-0.32px]"
       subtitle={
         <>
           <Trans>Supply:</Trans>
-          <Dim dimmed={dimmed}>{row.supply}</Dim>
+          {row.supply}
           {row.maturityLabel && (
             <>
               <span aria-hidden>·</span>
@@ -209,18 +187,12 @@ function TokenCell({ row, dimmed }: { row: EarnTableRowItem; dimmed?: boolean })
  * hosts the supply widget); a dedicated supply deep-link is a design/product
  * follow-up flagged on APP-371. Sorting has no mobile affordance in the comp,
  * so the sort headers are desktop-only.
- *
- * `dimmed` cards keep the accordion (the data is still worth reading) but drop
- * both actions — neither destination is reachable from a restricted region.
- * Design has no mobile comp for that section yet (APP-432 item 8).
  */
 function EarnCardList({
   rows,
   onRowSelect,
-  onRowsExitComplete,
-  dimmed,
   testIdPrefix: tid = DEFAULT_TEST_ID_PREFIX
-}: Pick<EarnTableProps, 'rows' | 'onRowSelect' | 'onRowsExitComplete' | 'dimmed' | 'testIdPrefix'>) {
+}: Pick<EarnTableProps, 'rows' | 'onRowSelect' | 'testIdPrefix'>) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const collapseTransition = useRowCollapseTransition();
   const reduceMotion = useReducedMotion();
@@ -237,7 +209,7 @@ function EarnCardList({
   // the desktop table.
   return (
     <div data-testid={`${tid}-opportunities-table`} className="flex w-full flex-col">
-      <AnimatePresence initial={false} onExitComplete={onRowsExitComplete}>
+      <AnimatePresence initial={false}>
         {rows.map((row, index) => {
           const isExpanded = expandedId === row.id;
           return (
@@ -269,7 +241,7 @@ function EarnCardList({
                   onClick={() => setExpandedId(isExpanded ? null : row.id)}
                   className="flex w-full items-center justify-between gap-3 text-left"
                 >
-                  <TokenCell row={row} dimmed={dimmed} />
+                  <TokenCell row={row} />
                   <span className="flex shrink-0 items-center gap-3">
                     <span className="flex flex-col items-end gap-1">
                       <span className="font-graphik text-fgSecondary text-xs leading-[18px]">
@@ -277,10 +249,7 @@ function EarnCardList({
                       </span>
                       <span
                         data-testid={`${tid}-card-rate-${row.id}`}
-                        className={cn(
-                          'font-circle text-fgPrimary text-xs leading-3.5 font-medium tracking-[-0.24px]',
-                          dimmed && 'text-fgTertiary'
-                        )}
+                        className="font-circle text-fgPrimary text-xs leading-3.5 font-medium tracking-[-0.24px]"
                       >
                         <NumericValue value={row.rate} isLoading={row.isLoading} />
                       </span>
@@ -311,25 +280,20 @@ function EarnCardList({
                         <TransactionCardFieldGrid
                           // Comp 486:22051 expanded grid: Label 6 values (the M5
                           // transaction cards keep their Label 5 default).
-                          valueClassName={cn(
-                            'text-xs leading-3.5 tracking-[-0.24px]',
-                            dimmed && 'text-fgTertiary'
-                          )}
+                          valueClassName="text-xs leading-3.5 tracking-[-0.24px]"
                           fields={[
                             ...(row.network
                               ? [
                                   {
                                     label: <Trans>Network</Trans>,
-                                    value: <Dim dimmed={dimmed}>{row.network}</Dim>
+                                    value: row.network
                                   }
                                 ]
                               : []),
                             {
                               label: <Trans>Risk</Trans>,
                               value: row.riskProfile ? (
-                                <Dim dimmed={dimmed}>
-                                  <RiskTierDetailsTrigger profile={row.riskProfile} />
-                                </Dim>
+                                <RiskTierDetailsTrigger profile={row.riskProfile} />
                               ) : (
                                 <CellEmpty />
                               )
@@ -362,16 +326,20 @@ function EarnCardList({
                             }
                           ]}
                         />
-                        {!dimmed && (
-                          <div className="flex w-full items-center gap-3">
-                            <Button
-                              variant="primary"
-                              size="m"
-                              className="flex-1"
-                              onClick={() => onRowSelect?.(row.id)}
-                            >
-                              {row.ctaLabel ?? <Trans>Supply</Trans>}
-                            </Button>
+                        <div className="flex w-full items-center gap-3">
+                          <Button
+                            variant="primary"
+                            size="m"
+                            className="flex-1"
+                            onClick={() => onRowSelect?.(row.id)}
+                          >
+                            {row.isSupplyRestricted ? (
+                              <Trans>View</Trans>
+                            ) : (
+                              (row.ctaLabel ?? <Trans>Supply</Trans>)
+                            )}
+                          </Button>
+                          {!row.isSupplyRestricted && (
                             <Button
                               variant="secondary"
                               size="m"
@@ -380,8 +348,8 @@ function EarnCardList({
                             >
                               <Trans>View details</Trans>
                             </Button>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
                     </motion.div>
                   )}
@@ -406,14 +374,9 @@ export function EarnTable({
   sort,
   onSortChange,
   onRowSelect,
-  onRowsExitComplete,
-  dimmed,
   testIdPrefix: tid = DEFAULT_TEST_ID_PREFIX
 }: EarnTableProps) {
   const { bpi } = useBreakpointIndex();
-  // A dimmed row has no destination, so selection is off regardless of what
-  // the caller passed.
-  const handleRowSelect = dimmed ? undefined : onRowSelect;
 
   // A sort reorders rows in place — nothing collapses — so the 300ms corner
   // handoff the filter collapse rides (ROW_SURFACE_TRANSITION_CLASSES) has
@@ -422,8 +385,6 @@ export function EarnTable({
   // for a beat. The re-sorted render settles its edges instantly; the
   // transition is back two frames later, once the new edges are painted.
   //
-  // Armed off the `sort` prop rather than the header click: /earn renders two
-  // tables on one page-wide sort, and a click in either has to settle both.
   // Adjusting state during render keeps the instant class on the very render
   // that lays the rows out in their new order.
   const [settledSort, setSettledSort] = useState(sort);
@@ -447,20 +408,11 @@ export function EarnTable({
   const handleRowKeyDown = (event: KeyboardEvent, id: string) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      handleRowSelect?.(id);
+      onRowSelect?.(id);
     }
   };
 
-  if (bpi < BP.md)
-    return (
-      <EarnCardList
-        rows={rows}
-        onRowSelect={handleRowSelect}
-        onRowsExitComplete={onRowsExitComplete}
-        dimmed={dimmed}
-        testIdPrefix={tid}
-      />
-    );
+  if (bpi < BP.md) return <EarnCardList rows={rows} onRowSelect={onRowSelect} testIdPrefix={tid} />;
 
   return (
     <Table
@@ -503,13 +455,13 @@ export function EarnTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        <AnimatePresence initial={false} onExitComplete={onRowsExitComplete}>
+        <AnimatePresence initial={false}>
           {rows.map((row, index) => (
             <TableRow
               key={row.id}
               data-testid={`${tid}-row-${row.id}`}
-              tabIndex={handleRowSelect ? 0 : undefined}
-              onClick={() => handleRowSelect?.(row.id)}
+              tabIndex={onRowSelect ? 0 : undefined}
+              onClick={() => onRowSelect?.(row.id)}
               onKeyDown={event => handleRowKeyDown(event, row.id)}
               // Presence labels propagate through the plain tds into the cell
               // wrappers, which carry the actual collapse; the row itself uses
@@ -525,37 +477,28 @@ export function EarnTable({
               // transition glides them in; the exiting row keeps its frozen
               // edge as it collapses. The selectors themselves live on
               // TableRow in ui/table.tsx. data-hover="off" re-pins the hover
-              // tint on the inert dimmed table.
+              // tint on a table without selection.
               data-first={index === 0 ? true : undefined}
               data-last={index === rows.length - 1 ? true : undefined}
-              data-hover={handleRowSelect ? undefined : 'off'}
+              data-hover={onRowSelect ? undefined : 'off'}
               className={cn(
-                handleRowSelect && 'cursor-pointer focus-visible:outline-hidden',
+                onRowSelect && 'cursor-pointer focus-visible:outline-hidden',
                 // The ring is drawn on the cell surfaces, not the tr: the tr also
                 // spans the 2px slit above the surface, and the surfaces carry
                 // the first and last rows' rounded corners.
-                handleRowSelect &&
-                  '[&:focus-visible>td:first-child>div>div]:shadow-[inset_2px_0_0_0_var(--color-focusRing),inset_0_2px_0_0_var(--color-focusRing),inset_0_-2px_0_0_var(--color-focusRing)] [&:focus-visible>td:last-child>div>div]:shadow-[inset_-2px_0_0_0_var(--color-focusRing),inset_0_2px_0_0_var(--color-focusRing),inset_0_-2px_0_0_var(--color-focusRing)] [&:focus-visible>td>div>div]:shadow-[inset_0_2px_0_0_var(--color-focusRing),inset_0_-2px_0_0_var(--color-focusRing)]',
-                dimmed && '[&>td]:text-fgTertiary'
+                onRowSelect &&
+                  '[&:focus-visible>td:first-child>div>div]:shadow-[inset_2px_0_0_0_var(--color-focusRing),inset_0_2px_0_0_var(--color-focusRing),inset_0_-2px_0_0_var(--color-focusRing)] [&:focus-visible>td:last-child>div>div]:shadow-[inset_-2px_0_0_0_var(--color-focusRing),inset_0_2px_0_0_var(--color-focusRing),inset_0_-2px_0_0_var(--color-focusRing)] [&:focus-visible>td>div>div]:shadow-[inset_0_2px_0_0_var(--color-focusRing),inset_0_-2px_0_0_var(--color-focusRing)]'
               )}
             >
               {/* The Figma active-position iconbox (CellToken `active`) is not
                 wired here on purpose: its trigger follows product logic that
                 is not part of the H8 batch. */}
               <TableCell>
-                <TokenCell row={row} dimmed={dimmed} />
+                <TokenCell row={row} />
               </TableCell>
+              <TableCell>{row.network}</TableCell>
               <TableCell>
-                <Dim dimmed={dimmed}>{row.network}</Dim>
-              </TableCell>
-              <TableCell>
-                {row.riskProfile ? (
-                  <Dim dimmed={dimmed}>
-                    <RiskTierDetailsTrigger profile={row.riskProfile} />
-                  </Dim>
-                ) : (
-                  <CellEmpty />
-                )}
+                {row.riskProfile ? <RiskTierDetailsTrigger profile={row.riskProfile} /> : <CellEmpty />}
               </TableCell>
               <TableCell>
                 <NumericValue value={row.rate} isLoading={row.isLoading} />

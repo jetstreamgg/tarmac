@@ -12,8 +12,7 @@ import { AppShell } from './AppShell';
 
 // vi.hoisted runs before imports: real Intent values are assigned in beforeEach.
 const mocks = vi.hoisted(() => ({
-  intent: '' as import('@/lib/enums').Intent,
-  effectiveIntent: '' as import('@/lib/enums').Intent
+  intent: '' as import('@/lib/enums').Intent
 }));
 
 vi.mock('wagmi', async importOriginal => {
@@ -31,17 +30,13 @@ vi.mock('../hooks/useAppOrchestration', () => ({
   useAppOrchestration: () => ({ intent: mocks.intent })
 }));
 
-vi.mock('../hooks/useWidgetItems', () => ({
-  useWidgetItems: () => ({ effectiveIntent: mocks.effectiveIntent })
-}));
-
 vi.mock('../hooks/useDeeplinkAnalytics', () => ({ useDeeplinkAnalytics: () => {} }));
 vi.mock('../hooks/useNetworkChangeToast', () => ({ useNetworkChangeToast: () => {} }));
+vi.mock('./ConnectToast', () => ({ ConnectToast: () => null }));
 vi.mock('@/modules/bridge/components/BridgeTracker', () => ({ BridgeTracker: () => null }));
 
 beforeEach(() => {
   mocks.intent = Intent.SAVINGS_INTENT;
-  mocks.effectiveIntent = Intent.SAVINGS_INTENT;
 });
 
 // Memory-router harness: AppShell as the layout route with a probe child.
@@ -91,14 +86,5 @@ describe('AppShell', () => {
     renderAppShell('/savings');
     await screen.findByTestId('route-probe');
     expect(screen.queryByTestId('widget-pane-column')).toBeNull();
-  });
-
-  // The geo fallback that swapped a restricted module's panes for the Balances
-  // pair lived on the boxed branch. It moved to the router (requireModuleEnabled),
-  // so the shell renders the matched route unconditionally.
-  it('renders the matched route even when the module resolves to a different effective intent', async () => {
-    mocks.effectiveIntent = Intent.BALANCES_INTENT;
-    renderAppShell('/savings');
-    expect(await screen.findByTestId('route-probe')).toBeTruthy();
   });
 });

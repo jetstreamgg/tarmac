@@ -28,6 +28,7 @@ import {
 import { useUpgradeDeepLink } from '@/modules/upgrade/hooks/useUpgradeDeepLink';
 import { trackRouteRedirected } from '@/modules/analytics/lib/trackRouteRedirected';
 import { useAppAnalytics } from '@/modules/analytics/hooks/useAppAnalytics';
+import { useLimitedAccessNotice } from '@/modules/geo-config/hooks/useLimitedAccessNotice';
 
 /**
  * App-level orchestration that must run once for every module route: route
@@ -200,14 +201,20 @@ export function useAppOrchestration(): { intent: Intent } {
   // 3. USDS-SKY Rewards (for users with position in deprecated USDS-SKY rewards)
   // 4. Seal Engine (for users with MKR locked in the deprecated Seal Engine)
 
+  // None of them shows over the limited access modal: they wait until it has
+  // been dismissed, or the region lookup has ruled it out.
+  const { isDue: limitedAccessDue, isUndecided: limitedAccessUndecided } = useLimitedAccessNotice();
+  const noticeSettled = !limitedAccessDue && !limitedAccessUndecided;
+  const canNotify = isAuthorized && noticeSettled;
+
   // Display notifications based on queue priority
-  useGovernanceMigrationToast(isAuthorized && shouldShowNotification('governance-migration'));
-  useSpkStakingRewardsToast(isAuthorized && shouldShowNotification('spk-staking-rewards'));
-  useUsdsSkyRewardsToast(isAuthorized && shouldShowNotification('usds-sky-rewards'));
-  useSealEnginePositionToast(isAuthorized && shouldShowNotification('seal-engine-position'));
+  useGovernanceMigrationToast(canNotify && shouldShowNotification('governance-migration'));
+  useSpkStakingRewardsToast(canNotify && shouldShowNotification('spk-staking-rewards'));
+  useUsdsSkyRewardsToast(canNotify && shouldShowNotification('usds-sky-rewards'));
+  useSealEnginePositionToast(canNotify && shouldShowNotification('seal-engine-position'));
 
   // If the user is connected to a Safe Wallet using WalletConnect, notify they can use the Safe App
-  useSafeAppNotification();
+  useSafeAppNotification(noticeSettled);
 
   // The `?upgrade=dai|mkr` deep link opens the Upgrade modal on any module
   // route. Registered before the search-param validation effect below so the

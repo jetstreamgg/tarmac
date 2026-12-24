@@ -77,6 +77,9 @@ const setNow = (next: number) => {
   notify();
 };
 
+// Geo access has its own suite (supplyLaunch.test.tsx); supply is open here.
+vi.mock('@/modules/geo-config/hooks/useSupplyGuard', () => ({ useSupplyGuard: () => () => true }));
+
 vi.mock('@/hooks/ui/useNow', async () => {
   const { useSyncExternalStore } = await import('react');
   return { useNow: () => useSyncExternalStore(h.subscribe, () => h.now) };

@@ -29,14 +29,15 @@ const product = (over: Partial<EarnWithSkyProduct> & Pick<EarnWithSkyProduct, 'i
   supplyTokens: ['USDS'],
   riskProfile: 'savings',
   to: { path: '/earn/savings' },
+  supplyAccess: 'open',
   isLoading: false,
   ...over
 });
 
-const renderSection = (products: EarnWithSkyProduct[], isLoading = false) =>
+const renderSection = (products: EarnWithSkyProduct[], isLoading = false, viewOnly = false) =>
   render(
     <I18nProvider i18n={i18n}>
-      <EarnWithSkySection products={products} isLoading={isLoading} />
+      <EarnWithSkySection products={products} isLoading={isLoading} viewOnly={viewOnly} />
     </I18nProvider>
   );
 
@@ -100,6 +101,29 @@ describe('EarnWithSkySection', () => {
     expect(stakeCall.to).toBe('/stake');
     expect(stakeCall.hash).toBeUndefined();
     expect(stakeCall.search({ network: 'ethereum' })).toEqual({});
+  });
+
+  it('offers only to look in a restricted region, except for Stake', () => {
+    renderSection(
+      [
+        product({ id: 'savings', supplyAccess: 'restricted' }),
+        product({ id: 'vaults', supplyAccess: 'restricted' }),
+        product({ id: 'stake' })
+      ],
+      false,
+      true
+    );
+
+    expect(screen.getByText('Sky products')).toBeTruthy();
+    const ctas = screen.getAllByTestId('earn-with-sky-card-start');
+    expect(ctas.map(cta => cta.textContent)).toEqual(['View', 'Explore', 'Access SKY']);
+    fireEvent.click(ctas[0]);
+    expect(h.navigate.mock.calls[0][0].to).toBe('/earn/savings');
+  });
+
+  it('holds the CTA until the region is known', () => {
+    renderSection([product({ id: 'savings', supplyAccess: 'loading' })]);
+    expect(screen.queryByTestId('earn-with-sky-card-start')).toBeNull();
   });
 
   it('shows a skeleton (no cards) while loading with no products yet', () => {

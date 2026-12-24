@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useChains } from 'wagmi';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Trans } from '@lingui/react/macro';
@@ -10,6 +10,7 @@ import { mainnet } from 'viem/chains';
 import { usePendleUsdValue } from '@/modules/pendle/hooks/usePendleUsdValue';
 import { getChainIcon } from '@/utils';
 import { useGeoConfig } from '@/modules/geo-config';
+import { geoModuleForIntent } from '@/modules/geo-config/moduleForIntent';
 import { normalizeUrlParam } from '@/lib/helpers/string/normalizeUrlParam';
 import { retainOnNavigate } from '@/lib/navigation';
 import { EARN_OPPORTUNITIES_HASH } from '@/lib/routes';
@@ -19,7 +20,6 @@ import { HeaderBadge, PageHeaderHero } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FilterX, IllustrationStaked } from '@/modules/icons';
 import { TokenIcon } from '@/modules/ui/components/TokenIcon';
-import { ROW_COLLAPSE_MS } from '@/modules/ui/animation/presets';
 import { TokenIconStack } from '@/modules/ui/components/TokenIconStack';
 import { CellNetworks } from '@/components/ui/table-cells';
 import { EarnTable, EarnTableRowItem } from '@/components/product/EarnTable';
@@ -32,7 +32,6 @@ import {
   productStatusType
 } from '@/components/product/productVisuals';
 import { filterEarnRows, sortEarnRows } from '../helpers/earnTableState';
-import { partitionByGeoAvailability } from '../helpers/geoAvailability';
 import { formatMaturity } from '../helpers/formatMaturity';
 import { formatUsdCompact } from '../helpers/formatUsdCompact';
 import { formatCirculation, formatCirculationCoarse } from '../helpers/protocolStats';
@@ -41,9 +40,6 @@ import { EarnFeaturedCards } from './EarnFeaturedCards';
 import { ProtocolLineageBadge } from './ProtocolLineageBadge';
 import { setPendingNavIntent } from '@/modules/analytics/lib/navigationIntent';
 import { NO_VALUE } from '@/lib/constants';
-
-/** Stable identity so the geo split doesn't rebuild the tables every render. */
-const EMPTY_ROWS: EarnProductRow[] = [];
 
 /** Row id of a matured market in the "Requires action" section. */
 const maturedRowId = (row: EarnProductRow) => `matured-${row.address?.toLowerCase() ?? row.id}`;
@@ -73,18 +69,13 @@ const PRODUCT_LABELS: Record<EarnProductKind, React.ReactNode> = {
   stusds: <Trans>Expert</Trans>
 };
 
-/**
- * Marketplace row → table row. `unavailable` rows land in the geo-restricted
- * section: the editorial NEW marker is an invitation to act, so it is dropped
- * there; everything else renders identically and EarnTable's `dimmed` prop
- * carries the visual treatment.
- */
-function toTableRow(row: EarnProductRow, unavailable = false): EarnTableRowItem {
+/** Marketplace row → table row. */
+function toTableRow(row: EarnProductRow, isSupplyRestricted: boolean): EarnTableRowItem {
   return {
     id: row.id,
     name: row.name,
     riskProfile: row.riskProfile,
-    isNew: !unavailable && NEW_PRODUCT_IDS.includes(row.id),
+    isNew: NEW_PRODUCT_IDS.includes(row.id),
     // Bare logo — the comp's iconbox holds no chain chip (1036:201236);
     // networks live in their own column.
     icon: (
@@ -118,18 +109,15 @@ function toTableRow(row: EarnProductRow, unavailable = false): EarnTableRowItem 
     rate30d: row.rate30d?.formatted ?? NO_VALUE,
     tvl: formatUsd(row.tvl?.totalUsd),
     position: formatUsd(row.position?.totalUsd),
-    isLoading: row.isLoading
+    isLoading: row.isLoading,
+    isSupplyRestricted
   };
 }
 
 /** The /earn destination: the Earn Opportunities marketplace section (C2). */
 export function EarnPage() {
-  const {
-    rows,
-    endedRewardPositions: allEndedRewardPositions,
-    maturedRows: allMaturedRows
-  } = useEarnMarketplace();
-  const { isModuleEnabled, isLoading: isGeoLoading, isRegionVerified } = useGeoConfig();
+  const { rows, endedRewardPositions, maturedRows: allMaturedRows } = useEarnMarketplace();
+  const { isModuleEnabled, isLoading: isGeoLoading } = useGeoConfig();
   const chains = useChains();
   const navigate = useNavigate();
   const hash = useRouterState({ select: state => state.location.hash });
@@ -145,19 +133,15 @@ export function EarnPage() {
     document.getElementById(EARN_OPPORTUNITIES_HASH)?.scrollIntoView();
   }, [hash]);
 
-  // Geo split (1036:201400, APP-432 item 8): products whose owning module is
-  // restricted in this region drop out of Earn Opportunities and reappear,
-  // dimmed, in the "Products unavailable in the US" section — per the comp's
-  // annotation, we still show them rather than hiding them outright. The
-  // provider reports every module disabled while the lookup is in flight, so
-  // until it settles everything counts as available and the list doesn't
-  // flash through the restricted layout.
-  const { availableRows, unavailableRows } = useMemo(
-    () =>
-      isGeoLoading
-        ? { availableRows: rows, unavailableRows: EMPTY_ROWS }
-        : partitionByGeoAvailability(rows, isModuleEnabled),
-    [rows, isGeoLoading, isModuleEnabled]
+  // Restricted products stay in the list and keep opening their page: only
+  // supplying is off (APP-732). Nothing claims a restriction until the region
+  // is known, since the config reports every module disabled while it loads.
+  const isSupplyRestricted = useCallback(
+    (row: EarnProductRow) => {
+      const moduleId = geoModuleForIntent(row.intent);
+      return !isGeoLoading && !!moduleId && !isModuleEnabled(moduleId);
+    },
+    [isGeoLoading, isModuleEnabled]
   );
 
   // Hero stat: total USDS + DAI outstanding, the same BA Labs series the
@@ -238,50 +222,19 @@ export function EarnPage() {
   const { filters, updateFilters, toggleRiskTier, clearFilters, hasActiveFilters, sort, toggleSort } =
     useEarnTableState(filterOptionValues);
 
-  // Both tables run through the same filters and share one sort, so the two
-  // sections always read as one list split in two.
   const visibleRows = useMemo(
-    () => sortEarnRows(filterEarnRows(availableRows, filters, chainSlugById), sort),
-    [availableRows, filters, chainSlugById, sort]
-  );
-
-  const visibleUnavailableRows = useMemo(
-    () => sortEarnRows(filterEarnRows(unavailableRows, filters, chainSlugById), sort),
-    [unavailableRows, filters, chainSlugById, sort]
+    () => sortEarnRows(filterEarnRows(rows, filters, chainSlugById), sort),
+    [rows, filters, chainSlugById, sort]
   );
 
   // What the filters are holding back from the main table — the figure the
   // "Clear filters" control carries.
-  const hiddenRowCount = availableRows.length - visibleRows.length;
+  const hiddenRowCount = rows.length - visibleRows.length;
 
-  const items = useMemo<EarnTableRowItem[]>(() => visibleRows.map(row => toTableRow(row)), [visibleRows]);
-
-  const unavailableItems = useMemo<EarnTableRowItem[]>(
-    () => visibleUnavailableRows.map(row => toTableRow(row, true)),
-    [visibleUnavailableRows]
+  const items = useMemo<EarnTableRowItem[]>(
+    () => visibleRows.map(row => toTableRow(row, isSupplyRestricted(row))),
+    [visibleRows, isSupplyRestricted]
   );
-  // When a filter empties the section, unmounting it in the same tick would
-  // silently kill the rows' collapse — hold it until the table reports the
-  // exit finished (onRowsExitComplete). Completion-gated rather than a timer,
-  // so it's correct at any animation speed: a busy main thread stretches the
-  // hold with the animation, and prefers-reduced-motion's duration-0 exit
-  // releases it immediately instead of parking an empty section for 300ms.
-  const hasUnavailable = unavailableItems.length > 0;
-  const [unavailableExitHold, setUnavailableExitHold] = useState(false);
-  const [prevHasUnavailable, setPrevHasUnavailable] = useState(hasUnavailable);
-  if (prevHasUnavailable !== hasUnavailable) {
-    setPrevHasUnavailable(hasUnavailable);
-    setUnavailableExitHold(!hasUnavailable);
-  }
-  // Backstop: if the presence boundary unmounts mid-exit (a breakpoint swap
-  // replaces the table with the card list), onExitComplete never fires — don't
-  // hold a header over an empty section forever.
-  useEffect(() => {
-    if (!unavailableExitHold) return;
-    const timer = setTimeout(() => setUnavailableExitHold(false), ROW_COLLAPSE_MS * 2);
-    return () => clearTimeout(timer);
-  }, [unavailableExitHold]);
-  const showUnavailable = hasUnavailable || unavailableExitHold;
 
   const handleRowSelect = (id: string) => {
     const row = rows.find(r => r.id === id);
@@ -292,37 +245,28 @@ export function EarnPage() {
 
   // "Requires action" (2251:50832): matured markets the user still holds PT
   // for. The marketplace keeps them out of the opportunities rows, so this is
-  // their only Earn surface. Region-restricted positions hide app-wide
-  // (APP-484), passing while the geo config loads like the ended farms below.
-  // The table filters apply here like they do to the geo section — one list,
-  // split in three — on the market's registry attributes (risk tier, networks,
+  // their only Earn surface, in every region: claiming is never restricted.
+  // The table filters apply here like they do to the opportunities — one list,
+  // split in two — on the market's registry attributes (risk tier, networks,
   // supply tokens), not the dashed live-market cells. A filtered-out row
   // strands nobody: the Portfolio matured card stays the primary claim
   // surface. The shared sort is NOT applied — every sortable column is a dash.
   const valueUsd = usePendleUsdValue();
   const visibleMaturedRows = useMemo(
     () =>
-      isGeoLoading || isModuleEnabled('fixed')
-        ? filterEarnRows(
-            allMaturedRows.filter(row => row.claimable),
-            filters,
-            chainSlugById
-          )
-        : EMPTY_ROWS,
-    [allMaturedRows, isGeoLoading, isModuleEnabled, filters, chainSlugById]
+      filterEarnRows(
+        allMaturedRows.filter(row => row.claimable),
+        filters,
+        chainSlugById
+      ),
+    [allMaturedRows, filters, chainSlugById]
   );
   // Ended reward farms the user still has USDS in (the deprecated USDS → SKY
   // farm): the marketplace drops them from the opportunities rows, so this
-  // section is their only Earn surface too. Region-restricted positions hide
-  // app-wide (APP-484), with the matured markets' in-flight tradeoff: they
-  // pass while the geo config loads, since the loading default is
-  // restrictive and would blank them for everyone. Same filter treatment as
-  // the matured markets, on the farm's registry descriptor — the one the
-  // marketplace builds live farm rows from.
-  const endedRewardPositions = useMemo(
-    () => (isGeoLoading || isModuleEnabled('rewards') ? allEndedRewardPositions : []),
-    [allEndedRewardPositions, isGeoLoading, isModuleEnabled]
-  );
+  // section is their only Earn surface too, and withdrawing is never
+  // restricted either. Same filter treatment as the matured markets, on the
+  // farm's registry descriptor — the one the marketplace builds live farm rows
+  // from.
   const visibleEndedRewardPositions = useMemo(
     () =>
       filterEarnRows(
@@ -484,9 +428,7 @@ export function EarnPage() {
           </>
         }
       />
-      {/* Restricted products are never featured: their Earn CTA would land on a
-          route that redirects straight back to /portfolio. */}
-      <EarnFeaturedCards rows={availableRows} onSelect={handleRowSelect} />
+      <EarnFeaturedCards rows={rows} onSelect={handleRowSelect} isSupplyRestricted={isSupplyRestricted} />
       {/* Target of the ?token= deep links' #earn-opportunities anchor
           (APP-487); scroll-mt clears the sticky frosted header when the hash
           scroll lands the heading at the top of the viewport. */}
@@ -514,14 +456,10 @@ export function EarnPage() {
         <EarnTable rows={items} sort={sort} onSortChange={toggleSort} onRowSelect={handleRowSelect} />
       </div>
       {/* Escape hatch under the table (Figma 1980:45477): there once the filters
-          are actually holding rows back, and the count is how many — from the
-          table right above it, the geo-restricted section below keeps its own
-          tally out of it. A filter that hides nothing needs no escape hatch, so
-          the control never reads "(0)". */}
-      {/* Held while the geo partition is still deciding which rows the main
-          table owns: before it settles every row counts as available, so the
-          figure read differently between loads (APP-563 #12). */}
-      {hasActiveFilters && !isGeoLoading && hiddenRowCount > 0 && (
+          are actually holding rows back, and the count is how many. A filter
+          that hides nothing needs no escape hatch, so the control never reads
+          "(0)". */}
+      {hasActiveFilters && hiddenRowCount > 0 && (
         <Button
           variant="secondary"
           size="m"
@@ -539,8 +477,8 @@ export function EarnPage() {
         </Button>
       )}
       {/* "Requires action" (2251:50832) — matured positions that need a claim.
-          Sits between the opportunities and the geo-restricted section; hidden
-          entirely while the user holds nothing matured. */}
+          Sits below the opportunities; hidden entirely while the user holds
+          nothing matured. */}
       {requiresActionItems.length > 0 && (
         <section className="flex flex-col gap-6 md:gap-8" data-testid="earn-requires-action">
           <h2 className={SECTION_HEADING}>
@@ -550,40 +488,6 @@ export function EarnPage() {
             rows={requiresActionItems}
             onRowSelect={handleRequiresActionSelect}
             testIdPrefix="earn-requires-action"
-          />
-        </section>
-      )}
-      {/* "Products unavailable in the US" (1036:201473) — same table, dimmed and
-          inert, always last on the page. Hidden entirely when the region (or
-          the active filters) leaves nothing to list. When the geo lookup never
-          resolved a country we fall back to the restrictive config, so the
-          section names no region and says why instead (PR #1776 review). */}
-      {showUnavailable && (
-        <section className="flex flex-col gap-6 md:gap-8" data-testid="earn-unavailable">
-          <div className="flex flex-col gap-2">
-            <h2 className={SECTION_HEADING}>
-              {isRegionVerified ? (
-                <Trans>Products unavailable in the US</Trans>
-              ) : (
-                <Trans>Products unavailable in your region</Trans>
-              )}
-            </h2>
-            {!isRegionVerified && (
-              <p
-                className="text-fgSecondary max-w-[513px] text-xs leading-[18px]"
-                data-testid="earn-unavailable-reason"
-              >
-                <Trans>We couldn&apos;t verify your region, so these products are unavailable.</Trans>
-              </p>
-            )}
-          </div>
-          <EarnTable
-            rows={unavailableItems}
-            sort={sort}
-            onSortChange={toggleSort}
-            onRowsExitComplete={() => setUnavailableExitHold(false)}
-            dimmed
-            testIdPrefix="earn-unavailable"
           />
         </section>
       )}

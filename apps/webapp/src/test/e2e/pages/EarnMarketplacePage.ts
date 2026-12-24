@@ -23,6 +23,9 @@ export class EarnMarketplacePage {
 
   row = (id: string) => locate(this.page, { testId: `earn-row-${id}` }, earnMarketplaceDrilldownContract);
 
+  /** Rows of one product kind; row ids start with it. */
+  rowsOfKind = (kind: string) => this.page.getByTestId(new RegExp(`^earn-row-${kind}-`));
+
   async expectDefaultShell() {
     await expect(this.opportunities()).toBeVisible({ timeout: 30_000 });
     await expect(this.featuredCards()).toBeVisible();

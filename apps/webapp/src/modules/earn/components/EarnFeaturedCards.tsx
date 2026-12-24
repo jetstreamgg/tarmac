@@ -52,7 +52,7 @@ export type HighlightedProduct = {
   description: (row: EarnProductRow, context: HighlightedProductContext) => ReactNode;
   stats: (row: EarnProductRow) => ReactNode;
   /** Distinct full-width desktop card (1036:201301), used when this is the only visible product. */
-  wide?: (row: EarnProductRow, onSupply: () => void) => ReactNode;
+  wide?: (row: EarnProductRow, onOpen: () => void, ctaLabel: ReactNode) => ReactNode;
 };
 
 /** Badges / Set: the bordered pill around the overlapping network icons (S 16px / M 24px). */
@@ -132,7 +132,15 @@ function RateLabel({ boosted = false }: { boosted?: boolean }) {
  * in-card render chroma-masked to transparency — swap for a source export if
  * design provides the library asset.
  */
-function SavingsCardWide({ row, onSupply }: { row: EarnProductRow; onSupply: () => void }) {
+function SavingsCardWide({
+  row,
+  onOpen,
+  ctaLabel
+}: {
+  row: EarnProductRow;
+  onOpen: () => void;
+  ctaLabel: ReactNode;
+}) {
   return (
     <article
       className="bg-bgSecondary relative hidden min-h-80 flex-col justify-between overflow-hidden rounded-[28px] py-10 pr-10 pl-60 backdrop-blur-[20px] md:flex"
@@ -212,8 +220,8 @@ function SavingsCardWide({ row, onSupply }: { row: EarnProductRow; onSupply: () 
             </span>
           </div>
         </div>
-        <Button variant="primary" size="l" className="w-28" onClick={onSupply}>
-          <Trans>Supply</Trans>
+        <Button variant="primary" size="l" className="w-28" onClick={onOpen}>
+          {ctaLabel}
         </Button>
       </div>
     </article>
@@ -269,7 +277,7 @@ export const HIGHLIGHTED_PRODUCTS: HighlightedProduct[] = [
         </Stat>
       </>
     ),
-    wide: (row, onSupply) => <SavingsCardWide row={row} onSupply={onSupply} />
+    wide: (row, onOpen, ctaLabel) => <SavingsCardWide row={row} onOpen={onOpen} ctaLabel={ctaLabel} />
   },
   {
     id: 'fixed',
@@ -349,12 +357,14 @@ function FeaturedCard({
   product,
   row,
   context,
-  onSupply
+  ctaLabel,
+  onOpen
 }: {
   product: HighlightedProduct;
   row: EarnProductRow;
   context: HighlightedProductContext;
-  onSupply: () => void;
+  ctaLabel: ReactNode;
+  onOpen: () => void;
 }) {
   return (
     <article
@@ -390,13 +400,13 @@ function FeaturedCard({
           variant="primary"
           size="l"
           className="ml-auto hidden w-28 shrink-0 self-center md:inline-flex"
-          onClick={onSupply}
+          onClick={onOpen}
         >
-          <Trans>Supply</Trans>
+          {ctaLabel}
         </Button>
       </div>
-      <Button variant="primary" size="m" className="mt-5 w-full md:hidden" onClick={onSupply}>
-        <Trans>Supply</Trans>
+      <Button variant="primary" size="m" className="mt-5 w-full md:hidden" onClick={onOpen}>
+        {ctaLabel}
       </Button>
     </article>
   );
@@ -413,10 +423,13 @@ function FeaturedCard({
 export function EarnFeaturedCards({
   rows,
   onSelect,
+  isSupplyRestricted,
   products = HIGHLIGHTED_PRODUCTS
 }: {
   rows: EarnProductRow[];
   onSelect: (id: string) => void;
+  /** Whether the region can't supply to the row's product; its card then says "View". */
+  isSupplyRestricted: (row: EarnProductRow) => boolean;
   products?: HighlightedProduct[];
 }) {
   const { bpi } = useBreakpointIndex();
@@ -425,6 +438,8 @@ export function EarnFeaturedCards({
   // "now" within a session is fine, and the initializer keeps render pure.
   const [now] = useState(() => Date.now());
   const context: HighlightedProductContext = { now };
+  const ctaLabelFor = (row: EarnProductRow) =>
+    isSupplyRestricted(row) ? <Trans>View</Trans> : <Trans>Supply</Trans>;
 
   const visible = products
     .filter(product => product.visible)
@@ -437,7 +452,7 @@ export function EarnFeaturedCards({
   if (visible.length === 1 && !isMobile && first.product.wide) {
     return (
       <div className="flex flex-col" data-testid="earn-featured-cards">
-        {first.product.wide(first.row, () => onSelect(first.row.id))}
+        {first.product.wide(first.row, () => onSelect(first.row.id), ctaLabelFor(first.row))}
       </div>
     );
   }
@@ -456,7 +471,8 @@ export function EarnFeaturedCards({
           product={product}
           row={row}
           context={context}
-          onSupply={() => onSelect(row.id)}
+          ctaLabel={ctaLabelFor(row)}
+          onOpen={() => onSelect(row.id)}
         />
       ))}
     </div>

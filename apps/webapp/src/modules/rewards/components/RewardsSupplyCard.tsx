@@ -11,6 +11,7 @@ import { TokenIcon } from '@/modules/ui/components/TokenIcon';
 import { RateInfo } from '@/components/product/RateInfo';
 import { useConnectThenAct } from '@/modules/ui/context/ConnectThenActContext';
 import { NO_VALUE } from '@/lib/constants';
+import { AvailabilityStat, ViewOnlyAction } from '@/modules/geo-config/components/ProductRestriction';
 
 const noop = () => {};
 
@@ -29,6 +30,9 @@ const noop = () => {};
  * a "Claimable rewards" figure and a Claim button under the stat row — on the
  * deprecated farm, where there is no Supply CTA, Claim is the only action and
  * `showDeprecatedNotice` explains why.
+ *
+ * `viewOnly`: the region can't supply, so the card says so in place of the rate,
+ * the idle balance and the Supply CTA. Claim stays.
  */
 export function RewardsSupplyCard({
   contract,
@@ -36,7 +40,8 @@ export function RewardsSupplyCard({
   rate,
   onSupply,
   unclaimed,
-  showDeprecatedNotice
+  showDeprecatedNotice,
+  viewOnly
 }: {
   contract: RewardContract;
   /** Farms rewarding off-chain points (Chronicle) — headline drops the rate. */
@@ -48,6 +53,7 @@ export function RewardsSupplyCard({
   unclaimed?: { /** Formatted reward-token amount. */ amount: string; onClaim: () => void };
   /** Deprecated farm: say so, since the card offers no Supply. */
   showDeprecatedNotice?: boolean;
+  viewOnly: boolean;
 }) {
   // The farm's own chain, like the rest of the detail page — not wagmi's
   // pinned one. The page resolves its contract on the chain the app is headed
@@ -139,30 +145,34 @@ export function RewardsSupplyCard({
       }
       stats={
         <>
-          <SupplyCardStats
-            rate={formattedRate}
-            rateFigure={
-              <>
-                {formattedRate}
+          {viewOnly ? (
+            <AvailabilityStat />
+          ) : (
+            <SupplyCardStats
+              rate={formattedRate}
+              rateFigure={
+                <>
+                  {formattedRate}
+                  <TokenIcon
+                    token={{ symbol: rewardSymbol }}
+                    width={16}
+                    showChainIcon={false}
+                    className="h-4 w-4 shrink-0"
+                  />
+                  <RateInfo type="str" />
+                </>
+              }
+              idle={idleBalance}
+              idleIcon={
                 <TokenIcon
-                  token={{ symbol: rewardSymbol }}
+                  token={{ symbol: supplySymbol }}
                   width={16}
                   showChainIcon={false}
                   className="h-4 w-4 shrink-0"
                 />
-                <RateInfo type="str" />
-              </>
-            }
-            idle={idleBalance}
-            idleIcon={
-              <TokenIcon
-                token={{ symbol: supplySymbol }}
-                width={16}
-                showChainIcon={false}
-                className="h-4 w-4 shrink-0"
-              />
-            }
-          />
+              }
+            />
+          )}
           {unclaimed && (
             <ProductStat size="lg" label={<Trans>Claimable rewards</Trans>}>
               <span data-testid="rewards-supply-claimable">{unclaimed.amount}</span>
@@ -177,9 +187,10 @@ export function RewardsSupplyCard({
         </>
       }
       cta={
-        (onSupply || unclaimed) && (
+        (viewOnly || onSupply || unclaimed) && (
           <div className="flex flex-col gap-3">
-            {onSupply && (
+            {viewOnly && <ViewOnlyAction />}
+            {onSupply && !viewOnly && (
               <Button
                 variant="primary"
                 size="l"

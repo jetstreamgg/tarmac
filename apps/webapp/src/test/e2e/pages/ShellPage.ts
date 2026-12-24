@@ -24,6 +24,9 @@ export class ShellPage {
 
   walletChip = () => locate(this.page, { testId: 'wallet-chip' }, shellWalletDrawerContract);
 
+  /** The "put it to work" button an asset row reveals on hover. */
+  drawerCta = (symbol: string) => this.page.getByTestId(`wallet-drawer-earn-${symbol}`);
+
   async openWalletDrawer() {
     await this.walletChip().getByRole('button').click();
     await expect(this.page.getByTestId('wallet-drawer')).toBeVisible({ timeout: 15_000 });

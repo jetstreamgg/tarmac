@@ -2,7 +2,11 @@ import { useMemo } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { RateInfo } from '@/components/product/RateInfo';
 import { AudioLines, Asterisk, Vault, UsersRound, Coins } from 'lucide-react';
+import { useConnection } from 'wagmi';
 import { ROUTES } from '@/lib/routes';
+import { ProductAccessBadge } from '@/modules/geo-config/components/ProductRestriction';
+import { usePositionAccess } from '@/modules/geo-config/hooks/usePositionAccess';
+import { isRestrictedAccess } from '@/modules/geo-config/hooks/useProductAccess';
 import { Intent } from '@/lib/enums';
 import {
   rewardsRiskProfile,
@@ -11,8 +15,11 @@ import {
   type RewardContract,
   useProductNetworks,
   useRewardContractInfo,
-  useRewardsChartInfo
+  useRewardsChartInfo,
+  useRewardsRewardsBalance,
+  useRewardsSuppliedBalance
 } from '@/hooks';
+import { anyPosition } from '@/hooks/shared/anyPosition';
 import { formatDecimalPercentage, formatNumber, formatWholeUsd } from '@/utils';
 import { parseBannerContent } from '@/utils/bannerContentParser';
 import { getBannerById } from '@/data/banners/banners';
@@ -79,6 +86,27 @@ export function RewardsProductDetail({ contract }: { contract: RewardContract })
   // The networks Rewards is live on among the configured chains (mainnet family
   // only today) — scopes the header's network switcher.
   const networks = useProductNetworks(Intent.REWARDS_INTENT);
+
+  const { address } = useConnection();
+  const { data: suppliedBalance } = useRewardsSuppliedBalance({
+    contractAddress: contract.contractAddress as `0x${string}`,
+    address,
+    chainId: contract.chainId
+  });
+  // A full withdrawal leaves the accrued rewards behind, and they stay
+  // claimable: that wallet is "withdraw only", not "view only" (same query as
+  // the position card's).
+  const { data: rewardsBalance } = useRewardsRewardsBalance({
+    contractAddress: contract.contractAddress as `0x${string}`,
+    address,
+    chainId: contract.chainId
+  });
+  const access = usePositionAccess(
+    'rewards',
+    anyPosition(
+      [suppliedBalance, rewardsBalance].map(amount => (amount === undefined ? undefined : amount > 0n))
+    )
+  );
 
   const isPointsFarm = contract.rewardToken.symbol === TOKENS.cle.symbol;
   const rewardSymbol = contract.rewardToken.symbol;
@@ -198,9 +226,17 @@ export function RewardsProductDetail({ contract }: { contract: RewardContract })
         )
       }}
       title={rewardContractDisplayName(contract)}
+      titleBadges={isRestrictedAccess(access) && <ProductAccessBadge access={access} />}
       networkChainIds={networks}
       chart={<RewardsDetailChart contract={contract} currentRate={rateValue} />}
-      position={<RewardsPositionCard contract={contract} isPointsFarm={isPointsFarm} rate={rateValue} />}
+      position={
+        <RewardsPositionCard
+          contract={contract}
+          isPointsFarm={isPointsFarm}
+          rate={rateValue}
+          access={access}
+        />
+      }
       details={details}
       about={aboutForContract(contract)}
       transactions={<RewardsTransactionsTable contract={contract} />}

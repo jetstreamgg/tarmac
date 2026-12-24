@@ -3,6 +3,9 @@ import { Trans } from '@lingui/react/macro';
 import { RateInfo } from '@/components/product/RateInfo';
 import { AudioLines, Asterisk, Vault, Droplet, UsersRound } from 'lucide-react';
 import { ROUTES } from '@/lib/routes';
+import { ProductAccessBadge } from '@/modules/geo-config/components/ProductRestriction';
+import { usePositionAccess } from '@/modules/geo-config/hooks/usePositionAccess';
+import { isRestrictedAccess } from '@/modules/geo-config/hooks/useProductAccess';
 import { Intent } from '@/lib/enums';
 import {
   BP,
@@ -40,8 +43,9 @@ export function SavingsProductDetail() {
   // useSavingsData() call is deduped by TanStack Query). The has-position page
   // gets the `All ▾` transactions filter (Figma 527:7204); the no-position page
   // keeps its full, unfiltered list (Figma 527:7404).
-  const { data: savingsData } = useSavingsData();
+  const { data: savingsData, hasPosition: holdsSavings } = useSavingsData();
   const hasPosition = (savingsData?.userSavingsBalance ?? 0n) > 0n;
+  const access = usePositionAccess('savings', holdsSavings);
   const [txFilter, setTxFilter] = useState<SavingsTxFilter>('all');
 
   // M6.3: the mobile comp (486:20706) keeps the transactions filter visible
@@ -148,9 +152,10 @@ export function SavingsProductDetail() {
         )
       }}
       title={<Trans>Sky Savings</Trans>}
+      titleBadges={isRestrictedAccess(access) && <ProductAccessBadge access={access} />}
       networkChainIds={networks}
       chart={<SavingsDetailChart />}
-      position={<SavingsPositionCard />}
+      position={<SavingsPositionCard access={access} />}
       details={details}
       about={{
         body: aboutBanner ? parseBannerContent(aboutBanner) : NO_VALUE,

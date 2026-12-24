@@ -5,7 +5,6 @@ import { useNow, usePendleMarketsApiData, type PendleMarketConfig } from '@/hook
 import { formatDecimalPercentage, formatNumber } from '@/utils';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { IconboxAction } from '@/components/ui/iconbox';
-import { USER_RISKS_URL } from '@/lib/constants';
 import { remainingDaysToMaturity } from '@/modules/earn/helpers/daysToMaturity';
 
 const EXAMPLE_SUPPLY = 100;
@@ -113,15 +112,7 @@ export function PendleAboutContent({ market }: { market: PendleMarketConfig }) {
             Pendle site
           </a>{' '}
           for more details.
-        </Trans>{' '}
-        <a
-          href={USER_RISKS_URL}
-          target="_blank"
-          rel="noreferrer"
-          className="text-fgBrand focus-visible:outline-focusRing rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2"
-        >
-          <Trans>Learn more in the User Risk Documentation.</Trans>
-        </a>
+        </Trans>
       </p>
       <Accordion type="multiple" data-testid="pendle-detail-faq">
         {items.map(item => (

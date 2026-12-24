@@ -18,6 +18,7 @@ import {
   type OriginSymbol
 } from './SavingsOriginSelect';
 import { NO_VALUE } from '@/lib/constants';
+import { AvailabilityStat, ViewOnlyAction } from '@/modules/geo-config/components/ProductRestriction';
 
 /**
  * No-position Savings entry card (Figma: undeposited state). Shown when the user
@@ -28,8 +29,11 @@ import { NO_VALUE } from '@/lib/constants';
  * There is no inline amount input anymore: the CTA opens the shared editable modal
  * (`SavingsModalForm` via `useSavingsModal`, wired by the parent and handed in as
  * `onSupply`) where the amount/token are entered — so all input lives in the modal.
+ *
+ * `viewOnly`: the region can't supply, so the card says so in place of the stats
+ * and the CTA.
  */
-export function SavingsSupplyCard({ onSupply }: { onSupply: () => void }) {
+export function SavingsSupplyCard({ viewOnly, onSupply }: { viewOnly: boolean; onSupply: () => void }) {
   const chainId = useChainId();
   const { address, isConnected } = useConnection();
 
@@ -117,34 +121,42 @@ export function SavingsSupplyCard({ onSupply }: { onSupply: () => void }) {
         </Trans>
       }
       stats={
-        <SupplyCardStats
-          rate={rate}
-          rateFigure={
-            <>
-              {rate}
-              <TokenIcon
-                token={{ symbol: 'sUSDS' }}
-                width={16}
-                showChainIcon={false}
-                className="h-4 w-4 shrink-0"
-              />
-              <PopoverRateInfo type="ssr" />
-            </>
-          }
-          idle={idleBalance}
-          idleIcon={<TokenIconStack symbols={origins} size={16} />}
-        />
+        viewOnly ? (
+          <AvailabilityStat />
+        ) : (
+          <SupplyCardStats
+            rate={rate}
+            rateFigure={
+              <>
+                {rate}
+                <TokenIcon
+                  token={{ symbol: 'sUSDS' }}
+                  width={16}
+                  showChainIcon={false}
+                  className="h-4 w-4 shrink-0"
+                />
+                <PopoverRateInfo type="ssr" />
+              </>
+            }
+            idle={idleBalance}
+            idleIcon={<TokenIconStack symbols={origins} size={16} />}
+          />
+        )
       }
       cta={
-        <Button
-          variant="primary"
-          size="l"
-          className="w-full"
-          onClick={onSupplyOrConnect}
-          data-testid="savings-supply-cta"
-        >
-          <Trans>Supply</Trans>
-        </Button>
+        viewOnly ? (
+          <ViewOnlyAction />
+        ) : (
+          <Button
+            variant="primary"
+            size="l"
+            className="w-full"
+            onClick={onSupplyOrConnect}
+            data-testid="savings-supply-cta"
+          >
+            <Trans>Supply</Trans>
+          </Button>
+        )
       }
     />
   );

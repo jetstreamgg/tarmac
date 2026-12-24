@@ -116,8 +116,11 @@ minimumReleaseAge: 10080
 #   @noble/curves instead. Tracked in APP-201.
 overrides:
   esbuild@<0.28.1: ~0.28.1
-  axios@>=1.0.0 <1.20.0: ^1.20.0
-  '@json-rpc-tools/provider>axios@^0.21.0': ^1.20.0
+  # GHSA-6746-99mh-37fc (high): transitive via @coinbase/cdp-sdk and the Binance connector.
+  axios@>=1.0.0 <1.21.0: ^1.21.0
+  '@json-rpc-tools/provider>axios@^0.21.0': ^1.21.0
+  # GHSA-mc5p-3gj7-h877 (high): transitive via the WalletConnect and Reown packages.
+  es-toolkit@>=1.26.0 <1.53.1: ^1.53.1
   # GHSA-37g9-w4hg-h9qr (high): transitive via the wallet SDKs (ws 7 under WalletConnect/Binance, ws 8 under
   # @coinbase/cdp-sdk's Solana deps). Two majors coexist, so each is pinned with a tilde to its own patched minor.
   ws@>=7.0.0 <7.5.14: ~7.5.14

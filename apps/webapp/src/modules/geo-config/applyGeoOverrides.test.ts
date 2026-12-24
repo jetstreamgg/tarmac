@@ -72,7 +72,7 @@ describe('applyGeoOverrides', () => {
   });
 
   describe('geo_mode=restricted', () => {
-    it('sets isRegionRestricted to true and disables savings/rewards/expert', () => {
+    it('sets isRegionRestricted to true and disables every Earn product', () => {
       const result = applyGeoOverrides(mockConfig, '?geo_mode=restricted');
       expect(result.isRegionRestricted).toBe(true);
       expect(result.modules.savings.enabled).toBe(false);
@@ -81,8 +81,8 @@ describe('applyGeoOverrides', () => {
       expect(result.modules.trade.enabled).toBe(true);
       expect(result.modules.upgrade.enabled).toBe(true);
       expect(result.modules.stake.enabled).toBe(true);
-      expect(result.modules.vaults.enabled).toBe(true);
-      expect(result.modules.fixed.enabled).toBe(true);
+      expect(result.modules.vaults.enabled).toBe(false);
+      expect(result.modules.fixed.enabled).toBe(false);
     });
   });
 

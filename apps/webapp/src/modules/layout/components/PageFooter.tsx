@@ -1,4 +1,6 @@
+import { Trans } from '@lingui/react/macro';
 import { cn } from '@/lib/cn';
+import { eligibilityInfoButtonProps } from '@/hooks/ui/useEligibilityInfo';
 import { getFooterLinks, sanitizeUrl } from '@/lib/utils';
 import { ExternalLink } from './ExternalLink';
 import { pageGutterClasses } from './shellLayoutClasses';
@@ -17,7 +19,8 @@ const isLegalLink = (name: string) => /terms|privacy|risk/i.test(name);
  * fg-primary. The legal disclaimer that sat above it was cut.
  *
  * The links come from the deployment's `VITE_FOOTER_LINKS`, the same source the
- * More menu reads, so the two never drift apart.
+ * More menu reads, so the two never drift apart. "Eligibility" follows them: it
+ * is not a link but opens the eligibility modal, on every page.
  */
 export function PageFooter() {
   const links = getFooterLinks()
@@ -42,24 +45,29 @@ export function PageFooter() {
       )}
     >
       <p>© {new Date().getFullYear()} All rights reserved</p>
-      {links.length > 0 && (
-        <nav className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          {links.map(link => (
-            <ExternalLink
-              key={link.url}
-              href={link.url}
-              showIcon={false}
-              // Same hover as these links get in the More menu (`moreItemClasses`),
-              // which is where the other half of `VITE_FOOTER_LINKS` renders — they
-              // dim to fg-secondary rather than picking up an underline. The
-              // focus ring is ExternalLink's standard one.
-              className="text-fgPrimary hover:text-fgSecondary transition-colors"
-            >
-              {link.name}
-            </ExternalLink>
-          ))}
-        </nav>
-      )}
+      <nav className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        {links.map(link => (
+          <ExternalLink
+            key={link.url}
+            href={link.url}
+            showIcon={false}
+            // Same hover as these links get in the More menu (`moreItemClasses`),
+            // which is where the other half of `VITE_FOOTER_LINKS` renders — they
+            // dim to fg-secondary rather than picking up an underline. The
+            // focus ring is ExternalLink's standard one.
+            className="text-fgPrimary hover:text-fgSecondary transition-colors"
+          >
+            {link.name}
+          </ExternalLink>
+        ))}
+        <button
+          {...eligibilityInfoButtonProps}
+          className="text-fgPrimary hover:text-fgSecondary focus-visible:outline-focusRing cursor-pointer rounded-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+          data-testid="footer-eligibility"
+        >
+          <Trans>Eligibility</Trans>
+        </button>
+      </nav>
     </footer>
   );
 }

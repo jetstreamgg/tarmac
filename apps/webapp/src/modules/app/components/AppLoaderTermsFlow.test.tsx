@@ -58,9 +58,6 @@ vi.mock('@/hooks', () => ({
 vi.mock('@/modules/portfolio/hooks/useStablecoinBalances', () => ({
   useStablecoinBalances: () => ({ balances: [], isLoading: true })
 }));
-vi.mock('@/modules/portfolio/hooks/useGeoVisibleRows', () => ({
-  useGeoVisibleRows: (rows: unknown[]) => rows
-}));
 vi.mock('@/modules/geo-config', () => ({
   useGeoConfig: () => ({ isModuleEnabled: () => true, isLoading: false })
 }));

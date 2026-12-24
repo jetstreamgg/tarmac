@@ -1,11 +1,12 @@
 import { useCallback, useEffect } from 'react';
 import { useAppNavigate } from '@/lib/navigation';
-import { toast, toastWithClose } from '@/components/ui/use-toast';
+import { toast } from '@/components/ui/use-toast';
 import { Text } from '@/modules/layout/components/Typography';
 import { VStack } from '@/modules/layout/components/VStack';
 import { Button } from '@/components/ui/button';
 import { ExternalLink } from '@/modules/layout/components/ExternalLink';
 import { USDS_SKY_REWARDS_NOTIFICATION_KEY } from '@/lib/constants';
+import { toastOncePerPageLoad } from './toastOncePerPageLoad';
 
 const GOVERNANCE_PROPOSAL_URL =
   'https://vote.sky.money/executive/template-executive-vote-reduce-rewards-emissions-complete-guni-vault-offboardings-whitelist-keel-subproxy-to-send-cross-chain-messages-adjust-grove-dc-iam-parameters-delegate-compensation-star-agent-proxy-spells-january-15-2026';
@@ -25,7 +26,7 @@ export const useUsdsSkyRewardsToast = (isAuthorized: boolean) => {
 
     // Add a small delay to ensure smooth UX
     const timer = setTimeout(() => {
-      toastWithClose(
+      toastOncePerPageLoad(
         toastId => (
           <div>
             <Text variant="medium" className="text-selectActive light:text-text">

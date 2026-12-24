@@ -1,5 +1,7 @@
 import { useCallback, useId } from 'react';
 import { t } from '@lingui/core/macro';
+// The leaf module, not the barrel: that re-exports the provider, which pulls in the router.
+import { useSupplyGuard } from '@/modules/geo-config/hooks/useSupplyGuard';
 import { useTransaction } from '@/modules/ui/context/TransactionContext';
 import { chainIdsForIntent } from '@/lib/chainAvailability';
 import { Intent } from '@/lib/enums';
@@ -24,6 +26,7 @@ type UseSavingsModalOptions = {
  */
 export function useSavingsModal({ onSuccess }: UseSavingsModalOptions = {}) {
   const { launch } = useTransaction();
+  const canSupply = useSupplyGuard('savings');
   const supplySessionId = useId();
   const withdrawSessionId = useId();
 
@@ -31,6 +34,8 @@ export function useSavingsModal({ onSuccess }: UseSavingsModalOptions = {}) {
   // sign-off-gated slice (PRD Out of Scope), not part of the trigger.
   const openSupply = useCallback(
     (preset?: SavingsModalPreset) => {
+      // No new supply in a restricted region; withdrawing stays open.
+      if (!canSupply()) return;
       launch({
         title: t`Supply to Sky Savings`,
         reviewTitle: t`Review supply`,
@@ -51,7 +56,7 @@ export function useSavingsModal({ onSuccess }: UseSavingsModalOptions = {}) {
         onSuccess
       });
     },
-    [launch, supplySessionId, onSuccess]
+    [canSupply, launch, supplySessionId, onSuccess]
   );
 
   const openWithdraw = useCallback(
