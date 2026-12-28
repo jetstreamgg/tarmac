@@ -110,7 +110,8 @@ export function StakeEngineCard() {
   // Rewards rate — same data source the legacy StakingRewardRateCard uses.
   const { data: rewardContracts, isLoading: contractsLoading } = useStakeRewardContracts();
   const { data: rewardsChartInfo, isLoading: chartsLoading } = useMultipleRewardsChartInfo({
-    rewardContractAddresses: rewardContracts?.map(({ contractAddress }) => contractAddress) || []
+    rewardContractAddresses: rewardContracts?.map(({ contractAddress }) => contractAddress) || [],
+    kind: 'staking'
   });
   const highestRateData = useHighestRateFromChartData(rewardsChartInfo || []);
   const rewardsLoading = contractsLoading || chartsLoading;

@@ -45,7 +45,8 @@ const formatRate = (rate: number | null) => (rate !== null ? formatDecimalPercen
  */
 function useFarmRate(farm?: `0x${string}`): { rate: number | null; isLoading: boolean } {
   const { data, isLoading } = useMultipleRewardsChartInfo({
-    rewardContractAddresses: farm ? [farm] : []
+    rewardContractAddresses: farm ? [farm] : [],
+    kind: 'staking'
   });
   const latest = useHighestRateFromChartData(data ?? []);
   const parsed = latest ? parseFloat(latest.rate) : NaN;

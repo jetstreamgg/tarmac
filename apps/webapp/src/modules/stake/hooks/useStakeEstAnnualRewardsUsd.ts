@@ -41,7 +41,8 @@ export function useStakeEstAnnualRewardsUsd(positions?: StakeUserPosition[]): {
   );
   // Series come back index-aligned with the addresses passed in.
   const { data: chartInfo, isLoading: chartsLoading } = useMultipleRewardsChartInfo({
-    rewardContractAddresses: contractAddresses
+    rewardContractAddresses: contractAddresses,
+    kind: 'staking'
   });
   const { priceString, isLoading: priceLoading } = useSkyPrice();
 

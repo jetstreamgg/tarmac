@@ -102,7 +102,8 @@ export function useStakePositionDetail(urnIndex: number): StakePositionDetail {
   const rewardSymbol = rewardContractTokens?.rewardsToken?.symbol;
 
   const { data: rewardsChartInfo, isLoading: rateLoading } = useMultipleRewardsChartInfo({
-    rewardContractAddresses: rewardContract && rewardContract !== ZERO_ADDRESS ? [rewardContract] : []
+    rewardContractAddresses: rewardContract && rewardContract !== ZERO_ADDRESS ? [rewardContract] : [],
+    kind: 'staking'
   });
   const highestRateData = useHighestRateFromChartData(rewardsChartInfo ?? []);
   const parsedRate = highestRateData ? parseFloat(highestRateData.rate) : NaN;

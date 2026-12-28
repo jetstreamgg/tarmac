@@ -176,7 +176,8 @@ export function OpenPositionTakeover({ reopen }: { reopen?: ReopenContext }) {
 
   // The selected farm's live rate → card-1 stats.
   const { data: rewardsChartInfo, isLoading: rateLoading } = useMultipleRewardsChartInfo({
-    rewardContractAddresses: selectedRewardContract ? [selectedRewardContract] : []
+    rewardContractAddresses: selectedRewardContract ? [selectedRewardContract] : [],
+    kind: 'staking'
   });
   const highestRateData = useHighestRateFromChartData(rewardsChartInfo ?? []);
   const parsedRate = highestRateData ? parseFloat(highestRateData.rate) : NaN;

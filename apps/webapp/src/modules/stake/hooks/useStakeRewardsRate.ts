@@ -40,6 +40,7 @@ export function useStakeRewardsRate(): StakeRewardsRate {
     error
   } = useMultipleRewardsChartInfo({
     rewardContractAddresses: rewardContracts?.map(({ contractAddress }) => contractAddress) || [],
+    kind: 'staking',
     limit: FULL_HISTORY_LIMIT
   });
 
@@ -79,13 +80,11 @@ export function useStakeRewardsRate(): StakeRewardsRate {
   }, [rewardsChartInfo]);
 
   /**
-   * Both underlying queries hand back `undefined` and re-report loading when
-   * their key changes, not just on the first fetch — the contract list arrives
-   * as a hardcoded placeholder before the indexer's real one replaces it, which
-   * rewrites the farm URLs the chart query is keyed on, and an indexer failure
-   * swaps the whole hook onto its on-chain fallback. Passed straight through,
-   * each of those flips takes the chart back to its skeleton, and the chart
-   * unmounting is what makes its entrance wipe play a second time.
+   * The contract list can drop back to `undefined` after it first resolves (an
+   * indexer failure swaps the whole hook onto its on-chain fallback), which
+   * disables the chart query and empties it too. Passed straight through, that
+   * flip takes the chart back to its skeleton, and the chart unmounting is what
+   * makes its entrance wipe play a second time.
    *
    * So the last series that actually resolved is held on to and kept on screen
    * while the next one loads. Only the true cold start, with nothing resolved
