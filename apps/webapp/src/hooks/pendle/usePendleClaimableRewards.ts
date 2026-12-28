@@ -12,21 +12,23 @@ export type PendleClaimableRewardsByMarket = Record<string, PendleClaimableRewar
 /**
  * The connected wallet's claimable boost rewards for every market in
  * PENDLE_MARKETS (APP-717), from one call to Pendle's merkle rewards endpoint.
- * Read-only: the claim happens on Pendle's dashboard.
+ * Amounts only: the claim itself is prepared by `usePendleRewardClaims`.
  *
  * Cached like the Merkl rewards read: fresh for two minutes, then refetched
- * when the tab regains focus. The claim happens in another tab, so a wallet
- * coming back from Pendle's dashboard can see the old amount for up to that
- * long, and Pendle's own indexing lags a claim anyway.
+ * when the tab regains focus. Pendle's own indexing lags a claim, so after one
+ * the list can show the old amount for a while.
  *
  * `data` stays undefined until the read resolves and after a failed one.
  * Callers then show no rewards at all, not a dash: the reward is an extra on
  * the position card, never a reason to show an error or to imply there is
- * nothing to claim.
+ * nothing to claim. `isError` tells the two apart.
  */
-export function usePendleClaimableRewards(): { data: PendleClaimableRewardsByMarket | undefined } {
+export function usePendleClaimableRewards(): {
+  data: PendleClaimableRewardsByMarket | undefined;
+  isError: boolean;
+} {
   const { address } = useConnection();
-  const { data: entries } = useQuery({
+  const { data: entries, isError } = useQuery({
     queryKey: ['pendle-merkle-rewards', address?.toLowerCase()],
     queryFn: () => fetchPendleMerkleRewards(address!),
     enabled: !!address,
@@ -43,5 +45,5 @@ export function usePendleClaimableRewards(): { data: PendleClaimableRewardsByMar
     return byMarket;
   }, [entries]);
 
-  return { data };
+  return { data, isError: isError && !data };
 }

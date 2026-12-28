@@ -20,3 +20,14 @@ export const merklDistributorRevertMessages: RevertMessageMap = {
     msg`Your rewards were just updated. Refresh the page to load the latest amounts, then claim again.`
   )
 };
+
+// Pendle's merkle distributor (Fixed Yield boost rewards), called through proxy
+// 0x33305665f69B4642D1275f4Ce81c23651674D21C with the implementation's ABI.
+// As with Merkl, a proof built against a root that has since been replaced no
+// longer verifies.
+export const pendleMerkleDistributorRevertMessages: RevertMessageMap = {
+  ...customErrorMessage(
+    'InvalidMerkleProof()',
+    msg`Your rewards were just updated. Refresh the page to load the latest amounts, then claim again.`
+  )
+};

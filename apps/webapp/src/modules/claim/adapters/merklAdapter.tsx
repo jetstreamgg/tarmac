@@ -29,10 +29,13 @@ function rewardsInScope(rewards: MerklTokenReward[], scope: ClaimScope): MerklTo
         reward.sources.some(source => source.vaultAddress?.toLowerCase() === target)
       );
     }
-    // Merkl contributes nothing to a sky-reward or staking scope.
+    // Merkl contributes nothing to a sky-reward, staking or Pendle scope.
     case 'sky-rewards':
     case 'reward-contract':
     case 'stake':
+    case 'pendle':
+    case 'pendle-token':
+    case 'pendle-market':
       return [];
   }
 }

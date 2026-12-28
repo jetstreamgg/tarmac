@@ -386,6 +386,22 @@ export const contracts: {
       [TENDERLY_CHAIN_ID]: '0x0e6590F64a82CbC838b2a087281689dE1a5bC8E0'
     }
   },
+  // Pendle's merkle distributor, which pays the Fixed Yield boost rewards
+  // (APP-717). Called through the proxy with the implementation's ABI.
+  {
+    name: 'PendleMerkleDistributor',
+    address: {
+      [mainnet.id]: '0x33305665f69B4642D1275f4Ce81c23651674D21C',
+      [TENDERLY_CHAIN_ID]: '0x33305665f69B4642D1275f4Ce81c23651674D21C'
+    }
+  },
+  {
+    name: 'PendleMerkleDistributorImplementation',
+    address: {
+      [mainnet.id]: '0x2E64D0E8432294b5bC54D4B36a1Ab0b4c8CDF6f9',
+      [TENDERLY_CHAIN_ID]: '0x2E64D0E8432294b5bC54D4B36a1Ab0b4c8CDF6f9'
+    }
+  },
   // Bridge module: ABIs only, the proxies per L2 are in modules/bridge
   {
     name: 'skyL1TokenBridgeImplementation',
