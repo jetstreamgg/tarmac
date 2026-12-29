@@ -1,6 +1,7 @@
 import { browser } from '@wdio/globals';
 import { accountPool } from '@/test/e2e/utils/accountPoolManager';
 import {
+  KEEP_LIMITED_ACCESS_KEY,
   KEEP_PENDING_BRIDGES_KEY,
   MOCK_SAFE_STORAGE_KEY,
   PAGE_CLOCK_OFFSET_KEY
@@ -70,6 +71,7 @@ export async function claimTestAccount(title: string, baseUrl: string) {
         key: string,
         value: string,
         keepKey: string,
+        limitedKey: string,
         clockKey: string,
         safeKey: string,
         indexerKey: string,
@@ -80,6 +82,7 @@ export async function claimTestAccount(title: string, baseUrl: string) {
         // One browser session covers the file. Drop the previous test's reload hooks
         // and any stake indexer or vault-liquidity answer left by an earlier spec.
         sessionStorage.removeItem(keepKey);
+        sessionStorage.removeItem(limitedKey);
         sessionStorage.removeItem(clockKey);
         sessionStorage.removeItem(safeKey);
         sessionStorage.removeItem(indexerKey);
@@ -89,6 +92,7 @@ export async function claimTestAccount(title: string, baseUrl: string) {
       STORAGE_KEY,
       account,
       KEEP_PENDING_BRIDGES_KEY,
+      KEEP_LIMITED_ACCESS_KEY,
       PAGE_CLOCK_OFFSET_KEY,
       MOCK_SAFE_STORAGE_KEY,
       STAKE_INDEXER_KEY,

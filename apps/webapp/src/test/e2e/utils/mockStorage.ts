@@ -1,6 +1,11 @@
 /** Set by a device test when the next load must keep pending bridges. Safari cannot install Chrome's init script. */
 export const KEEP_PENDING_BRIDGES_KEY = '__keepPendingBridges';
 
+/** Set by a device test when a reload must keep the limited-access dismissal, as a real wallet would. */
+export const KEEP_LIMITED_ACCESS_KEY = '__keepLimitedAccess';
+
+const LIMITED_ACCESS_PREFIX = 'sky.limitedAccessDismissed';
+
 /** Milliseconds the next load's `Date` runs ahead. Empty means real time. */
 export const PAGE_CLOCK_OFFSET_KEY = '__pageClockOffset';
 
@@ -20,23 +25,28 @@ export const MOCK_SAFE_STORAGE_KEY = '__mockSafe';
  */
 export function clearMockLocalStorage() {
   let keepPending: boolean;
+  let keepLimitedAccess: boolean;
   try {
     keepPending = window.sessionStorage.getItem(KEEP_PENDING_BRIDGES_KEY) === '1';
+    keepLimitedAccess = window.sessionStorage.getItem(KEEP_LIMITED_ACCESS_KEY) === '1';
   } catch {
     keepPending = false;
+    keepLimitedAccess = false;
   }
-  if (!keepPending) {
+  if (!keepPending && !keepLimitedAccess) {
     window.localStorage.clear();
     return;
   }
   for (const key of Object.keys(window.localStorage)) {
     if (
-      key.startsWith(PENDING_BRIDGE_PREFIX) ||
-      key.startsWith(CCTP_SWAP_PREFIX) ||
-      key.startsWith(SEND_INTENT_PREFIX) ||
-      key === SALE_INTENT_KEY
+      keepPending &&
+      (key.startsWith(PENDING_BRIDGE_PREFIX) ||
+        key.startsWith(CCTP_SWAP_PREFIX) ||
+        key.startsWith(SEND_INTENT_PREFIX) ||
+        key === SALE_INTENT_KEY)
     )
       continue;
+    if (keepLimitedAccess && key.startsWith(LIMITED_ACCESS_PREFIX)) continue;
     window.localStorage.removeItem(key);
   }
 }
