@@ -1,10 +1,13 @@
 import { browser, $ } from '@wdio/globals';
-import { tap, tapButtonLabel, tapTestId, tapText } from '../tap';
+import { dismissNotification, tap, tapButtonLabel, tapTestId, tapText } from '../tap';
 import { PT_SUSDS_EXPIRY_SEC } from '@/test/e2e/utils/pendleE2e';
 import { clearArmedPageClock, shiftPageClock } from '../pendingStore';
 import { chromeWasJustRestored, isDevtoolsDisconnect, visit } from '../visit';
 
 const GEO = 'geo_module_savings=true&geo_module_rewards=true&geo_module_fixed=true&geo_module_expert=true';
+const CONSENT_VALUE = encodeURIComponent(JSON.stringify({ posthog: false, google_analytics: false }));
+/** One line naming the network the wallet landed on (APP-742). */
+const NETWORK_CHANGED = 'Network changed to';
 
 const clickVisibleButton = (label: string) => tapButtonLabel(label, { enabled: true });
 
@@ -24,7 +27,7 @@ export class NetworkSwitchPage {
     await this.visitPath(`/portfolio?${GEO}`);
     await this.connect();
     await this.switchWallet('Tenderly Base');
-    await this.waitForText('The network has changed', false);
+    await this.waitForText(NETWORK_CHANGED, false);
     // That toast has left. Don't let it fail a later "no toast" assertion.
     this.witnessed = [];
   }
@@ -69,7 +72,31 @@ export class NetworkSwitchPage {
 
   private async visitPath(path: string) {
     const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
-    await visit(new URL(path, base).href);
+    const href = new URL(path, base).href;
+    // The cookie banner sits on the phone footer, above the bottom nav. Seed
+    // consent on this origin, then load so the banner never covers the bar.
+    try {
+      await this.seedChrome();
+    } catch {
+      // The session is not on the app origin yet.
+    }
+    await visit(href);
+    const hadConsent = await this.hasConsent();
+    await this.seedChrome();
+    if (!hadConsent) await visit(href);
+  }
+
+  private async seedChrome() {
+    await browser.execute((value: string) => {
+      document.cookie = `sky_consent=${value}; path=/; max-age=31536000; SameSite=Lax`;
+      localStorage.setItem('governance-migration-notice-shown', 'true');
+    }, CONSENT_VALUE);
+  }
+
+  private async hasConsent() {
+    return browser.execute(() =>
+      document.cookie.split(';').some(part => part.trim().startsWith('sky_consent='))
+    );
   }
 
   /** Freeze the UI clock 30 days before the Pendle expiry, so the fixed row stays live. */
@@ -84,6 +111,8 @@ export class NetworkSwitchPage {
   }
 
   async clickNav(destination: 'stake' | 'earn' | 'portfolio') {
+    // A leftover toast sits at the bottom of the phone, over the bar.
+    await dismissNotification();
     try {
       await tap(`[data-testid="mobile-nav-${destination}"], [data-testid="nav-${destination}"]`);
     } catch (error) {
@@ -91,7 +120,8 @@ export class NetworkSwitchPage {
         await this.afterDrop();
         return;
       }
-      throw new Error(`No ${destination} navigation link`, { cause: error });
+      const detail = error instanceof Error ? error.message : 'tap failed';
+      throw new Error(`No ${destination} navigation link (${detail})`, { cause: error });
     }
   }
 

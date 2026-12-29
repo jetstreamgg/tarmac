@@ -6,7 +6,7 @@ import { NetworkSwitchPage } from '../pages/NetworkSwitchPage';
 
 const AUTO_SWITCH_COPY = (widget: string) =>
   `To access ${widget}, you need to be on mainnet. We've switched your network automatically.`;
-const GENERIC_COPY = 'The network has changed';
+const GENERIC_COPY = 'Network changed to';
 
 describe('Network switching on navigation (V2 shell)', () => {
   it('TopNav Stake from Base switches to the fork and explains why', async () => {
@@ -17,7 +17,7 @@ describe('Network switching on navigation (V2 shell)', () => {
     await page.expectState({
       url: /\/stake/,
       chain: 'Tenderly Mainnet',
-      present: [AUTO_SWITCH_COPY('Stake'), 'Tenderly Base', 'Tenderly Mainnet'],
+      present: [AUTO_SWITCH_COPY('Stake')],
       testId: 'stake-network'
     });
   });

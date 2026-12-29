@@ -1,6 +1,6 @@
 import { browser, $ } from '@wdio/globals';
 import { dismissNotification, tap, tapButtonLabel, tapTestId } from '../tap';
-import { disableBundling } from '../bundling';
+import { closeMoreMenu, disableBundling } from '../bundling';
 import { resetRpcShim } from '../pageRpc';
 import { chromeWasJustRestored, isDevtoolsDisconnect, visit } from '../visit';
 
@@ -111,6 +111,7 @@ export class SavingsPage {
   }
 
   async connect() {
+    await closeMoreMenu();
     await browser.waitUntil(
       async () => {
         if (/0x/.test(await this.chipText())) return true;

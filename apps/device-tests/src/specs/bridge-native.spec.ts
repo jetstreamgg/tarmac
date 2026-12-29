@@ -237,8 +237,9 @@ describe('Bridge: Ethereum to L2 native deposits', () => {
     await bridge.openReview('1');
     await setSendRules([{ to: L1_USDS.toLowerCase(), action: 'pass' }, { action: 'abort' }]);
     await bridge.confirm();
+    // The deposit never reached the node, but the wallet can't prove that (APP-722).
     await poll(
-      async () => (await bridge.dialogText()).includes('Transaction failed'),
+      async () => (await bridge.dialogText()).includes('Transaction not confirmed'),
       60_000,
       'The failed deposit did not surface'
     );

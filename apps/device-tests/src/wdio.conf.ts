@@ -137,18 +137,25 @@ export const config: WebdriverIO.Config = {
       execFileSync('adb', ['-s', androidSerial(), 'reverse', 'tcp:3000', 'tcp:3000'], { stdio: 'inherit' });
     }
     // Playwright's global setup: 900 USDS on Ethereum, 10000 USDS on each L2, for every pool address.
-    execFileSync(
-      'pnpm',
-      [
-        'exec',
-        'tsx',
-        '--import',
-        fileURLToPath(new URL('./register-alias.mjs', import.meta.url)),
-        fileURLToPath(new URL('./prepareAccounts.ts', import.meta.url))
-      ],
-      // Two levels below the repo root, so the fork file path in the e2e helpers still resolves.
-      { stdio: 'inherit', cwd: fileURLToPath(new URL('..', import.meta.url)) }
-    );
+    // WDIO still starts workers after an onPrepare throw, so a failed fund would
+    // otherwise show up as a zero balance in the spec.
+    try {
+      execFileSync(
+        'pnpm',
+        [
+          'exec',
+          'tsx',
+          '--import',
+          fileURLToPath(new URL('./register-alias.mjs', import.meta.url)),
+          fileURLToPath(new URL('./prepareAccounts.ts', import.meta.url))
+        ],
+        // Two levels below the repo root, so the fork file path in the e2e helpers still resolves.
+        { stdio: 'inherit', cwd: fileURLToPath(new URL('..', import.meta.url)) }
+      );
+    } catch (error) {
+      console.error(error);
+      process.exit(1);
+    }
   },
   before: async () => {
     await installDevtoolsRecovery();

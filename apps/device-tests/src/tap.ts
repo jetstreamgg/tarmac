@@ -79,6 +79,49 @@ const scrollAndClick = async (element: WebdriverIO.Element) => {
 const isStale = (error: unknown) =>
   error instanceof Error && error.message.includes('stale element reference');
 
+/** The marker is gone: the page replaced the node between the mark and the tap. */
+const tapTargetLost = (error: unknown) =>
+  error instanceof Error &&
+  (isStale(error) ||
+    error.message.includes("element wasn't found") ||
+    error.message.includes('still not existing'));
+
+const clearTapTarget = () =>
+  browser
+    .execute(() => {
+      document.querySelector('[data-tap-target]')?.removeAttribute('data-tap-target');
+    })
+    .catch(() => undefined);
+
+/**
+ * Marks a control, then taps that marker. A stake position card can replace the
+ * node after the mark, and Chrome then reports the marker as missing. Mark again
+ * and tap the control that is on screen now.
+ */
+async function tapMarked(mark: () => Promise<boolean>, missing: string) {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (!(await mark())) {
+      lastError = new Error(missing);
+      await browser.pause(200);
+      continue;
+    }
+    try {
+      const target = await browser.$('[data-tap-target="1"]');
+      await target.waitForExist({ timeout: 2_000 });
+      await activate(target);
+      return;
+    } catch (error) {
+      if (isDevtoolsDisconnect(error) || !tapTargetLost(error)) throw error;
+      lastError = error;
+    } finally {
+      await clearTapTarget();
+    }
+  }
+  if (lastError instanceof Error) throw lastError;
+  throw new Error(missing);
+}
+
 /**
  * A real tap on the first on-screen match. The control is scrolled to the middle
  * first, clear of the browser chrome. Android sends a touch there. Safari's
@@ -145,17 +188,10 @@ export async function tapShownTestId(testIds: string[]) {
     if (!clicked) throw new Error(`No visible element for ${testIds.join(' or ')}`);
     return;
   }
-  const marked = await browser.execute(shownTestIdScript, testIds, false);
-  if (!marked) throw new Error(`No visible element for ${testIds.join(' or ')}`);
-  try {
-    await activate(await browser.$('[data-tap-target="1"]'));
-  } finally {
-    await browser
-      .execute(() => {
-        document.querySelector('[data-tap-target]')?.removeAttribute('data-tap-target');
-      })
-      .catch(() => undefined);
-  }
+  await tapMarked(
+    () => browser.execute(shownTestIdScript, testIds, false),
+    `No visible element for ${testIds.join(' or ')}`
+  );
 }
 
 /** The chip test id is the wrapper. The control that opens the drawer is the button inside it. */
@@ -177,37 +213,31 @@ const buttonLabel = async (button: WebdriverIO.Element) => {
  * button, so WebDriver's getText() never finds Confirm.
  */
 export async function tapButtonLabel(label: string, options?: { enabled?: boolean; startsWith?: boolean }) {
-  const marked = await browser.execute(
-    (name: string, requireEnabled: boolean, startsWith: boolean) => {
-      document.querySelector('[data-tap-target]')?.removeAttribute('data-tap-target');
-      const buttons = [...document.querySelectorAll('button')].filter(el => {
-        if (!(el instanceof HTMLButtonElement)) return false;
-        if (requireEnabled && el.disabled) return false;
-        const aria = (el.getAttribute('aria-label') ?? '').replace(/\s+/g, ' ').trim();
-        const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
-        const labelText = aria || text;
-        return labelText === name || (startsWith && labelText.startsWith(`${name} `));
-      });
-      const button = buttons.find(el => el.getClientRects().length > 0) ?? buttons[0];
-      if (!(button instanceof HTMLButtonElement)) return false;
-      button.scrollIntoView({ block: 'center', inline: 'center' });
-      button.setAttribute('data-tap-target', '1');
-      return true;
-    },
-    label,
-    options?.enabled ?? false,
-    options?.startsWith ?? false
+  await tapMarked(
+    () =>
+      browser.execute(
+        (name: string, requireEnabled: boolean, startsWith: boolean) => {
+          document.querySelector('[data-tap-target]')?.removeAttribute('data-tap-target');
+          const buttons = [...document.querySelectorAll('button')].filter(el => {
+            if (!(el instanceof HTMLButtonElement)) return false;
+            if (requireEnabled && el.disabled) return false;
+            const aria = (el.getAttribute('aria-label') ?? '').replace(/\s+/g, ' ').trim();
+            const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+            const labelText = aria || text;
+            return labelText === name || (startsWith && labelText.startsWith(`${name} `));
+          });
+          const button = buttons.find(el => el.getClientRects().length > 0) ?? buttons[0];
+          if (!(button instanceof HTMLButtonElement)) return false;
+          button.scrollIntoView({ block: 'center', inline: 'center' });
+          button.setAttribute('data-tap-target', '1');
+          return true;
+        },
+        label,
+        options?.enabled ?? false,
+        options?.startsWith ?? false
+      ),
+    `No visible button "${label}"`
   );
-  if (!marked) throw new Error(`No visible button "${label}"`);
-  try {
-    await activate(await browser.$('[data-tap-target="1"]'));
-  } finally {
-    await browser
-      .execute(() => {
-        document.querySelector('[data-tap-target]')?.removeAttribute('data-tap-target');
-      })
-      .catch(() => undefined);
-  }
 }
 
 /** The last button of this name. A header control and a footer can share a label. */
@@ -232,11 +262,15 @@ export async function tapLastButton(label: string) {
 export async function dismissNotification() {
   // The close control sits on the toast's corner. A touch there is easy to miss,
   // and the toast keeps covering the page for its exit, so activate it directly
-  // and wait until it has left.
+  // and wait until it has left. Sonner's close button is "Close toast"; the
+  // older toast used "Close notification". The toaster sits above the lookup
+  // sheet, so a leftover toast takes the tap meant for a control under it.
   const clicked = await browser.execute(() => {
-    const buttons = [...document.querySelectorAll('button[aria-label="Close notification"]')].filter(
-      (el): el is HTMLElement => el instanceof HTMLElement
-    );
+    const buttons = [
+      ...document.querySelectorAll(
+        'button[aria-label="Close toast"], button[aria-label="Close notification"], button[aria-label="Close all notifications"]'
+      )
+    ].filter((el): el is HTMLElement => el instanceof HTMLElement);
     for (const button of buttons) button.click();
     return buttons.length;
   });
@@ -260,33 +294,29 @@ export const tapTextInside = (testId: string, fragment: string) =>
 
 /** Taps the leaf inside `rootSelector` whose text contains `fragment`. */
 export async function tapText(rootSelector: string, fragment: string) {
-  const marked = await browser.execute(
-    (selector: string, text: string) => {
-      document.querySelector('[data-tap-target]')?.removeAttribute('data-tap-target');
-      const root = document.querySelector(selector);
-      if (!(root instanceof HTMLElement)) return false;
-      const nodes = [root, ...root.querySelectorAll('*')];
-      const target =
-        nodes.find(
-          el =>
-            el instanceof HTMLElement && el.childElementCount === 0 && (el.textContent ?? '').includes(text)
-        ) ?? root;
-      if (!(target instanceof HTMLElement)) return false;
-      target.setAttribute('data-tap-target', '1');
-      target.scrollIntoView({ block: 'center', inline: 'center' });
-      return true;
-    },
-    rootSelector,
-    fragment
+  await tapMarked(
+    () =>
+      browser.execute(
+        (selector: string, text: string) => {
+          document.querySelector('[data-tap-target]')?.removeAttribute('data-tap-target');
+          const root = document.querySelector(selector);
+          if (!(root instanceof HTMLElement)) return false;
+          const nodes = [root, ...root.querySelectorAll('*')];
+          const target =
+            nodes.find(
+              el =>
+                el instanceof HTMLElement &&
+                el.childElementCount === 0 &&
+                (el.textContent ?? '').includes(text)
+            ) ?? root;
+          if (!(target instanceof HTMLElement)) return false;
+          target.setAttribute('data-tap-target', '1');
+          target.scrollIntoView({ block: 'center', inline: 'center' });
+          return true;
+        },
+        rootSelector,
+        fragment
+      ),
+    `No "${fragment}" inside ${rootSelector}`
   );
-  if (!marked) throw new Error(`No "${fragment}" inside ${rootSelector}`);
-  try {
-    await activate(await browser.$('[data-tap-target="1"]'));
-  } finally {
-    await browser
-      .execute(() => {
-        document.querySelector('[data-tap-target]')?.removeAttribute('data-tap-target');
-      })
-      .catch(() => undefined);
-  }
 }

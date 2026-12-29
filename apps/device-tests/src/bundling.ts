@@ -1,5 +1,5 @@
 import { browser } from '@wdio/globals';
-import { tapTestId } from './tap';
+import { dismissNotification, tapTestId } from './tap';
 import { isDevtoolsDisconnect } from './visit';
 
 const isIos = () =>
@@ -42,6 +42,40 @@ const switchState = () =>
     return on ? ('on' as const) : ('off' as const);
   });
 
+const menuOpen = () =>
+  browser.execute(
+    () => document.querySelector('[data-testid="nav-more"]')?.getAttribute('data-state') === 'open'
+  );
+
+/** The phone menu is a sheet. Its close animation keeps the switch laid out for 300ms. */
+const waitForMenuClosed = async () => {
+  await browser
+    .waitUntil(async () => !(await menuOpen()) && (await switchState()) === 'hidden', {
+      timeout: 5_000,
+      interval: 100
+    })
+    .catch(() => undefined);
+};
+
+/**
+ * Closes the More menu if it is open. The sheet covers Connect, so a leftover
+ * menu from a previous case keeps the mock wallet from connecting.
+ */
+export async function closeMoreMenu() {
+  await dismissNotification();
+  if (!(await menuOpen()) && (await switchState()) === 'hidden') return;
+  try {
+    await clickVisible('nav-more-close');
+  } catch (error) {
+    if (isDevtoolsDisconnect(error)) throw error;
+    await browser.execute(() => {
+      const close = document.querySelector('[data-testid="nav-more-close"]');
+      if (close instanceof HTMLElement) close.click();
+    });
+  }
+  await waitForMenuClosed();
+}
+
 /**
  * Turns bundled transactions off from the nav menu. A reload clears the saved
  * setting, so a recovered Chrome session calls this again before the next confirm.
@@ -51,14 +85,15 @@ export async function disableBundling() {
   // A closed menu hides the switch too. Remember that it was turned off, or the
   // next poll treats that hidden switch as "menu never opened" and opens it again.
   let turnedOff = false;
+  await dismissNotification();
   await browser
     .waitUntil(
       async () => {
         try {
           const state = await switchState();
           if (state === 'off') turnedOff = true;
+          if (turnedOff && state === 'hidden' && !(await menuOpen())) return true;
           if (state === 'hidden' || state === 'disabled') {
-            if (state === 'hidden' && turnedOff) return true;
             if (state === 'hidden') await clickVisible('nav-more');
             detail =
               state === 'hidden' ? 'the bundling switch did not appear' : 'the bundling switch was disabled';
@@ -69,13 +104,10 @@ export async function disableBundling() {
             detail = 'the bundling switch stayed on';
             return false;
           }
-          try {
-            await clickVisible('nav-more-close');
-          } catch {
-            await clickVisible('nav-more');
-          }
-          const closed = (await switchState()) === 'hidden';
-          if (closed) return true;
+          // Closing starts a 300ms sheet animation. Checking the switch in the
+          // same turn still sees it, and the next poll can reopen the menu.
+          await closeMoreMenu();
+          if (turnedOff && (await switchState()) === 'hidden' && !(await menuOpen())) return true;
           detail = 'the menu stayed open';
           return false;
         } catch (error) {

@@ -282,7 +282,7 @@ describe('Bridge: form and route resolution', () => {
       throw new Error('Batch and sequential wallets sent different calls');
   });
 
-  it('Without ETH for gas, Review stays open and the send fails in the wallet', async () => {
+  it('Without ETH for gas, Review stays open and the send is refused as not sent', async () => {
     await resetRpcShim();
     await setSendRules([
       { action: 'error', code: -32000, message: 'insufficient funds for gas * price + value' }
@@ -293,10 +293,18 @@ describe('Bridge: form and route resolution', () => {
     await bridge.openReview('1');
     await bridge.confirm();
     await poll(
-      async () => (await bridge.dialogText()).includes('Transaction failed'),
+      async () => {
+        const dialog = await bridge.dialogText();
+        return (
+          dialog.includes('Transaction not sent') &&
+          dialog.includes(
+            "Your wallet doesn't have enough ETH to pay the network fee. Add ETH and try again."
+          )
+        );
+      },
       60_000,
-      'An out-of-gas send did not fail in the wallet'
+      'An out-of-gas send was not refused as not sent'
     );
-    if ((await bridge.cardCount()) !== 0) throw new Error('A failed send left a card');
+    if ((await bridge.cardCount()) !== 0) throw new Error('A refused send left a card');
   });
 });

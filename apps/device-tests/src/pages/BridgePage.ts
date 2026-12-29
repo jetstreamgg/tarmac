@@ -1,6 +1,6 @@
 import { browser, $, $$ } from '@wdio/globals';
 import { isAddress, type Address } from 'viem';
-import { tapButtonInside, tapButtonLabel, tapTestId, tapTextInside } from '../tap';
+import { dismissNotification, tapButtonInside, tapButtonLabel, tapTestId, tapTextInside } from '../tap';
 import { chromeWasJustRestored, isDevtoolsDisconnect, recoverChrome, visit } from '../visit';
 
 export type CctpSource = {
@@ -520,7 +520,10 @@ export class BridgePage {
   async prepare(source: CctpSource, options?: { batch?: boolean }) {
     await this.openConnected(source, options);
     if (!(await this.waitForBalance(30_000))) {
-      throw new Error('USDS balance did not load for the connected account on the source fork');
+      const balance = await this.balanceText();
+      throw new Error(
+        `USDS balance did not load for the connected account on the source fork (${balance || 'no balance text'})`
+      );
     }
   }
 
@@ -835,15 +838,6 @@ export class BridgePage {
   }
 
   private async dismissToasts() {
-    const buttons = await $$('button[aria-label="Close notification"]');
-    for (const button of buttons) {
-      if (await button.isDisplayed()) {
-        try {
-          await button.click();
-        } catch {
-          // The toast can dismiss itself between the check and the click.
-        }
-      }
-    }
+    await dismissNotification();
   }
 }
