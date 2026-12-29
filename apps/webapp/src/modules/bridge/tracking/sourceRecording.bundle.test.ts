@@ -47,6 +47,14 @@ describe('withSourceRecording, a wallet bundle', () => {
     expect(inner.onSuccess).toHaveBeenCalledWith('0xapprove', 7n);
   });
 
+  it("passes the bundle's other receipts, where a burn sent apart from the approve is", () => {
+    const { callbacks, accept, onBundleMined, inner } = setup();
+    accept();
+    callbacks.onSuccess('0xapprove', 7n, ['0xapprove', '0xburn']);
+    expect(onBundleMined).toHaveBeenCalledWith('bundle-1', '0xapprove', ['0xapprove', '0xburn']);
+    expect(inner.onSuccess).toHaveBeenCalledWith('0xapprove', 7n, ['0xapprove', '0xburn']);
+  });
+
   it('fails the card when the bundle settles as failed, so Retry may send again', () => {
     const { callbacks, accept, onFailed } = setup();
     accept();

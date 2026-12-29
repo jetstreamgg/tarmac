@@ -49,7 +49,7 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: 'pnpm'
       - name: Install Dependencies
-        run: pnpm i --frozen-lockfile --ignore-scripts
+        run: pnpm i --frozen-lockfile --ignore-scripts --filter '!@jetstreamgg/device-tests'
 
   lint:
     name: Lint
@@ -72,6 +72,7 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: 'pnpm'
       - name: Install Dependencies
+        # Device tests import the shared e2e helpers. Typecheck needs that package.
         run: pnpm i --frozen-lockfile --ignore-scripts
       - name: Lint and Type Check
         run: |
@@ -123,7 +124,7 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: 'pnpm'
       - name: Install Dependencies
-        run: pnpm i --frozen-lockfile --ignore-scripts
+        run: pnpm i --frozen-lockfile --ignore-scripts --filter '!@jetstreamgg/device-tests'
 
       - name: Fork Tenderly virtual testnet
         run: pnpm vnet:fork:ci

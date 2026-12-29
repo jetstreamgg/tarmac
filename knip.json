@@ -33,6 +33,23 @@
         "@safe-global/safe-apps-sdk",
         "@walletconnect/ethereum-provider"
       ]
+    },
+    "apps/device-tests": {
+      "entry": ["src/**/*.{ts,mjs}"],
+      "project": ["src/**/*.{ts,mjs}"],
+      "ignoreDependencies": [
+        "@types/mocha",
+        "@types/node",
+        "@types/react",
+        "@types/react-dom",
+        "@wdio/local-runner",
+        "@wdio/mocha-framework",
+        "@wdio/spec-reporter",
+        "appium",
+        "tsx",
+        "typescript",
+        "webdriverio"
+      ]
     }
   }
 }

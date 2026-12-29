@@ -3,8 +3,22 @@ import { createConfig, createConnector, createStorage, noopStorage, CreateConnec
 import { switchChain } from 'wagmi/actions';
 import { getTestTenderlyChains, TENDERLY_CHAIN_ID } from './testTenderlyChain';
 import { mock, MockParameters } from 'wagmi/connectors';
-import { TEST_WALLET_ADDRESSES, getTestWalletAddress } from '@/test/e2e/utils/testWallets';
+import {
+  APPIUM_TEST_ACCOUNT_KEY,
+  TEST_WALLET_ADDRESSES,
+  getTestWalletAddress
+} from '@/test/e2e/utils/testWallets';
 import { arbitrum, base, optimism, unichain } from 'viem/chains';
+import {
+  installBrowserRpcShim,
+  installMorphoLiquidityShim,
+  installStakeIndexerShim,
+  MORPHO_LIQUIDITY_KEY,
+  STAKE_INDEXER_KEY
+} from '@/test/e2e/utils/browserRpcShim';
+import { installBrowserSafeHost } from '@/test/e2e/utils/browserSafeHost';
+import { installComplianceMock } from '@/test/e2e/utils/complianceMock';
+import { applyMockPageClock, clearMockLocalStorage } from '@/test/e2e/utils/mockStorage';
 import { safeMock, type MockSafeHost } from './safeMockConnector';
 
 const useMock = import.meta.env.VITE_USE_MOCK_WALLET === 'true';
@@ -161,10 +175,18 @@ function withSwitchChainTestHook(createConnectorFn: CreateConnectorFn): CreateCo
 
 // Get worker index from environment variable or window object
 function getWorkerAccounts(): [`0x${string}`, ...`0x${string}`[]] {
-  // First check if we have a specific account injected by the test
-  if (typeof window !== 'undefined' && (window as any).__TEST_ACCOUNT__) {
-    const account = (window as any).__TEST_ACCOUNT__ as `0x${string}`;
-    return [account];
+  // First check if we have a specific account injected by the test.
+  // Safari cannot install that init script, so the same value is also read from sessionStorage,
+  // which a same-origin reload keeps.
+  if (typeof window !== 'undefined') {
+    const injected = (window as { __TEST_ACCOUNT__?: `0x${string}` }).__TEST_ACCOUNT__;
+    if (injected) return [injected];
+    try {
+      const stored = window.sessionStorage.getItem(APPIUM_TEST_ACCOUNT_KEY);
+      if (stored) return [stored as `0x${string}`];
+    } catch {
+      // about:blank denies storage.
+    }
   }
 
   // Use the dynamic getTestWalletAddress function which handles:
@@ -184,10 +206,35 @@ function getWorkerAccounts(): [`0x${string}`, ...`0x${string}`[]] {
   return TEST_WALLET_ADDRESSES as [`0x${string}`, ...`0x${string}`[]];
 }
 
-// Clear old wagmi storage to prevent cached address issues
+const appiumSession = () => {
+  try {
+    return window.sessionStorage.getItem(APPIUM_TEST_ACCOUNT_KEY) != null;
+  } catch {
+    return false;
+  }
+};
+
+// Clear old wagmi storage to prevent cached address issues.
+// Fetch wrappers install only after a device test has claimed an account. Playwright
+// never sets that key, so its mock build keeps the plain storage wipe.
 if (useMock && typeof window !== 'undefined' && window.localStorage) {
-  // Clear ALL localStorage to ensure no cached state
-  window.localStorage.clear();
+  if (appiumSession()) {
+    // Safari cannot install an init script before the document. These read the
+    // sessionStorage the device test published, and no-op when that key is empty.
+    applyMockPageClock();
+    clearMockLocalStorage();
+    installBrowserRpcShim();
+    try {
+      if (window.sessionStorage.getItem(STAKE_INDEXER_KEY)) installStakeIndexerShim();
+      if (window.sessionStorage.getItem(MORPHO_LIQUIDITY_KEY)) installMorphoLiquidityShim();
+    } catch {
+      // about:blank denies storage. The account check above already returned.
+    }
+    installBrowserSafeHost();
+    installComplianceMock();
+  } else {
+    window.localStorage.clear();
+  }
 }
 
 /**
