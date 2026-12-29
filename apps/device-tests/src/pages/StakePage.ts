@@ -168,6 +168,19 @@ export class StakePage {
     if (!params.has('geo_module_stake')) params.set('geo_module_stake', 'true');
     const qs = params.toString();
     await visit(new URL(`/stake${qs ? `?${qs}` : ''}`, base).href);
+    // Safari can finish the navigation while the remote debugger is still stuck
+    // on the previous document. Wait until this one can answer before connect.
+    await browser.waitUntil(
+      async () => {
+        try {
+          return await browser.execute(() => document.readyState !== 'loading');
+        } catch (error) {
+          if (isDevtoolsDisconnect(error)) throw error;
+          return false;
+        }
+      },
+      { timeout: 30_000, interval: 300, timeoutMsg: 'Stake page did not finish loading' }
+    );
     await this.connect();
     const chain = await browser.execute(() => window.__MOCK_APP_CHAIN__?.().name);
     if (chain !== 'Tenderly Mainnet') await this.switchChain('Tenderly Mainnet');

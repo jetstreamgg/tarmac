@@ -13,13 +13,16 @@ const errorText = (error: unknown): string => {
  * ChromeDriver says this when the renderer dies and the DevTools socket goes
  * with it. Chrome 113 reports "not connected to DevTools". A newer Chrome
  * reports that the browser closed the connection and it cannot reach the renderer.
+ * Safari reports a stuck remote debugger the same way: the atom never returns,
+ * and even `1+1` gets no answer. That session cannot continue.
  */
 export const isDevtoolsDisconnect = (error: unknown) => {
   const message = errorText(error);
   return (
     message.includes('not connected to DevTools') ||
     message.includes('Unable to receive message from renderer') ||
-    message.includes('session deleted as the browser has closed the connection')
+    message.includes('session deleted as the browser has closed the connection') ||
+    message.includes('remote Safari debugger did not respond')
   );
 };
 
@@ -62,7 +65,7 @@ const restoreAfterDevtoolsDisconnect = async () => {
   recovering = true;
   const restore = lastUrl;
   const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
-  console.warn('Chrome lost DevTools. Starting a new session and returning to the page.');
+  console.warn('The browser lost its debugger. Starting a new session and returning to the page.');
   try {
     await recoverChrome();
     if (restore && !sameDocument(restore, base)) await browser.url(restore);
@@ -199,14 +202,26 @@ export const dropKeepOnLoad = async () => {
   }
 };
 
+const isIos = () => (process.env.APPIUM_PLATFORM ?? 'android').toLowerCase() === 'ios';
+
+/** Safari has no init-script hook. A missing script must not fail recovery. */
+const installIfSupported = async (install: () => Promise<unknown>) => {
+  try {
+    await install();
+  } catch (error) {
+    if (!isIos()) throw error;
+  }
+};
+
 /**
- * ChromeDriver's DevTools socket dies when Android kills the renderer. The
- * session never reconnects, so start another one and put the test's page
- * state back before the navigation is retried. `noReset` leaves Chrome's
- * localStorage, and the keep flag stops the mock build from clearing the card.
+ * ChromeDriver's DevTools socket dies when Android kills the renderer. Safari's
+ * remote debugger can stop answering after a navigation. The session never
+ * reconnects, so start another one and put the test's page state back before
+ * the navigation is retried. `noReset` leaves localStorage, and the keep flag
+ * stops the mock build from clearing the card.
  */
 export const recoverChrome = async () => {
-  if ((process.env.APPIUM_PLATFORM ?? 'android').toLowerCase() !== 'ios') {
+  if (!isIos()) {
     execFileSync('adb', ['-s', androidSerial(), 'reverse', 'tcp:3000', 'tcp:3000'], { stdio: 'inherit' });
   }
   await browser.reloadSession();
@@ -216,30 +231,36 @@ export const recoverChrome = async () => {
     await import('./testAccount');
   resetRpcInitScript();
   resetTestAccountScript();
-  await installRpcInitScript();
-  await installTestAccountScript();
+  await installIfSupported(() => installRpcInitScript());
+  await installIfSupported(() => installTestAccountScript());
   // The screening mock is read while the document boots. The dead session's
   // sessionStorage did not survive, so the script puts the armed mock back first.
   const { resetComplianceBootScript, installComplianceBootScript } = await import('./complianceGate');
   resetComplianceBootScript();
-  await installComplianceBootScript();
+  await installIfSupported(() => installComplianceBootScript());
   // The page clock is read while the document boots. The dead session's script
   // did not survive, so put the armed offset back before the first load.
   const { installArmedPageClockScript, publishArmedPageClockStorage } = await import('./pendingStore');
   await installArmedPageClockScript();
-  keepScriptId = await addInitScript(
-    `try { sessionStorage.setItem(${JSON.stringify(KEEP_PENDING_BRIDGES_KEY)}, '1'); } catch {}`
-  );
+  await installIfSupported(async () => {
+    keepScriptId = await addInitScript(
+      `try { sessionStorage.setItem(${JSON.stringify(KEEP_PENDING_BRIDGES_KEY)}, '1'); } catch {}`
+    );
+  });
   // Before the first document. Republish runs after that load, which is too late
   // for a gate read the page makes while it boots.
   const boot = rpcConfigBootSource();
-  if (boot) setRpcConfigBootId(await addInitScript(boot));
+  if (boot) {
+    await installIfSupported(async () => {
+      setRpcConfigBootId(await addInitScript(boot));
+    });
+  }
   const base = browser.options.baseUrl ?? 'http://127.0.0.1:3000';
   try {
     await browser.url(base);
   } catch (error) {
     if (!isDevtoolsDisconnect(error)) throw error;
-    throw new Error('Chrome lost DevTools again after a new session', { cause: error });
+    throw new Error('The browser lost its debugger again after a new session', { cause: error });
   }
   await republishTestAccount();
   await republishRpcConfig();
@@ -252,7 +273,7 @@ export const visit = async (url: string) => {
     await browser.url(url);
   } catch (error) {
     if (!isDevtoolsDisconnect(error)) throw error;
-    console.warn('Chrome lost DevTools. Starting a new session and retrying the navigation.');
+    console.warn('The browser lost its debugger. Starting a new session and retrying the navigation.');
     await recoverChrome();
     await browser.url(url);
   }

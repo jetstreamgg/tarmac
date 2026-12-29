@@ -26,13 +26,19 @@ const waitForLoaderCover = async () => {
 /**
  * Android's click is a real touch. Safari's click command scrolls the control
  * under the browser chrome, skips the click, and still reports success, so iOS
- * activates the element itself.
+ * activates the element itself. `element.click()` fires only `click`. Radix
+ * tabs change on `mousedown`, so a Convert/Bridge pill stays put unless the
+ * press is sent first.
  */
+const pressInPage = (el: HTMLElement) => {
+  el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+  el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0 }));
+  el.click();
+};
+
 const activate = async (element: WebdriverIO.Element) => {
   if (isIos()) {
-    await browser.execute((el: HTMLElement) => {
-      el.click();
-    }, element);
+    await browser.execute(pressInPage, element);
     return;
   }
   try {
@@ -170,8 +176,11 @@ const shownTestIdScript = (ids: string[], click: boolean) => {
   const el = id ? document.querySelector(`[data-testid="${id}"]`) : null;
   if (!(el instanceof HTMLElement)) return false;
   el.scrollIntoView({ block: 'center', inline: 'center' });
-  if (click) el.click();
-  else el.setAttribute('data-tap-target', '1');
+  if (click) {
+    el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+    el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0 }));
+    el.click();
+  } else el.setAttribute('data-tap-target', '1');
   return true;
 };
 
