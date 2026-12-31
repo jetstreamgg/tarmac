@@ -555,9 +555,19 @@ export default async function globalSetup() {
         } else {
           console.log('   ❌ Validation failed - will recreate snapshots by funding accounts');
 
-          // Check if validation failed due to VNet not found (expired/deleted)
+          // Snapshot revert errors also say "not found". Those mean the snapshot
+          // is stale, not that the VNet is gone. Only a dead RPC or a missing
+          // VNet should delete the fork cache.
           const vnetNotFound = validationResult.results.some(r =>
-            r.errors.some(e => e.includes('not accessible') || e.includes('not found'))
+            r.errors.some(e => {
+              const text = e.toLowerCase();
+              return (
+                text.includes('rpc not accessible') ||
+                text.includes('vnet not found') ||
+                text.includes('virtual testnet not found') ||
+                text.includes('vnet data file')
+              );
+            })
           );
 
           if (vnetNotFound) {
@@ -581,7 +591,11 @@ export default async function globalSetup() {
           existingSnapshots = null; // Force refunding
         }
       }
-    } catch {
+    } catch (error) {
+      // A missing snapshot file is the first-run path. Any later failure, including
+      // expired VNets, must stop setup: swallowing it left existingSnapshots set
+      // and then reverted IDs that no longer exist.
+      if (existingSnapshots) throw error;
       console.log('\n3. No existing snapshots found - will fund accounts and create snapshots');
     }
 

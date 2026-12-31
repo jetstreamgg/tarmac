@@ -1,5 +1,8 @@
 // No imports needed - just exporting pre-generated addresses
 
+/** sessionStorage key set before each Appium reload. Safari has no init-script hook, so the mock wallet reads it directly. */
+export const APPIUM_TEST_ACCOUNT_KEY = '__APPIUM_TEST_ACCOUNT__';
+
 // Pre-generated test wallet addresses (400 total)
 // First 10 are the original addresses for backward compatibility
 // Remaining 140 are deterministically generated
