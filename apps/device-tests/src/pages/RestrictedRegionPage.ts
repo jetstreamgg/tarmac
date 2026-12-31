@@ -245,7 +245,7 @@ export class RestrictedRegionPage {
         chip: (document.querySelector('[data-testid="wallet-chip"]')?.textContent ?? '')
           .replace(/\s+/g, ' ')
           .trim(),
-        url: location.href
+        url: window.location.href
       }));
       throw new Error(
         `View only badge did not appear (view=${seen.view} withdraw=${seen.withdraw} availability="${seen.availability}" chip="${seen.chip}" url=${seen.url})`,

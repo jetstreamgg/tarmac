@@ -121,10 +121,11 @@ overrides:
   '@json-rpc-tools/provider>axios@^0.21.0': ^1.21.0
   # GHSA-mc5p-3gj7-h877 (high): transitive via the WalletConnect and Reown packages.
   es-toolkit@>=1.26.0 <1.53.1: ^1.53.1
-  # GHSA-37g9-w4hg-h9qr (high): transitive via the wallet SDKs (ws 7 under WalletConnect/Binance, ws 8 under
+  # GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w, GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr (high):
+  # transitive via the wallet SDKs (ws 7 under WalletConnect/Binance, ws 8 under
   # @coinbase/cdp-sdk's Solana deps). Two majors coexist, so each is pinned with a tilde to its own patched minor.
-  ws@>=7.0.0 <7.5.14: ~7.5.14
-  ws@>=8.0.0 <8.23.0: ~8.23.0
+  ws@>=7.0.0 <7.5.16: ~7.5.16
+  ws@>=8.0.0 <8.23.4: ~8.23.4
   '@binance/w3w-qrcode-modal>tailwindcss': '-'
   # GHSA-mrhx-c7xc-m3w5 (high) has no 3.x fix, so this deliberately lifts the zod 3 consumers
   # (@reown/appkit-wallet pins 3.22.4, @coinbase/cdp-sdk wants ^3.25.76) onto 4.x. Their schemas
